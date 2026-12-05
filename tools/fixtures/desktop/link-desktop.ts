@@ -11,7 +11,6 @@ import { installedRecord } from "./handoff-host";
 import { within } from "../shared/replay-process";
 import { Journal } from "../shared/journal";
 
-/** A private host observation: IDs, counts and sanitized diagnostics. */
 export type HostObservation = { kind: string; [key: string]: unknown };
 type Match = Record<string, string | number | boolean>;
 const fits = (record: HostObservation, match: Match) =>
@@ -20,17 +19,13 @@ const observationMs = 40000;
 
 export type LinkDesktopInput = {
   installPrefix: string;
-  /** The installed `kraka` program of that prefix. */
   bin: string;
   profileDir: string;
   stateDir: string;
-  /** The desktop profile's runtime directory, where its `kraka open` endpoint lives. */
   runtimeDir: string;
-  /** The first target: two IDs as launch switches, or an application link as a launch argument. */
   first: { environmentId: EnvironmentId; threadId: ThreadId } | { link: string };
 };
 
-/** Build the observation preload next to the installed desktop. Electron runs only in CI. */
 export async function installLinkObserver(prefix: string) {
   const built = await Bun.build({
     entrypoints: [join(import.meta.dir, "link-observations.ts")],
@@ -43,7 +38,6 @@ export async function installLinkObserver(prefix: string) {
   if (!built.success) throw new AggregateError(built.logs, "Could not build the link observer");
 }
 
-/** The installed Electron desktop. Its main process holds the single-instance lock of the profile. */
 async function installedDesktop(input: LinkDesktopInput) {
   const { installPrefix, profileDir, stateDir } = input;
   const executable = join(
@@ -72,7 +66,6 @@ async function installedDesktop(input: LinkDesktopInput) {
         ? []
         : ["--environment-id=" + input.first.environmentId, "--thread-id=" + input.first.threadId]),
       join(installPrefix, "desktop"),
-      // The initial URL argument, as the operating system passes a link to a new process.
       ...("link" in input.first ? [input.first.link] : []),
     ],
     env,
@@ -96,7 +89,6 @@ async function installedDesktop(input: LinkDesktopInput) {
           });
           await closed;
         }
-        // macOS keeps the application after its last window. The other platforms quit with it.
         if (process.platform === "darwin") await app.close().catch(() => {});
       }
       await within(exit, 20000, "Electron exit");
@@ -114,8 +106,8 @@ async function installedDesktop(input: LinkDesktopInput) {
     }));
     if (
       runtime.pid !== runtime.browserPid ||
-      runtime.electron !== "38.0.0" ||
-      runtime.chromium !== "140.0.7339.41"
+      runtime.electron !== "45.5.0" ||
+      runtime.chromium !== "156.0.8078.109"
     )
       throw Error("Installed desktop identity mismatch");
     const until = (match: Match, since = 0) =>
@@ -132,7 +124,6 @@ async function installedDesktop(input: LinkDesktopInput) {
               const listen = (record: HostObservation) => {
                 if (!fits(record)) return;
                 bus.off("kraka:link-observation", listen);
-                // The buffering listener was added first, so the record is already counted.
                 resolve({ record, count: records.length });
               };
               bus.on("kraka:link-observation", listen);
@@ -147,11 +138,8 @@ async function installedDesktop(input: LinkDesktopInput) {
       until,
       observations: (): Promise<HostObservation[]> =>
         app.evaluate((): HostObservation[] => Reflect.get(globalThis, "krakaLinkObservations")),
-      /** The installed head the window shows for a thread, optionally one that holds a message. */
       async installed(threadId: ThreadId, messageId?: string) {
         const deadline = performance.now() + observationMs;
-        // The page forbids string evaluation, so the wait is an expression Playwright evaluates
-        // through the debugger. A link replaces the page, which ends the wait in the old one.
         const wait = `new Promise((resolve, reject) => {
           const output = document.querySelector("output");
           if (!output) return reject(Error("The thread page has no output yet"));
@@ -184,16 +172,11 @@ async function installedDesktop(input: LinkDesktopInput) {
         }
         throw Error("Installed desktop thread " + threadId + " deadline exceeded", { cause: last });
       },
-      /** Every project the window accepted, in order, as the page recorded them. */
       async projectOpens(): Promise<ProjectOpened[]> {
         return page.evaluate(
           `JSON.parse(document.querySelector("output")?.dataset.projectOpens ?? "[]")`,
         );
       },
-      /**
-       * Start a second process of the same profile with a link, as the operating system does for a
-       * registered scheme. It must hand the link to the running host and leave.
-       */
       async deliver(link: string) {
         starts++;
         const second = Bun.spawn([executable, ...shared, join(installPrefix, "desktop"), link], {
@@ -205,7 +188,6 @@ async function installedDesktop(input: LinkDesktopInput) {
         const code = await within(second.exited, 30000, "Second desktop launch");
         return { exitCode: code, secondPid: second.pid };
       },
-      /** Launches by this fixture, and the main processes and windows the running host has. */
       async processes() {
         const main = await app.evaluate(({ app: electron, BrowserWindow }) => ({
           pid: process.pid,
@@ -222,11 +204,6 @@ async function installedDesktop(input: LinkDesktopInput) {
   }
 }
 
-/**
- * The local equivalent: the same main-process host without the Electron shell, which may not run
- * outside CI. Its window is a stand-in that connects the saved route and accepts every project,
- * so the page, the IPC and the operating system's second launch stay with CI.
- */
 async function embeddedDesktop(input: LinkDesktopInput) {
   const records = new Journal<HostObservation>();
   const installs = new Journal<InstalledThread>();
@@ -245,7 +222,6 @@ async function embeddedDesktop(input: LinkDesktopInput) {
     linked: (record) => records.push(record as HostObservation),
     env: { ...process.env, KRAKA_DESKTOP_RUNTIME_DIR: input.runtimeDir },
     window: {
-      // The page's one action after loading is to connect the route it was given.
       async load(target) {
         connect(target.routeId);
       },
@@ -289,7 +265,6 @@ async function embeddedDesktop(input: LinkDesktopInput) {
   };
 }
 
-/** The installed Electron host where a CI job prepared it, the embedded host elsewhere. */
 export function launchLinkDesktop(input: LinkDesktopInput, electron: boolean) {
   return electron ? installedDesktop(input) : embeddedDesktop(input);
 }

@@ -14,21 +14,15 @@ import { readSetting, type SettingsSnapshot, type WorktreeSettings } from "../se
 import { worktreeName } from "./worktree-storage";
 
 type Field = keyof WorktreeSettings;
-/** The host answers these from the project repository. Each call is one lookup. */
 export interface NewWorkRefs {
-  /** A branch, ref or full object ID. Null when it names no commit. */
   resolve(ref: string): GitObjectId | null;
   head(): GitObjectId | null;
   validBranch(name: string): boolean;
-  /** Null when the lookup itself failed. */
   branchExists(name: string): boolean | null;
 }
 export type NewWorkRequest = {
-  /** Null leaves the name to the naming setting. */
   branch: string | null;
-  /** Null starts from the project HEAD. */
   baseRef: string | null;
-  /** Present when an earlier selection already fixed the commit for this ref. */
   commit?: GitObjectId | undefined;
 };
 export type NewWorkSource = { source: EffectiveSetting["source"]; version: ObjectVersion | null };
@@ -37,9 +31,7 @@ export type NewWork = {
   origin: WorktreeOrigin;
   settings: WorktreeSettings;
   sources: Record<Field, NewWorkSource>;
-  /** The settings snapshot every value above was read from. */
   snapshotVersion: ObjectVersion;
-  /** The verified checkout the naming and submodule choices were read at. */
   sourceBinding: (WorktreeSource & { directoryId: string }) | null;
 };
 export type NewWorkRefusal =
@@ -49,7 +41,6 @@ export type NewWorkRefusal =
   | "invalidBranch"
   | "branchOccupied";
 
-/** Everything a new claim freezes, read from one committed snapshot. Nothing is written here. */
 export function resolveNewWork({
   snapshot,
   project,
@@ -62,7 +53,6 @@ export function resolveNewWork({
   snapshot: SettingsSnapshot;
   project: Pick<Project, "id" | "environmentId">;
   sourceCheckout: WorktreeSource | null;
-  /** The binding the host verified for the source checkout. */
   directoryBinding: DirectoryBinding | null;
   explicitRequest: NewWorkRequest | null;
   gitRefs: NewWorkRefs;
@@ -72,7 +62,6 @@ export function resolveNewWork({
   if (project.environmentId !== snapshot.environmentId) return refuse("unreadableSettings");
   let sourceBinding: NewWork["sourceBinding"] = null;
   if (sourceCheckout) {
-    // A display name or a path never stands in for the checkout. Only its verified binding does.
     if (
       directoryBinding?.kind !== "managedWorktree" ||
       directoryBinding.worktreeId !== sourceCheckout.worktreeId ||
@@ -89,7 +78,6 @@ export function resolveNewWork({
     checkout = sourceCheckout
       ? { ...target, kind: "checkout", worktreeId: sourceCheckout.worktreeId }
       : null;
-  // The location belongs to the environment. A project-only read never borrows a checkout.
   const read = (field: Field) =>
     readSetting(
       snapshot,

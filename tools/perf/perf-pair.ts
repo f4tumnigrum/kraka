@@ -16,7 +16,6 @@ export async function alternateBlocks(baseline: Turn, candidate: Turn) {
     wake();
     return next.promise;
   }
-  // A failed or shorter probe releases its partner for all remaining blocks.
   function finish() {
     finished = true;
     wakeOther();

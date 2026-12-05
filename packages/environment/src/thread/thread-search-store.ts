@@ -41,10 +41,8 @@ import {
   type TimelineCandidate,
 } from "./thread-search";
 
-/** Raising this number discards the derived text index. The next reads rebuild it from the journal. */
 const indexFormat = 1;
 const maximumOpenSearchViews = 256;
-/** The text index holds folded message text only. Bodies stay in the authoritative rows. */
 export const threadSearchTables = `
 CREATE TABLE IF NOT EXISTS thread_plans(thread TEXT NOT NULL, id TEXT NOT NULL, version TEXT NOT NULL, created TEXT NOT NULL, changed TEXT NOT NULL, data TEXT, PRIMARY KEY(thread,id));
 CREATE TABLE IF NOT EXISTS search_state(id INTEGER PRIMARY KEY CHECK(id=1), format INTEGER NOT NULL, covered INTEGER NOT NULL);
@@ -75,17 +73,14 @@ type Access = {
   visibility: string;
   canRead: (threadId: ThreadId) => boolean;
 };
-/** The committed store a search reads: its database, its journal and the environment it serves. */
 export type SearchStore = Pick<EnvironmentStore, "db" | "sync"> & {
   writer: Pick<EnvironmentStore["writer"], "environmentId">;
 };
-/** The negotiated read shape. A history anchor is bound to it, so it must match the subscription's. */
 export type ReadShape = { timelineItems: boolean; directoryDiff: boolean; protocolMinor: number };
 export type SearchObservation =
   | { kind: "coverage"; covered: SyncPosition; head: SyncPosition }
   | { kind: "page"; actor: PrincipalId; query: SearchQuery; page: SearchPage };
 
-/** One request asks about the same thread many times. Its rights are read once per thread. */
 function remembered<T extends Access>(access: T): T {
   const known = new Map<ThreadId, boolean>();
   return {
@@ -101,7 +96,6 @@ function remembered<T extends Access>(access: T): T {
   };
 }
 
-/** Refreshes the readable attributes of a confirmed link. Its durable key and origin stay. */
 export function refreshThreadPullLink(
   db: Database,
   key: ThreadPullKey,
@@ -130,7 +124,6 @@ export function refreshThreadPullLink(
 }
 
 export class ThreadSearch {
-  /** A fixture holds the index reader here. It cannot prove coverage past this position. */
   hold: SyncPosition | null = null;
   observer: ((event: SearchObservation) => void) | undefined;
   clock = () => Date.now();
@@ -159,7 +152,6 @@ export class ThreadSearch {
     this.rebuild();
     return v.parse(SyncPositionSchema, "0");
   }
-  /** Drops the derived index. Coverage restarts at zero, so open scans stay partial until it returns. */
   rebuild() {
     this.db.transaction(() => {
       this.db.exec(
@@ -171,7 +163,6 @@ export class ThreadSearch {
       );
     })();
   }
-  /** Indexes committed message changes up to the target and returns the proven coverage. */
   advance(target: SyncPosition = this.meta().head, limit = scanMessageLimit): SyncPosition {
     const publish = (covered: SyncPosition) => {
       this.observer?.({ kind: "coverage", covered, head: this.meta().head });
@@ -197,7 +188,6 @@ export class ThreadSearch {
       let through = Number(bound);
       const overflow = rows[limit];
       if (overflow) {
-        // One commit position is indexed whole. Stop before the position the limit would split.
         const kept = rows.filter((row) => row.changed < overflow.changed);
         through = kept.length ? overflow.changed - 1 : overflow.changed;
         rows = kept.length ? kept : read(overflow.changed - 1, overflow.changed, -1);
@@ -213,7 +203,6 @@ export class ThreadSearch {
       for (const row of rows) {
         const item = v.parse(v.tuple([v.string(), v.string()]), JSON.parse(row.key))[1];
         const prior = find.get(row.source, item);
-        // The old text row stays behind without a document. Readers join through documents only.
         if (prior) drop.run(prior.id);
         if (row.payload === null) continue;
         const decoded = decodeJournalRow(JSON.parse(row.payload));
@@ -233,7 +222,6 @@ export class ThreadSearch {
       return publish(v.parse(SyncPositionSchema, String(through)));
     })();
   }
-  /** Keeps the index near the committed head between queries. */
   follow() {
     if (this.stopFollowing) return;
     const schedule = () => {
@@ -260,7 +248,6 @@ export class ThreadSearch {
     this.timer = null;
   }
 
-  /** Commits the whole plan an attempt reported. The first commit fixes its creation position. */
   commitPlan(input: {
     threadId: ThreadId;
     planId: string;
@@ -308,7 +295,6 @@ export class ThreadSearch {
     if (changed) this.store.sync.notify();
     return plan;
   }
-  /** Keeps the key and creation position so a saved hit reports the removal. */
   removePlan(threadId: ThreadId, planId: string) {
     const removed = this.db
       .transaction(() => {
@@ -349,7 +335,6 @@ export class ThreadSearch {
         .all()
         .map((row) => [row.id, basename(row.path)]),
     );
-    // One thread can hold several claims, each with its own branch.
     const branches = new Map<string, string[]>();
     for (const row of this.db
       .query<{ thread: string; branch: string | null }, []>(
@@ -434,7 +419,6 @@ export class ThreadSearch {
       const stored = current.get(row.thread, JSON.stringify(["message", row.item]))?.payload;
       if (!stored) continue;
       const message = v.parse(messagePayload, JSON.parse(stored)).value;
-      // A superseded version is examined again at the position that replaced it.
       if (message.version !== row.version || !foldSearchText(message.text).includes(range.term))
         continue;
       candidates.push({
@@ -566,7 +550,6 @@ export class ThreadSearch {
     if (result.kind === "page") this.observer?.({ kind: "page", actor, query, page: result.page });
     return result;
   }
-  /** Finds the source again and opens a fresh history page around its original position. */
   locate(request: Access & { locator: SearchLocator; shape: ReadShape }): SearchLocation {
     const access = remembered(request);
     const { locator } = request;

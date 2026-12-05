@@ -35,22 +35,12 @@ import type {
 
 type Step<T> = { kind: "ready"; value: T } | { kind: "refused"; reason: PreviewRefusalReason };
 
-/**
- * Thrown by a host's dispatch when its first input showed that the element cannot take the rest,
- * for instance a field that would not accept focus. The write is refused instead of reported done.
- */
 export class PreviewDispatchRefused extends Error {
   constructor(readonly reason: PreviewRefusalReason) {
     super("Preview dispatch refused: " + reason);
   }
 }
 
-/**
- * One tab's write gate inside its loading host: the current navigation and element snapshot, and
- * the lock that orders dispatches. A takeover, a handback and a host invalidation are synchronous
- * state changes, and the final check runs in the same turn as the first input, so none of them
- * can fall between that check and the dispatch.
- */
 export class PreviewTabGate {
   private navigation: NavigationId | null = null;
   private snapshot: {
@@ -73,18 +63,15 @@ export class PreviewTabGate {
     return this.navigation;
   }
 
-  /** A new navigation replaces the document, so every earlier element reference ends here. */
   beginNavigation(navigationId: NavigationId) {
     this.navigation = navigationId;
     this.snapshot = null;
   }
 
-  /** The page replaced its own document. The navigation keeps its ID, the old elements are gone. */
   replaceDocument() {
     this.snapshot = null;
   }
 
-  /** Each element snapshot gets a fresh ID and supersedes the one before it. */
   takeSnapshot(navigationId: NavigationId, controlEpoch: ControlEpoch) {
     if (!this.alive || navigationId !== this.navigation) return null;
     const id = v.parse(PreviewSnapshotIdSchema, crypto.randomUUID());
@@ -97,7 +84,6 @@ export class PreviewTabGate {
     this.snapshot = null;
   }
 
-  /** How many times this command reached the browser. */
   dispatchCount(commandId: string) {
     return this.counts.get(commandId) ?? 0;
   }
@@ -133,17 +119,12 @@ export class PreviewTabGate {
     return previous.then(() => next.resolve);
   }
 
-  /**
-   * `lookup` may take any time and runs outside the lock. `prepare` runs inside it. `dispatch`
-   * must send its first input before it first awaits.
-   */
   async run<L, P = L>(
     operation: PreviewOperation,
     steps: {
       lookup: () => Promise<Step<L>>;
       prepare?: (located: L) => Promise<Step<P>>;
       dispatch: (prepared: P) => Promise<PreviewActionResult>;
-      /** A dialog response answers the action that holds the lock, so it cannot wait for it. */
       unqueued?: boolean;
     },
   ): Promise<PreviewHostEffect> {
@@ -159,7 +140,6 @@ export class PreviewTabGate {
     }
     if (located.kind !== "ready") return located;
     await this.hooks.beforeDispatch?.(operation.commandId);
-    // The last ownership check comes before this command joins the tab's dispatch lock.
     const before = operation.currentGrant();
     if (before.kind !== "granted") return before;
     const release = steps.unqueued ? () => {} : await this.lock();
@@ -173,7 +153,6 @@ export class PreviewTabGate {
         return lost();
       }
       if (prepared.kind !== "ready") return prepared;
-      // The final dispatch point. Nothing asynchronous separates these checks from the first input.
       const stale = this.stale(operation);
       if (stale) return refuse(stale);
       const grant = operation.currentGrant();
@@ -189,7 +168,6 @@ export class PreviewTabGate {
         return { kind: "dispatched", result: await steps.dispatch(prepared.value) };
       } catch (error) {
         if (error instanceof PreviewDispatchRefused) return refuse(error.reason);
-        // The input left and its outcome did not come back. It is not sent a second time.
         return {
           kind: "dispatched",
           result: { effect: "unknown", action: operation.action.kind, sampledAt: Date.now() },
@@ -209,7 +187,6 @@ type PendingWait = {
   settle: (outcome: PreviewWaitResult["outcome"]) => void;
 };
 
-/** One tab's condition waits. Each owns one page listener, released when the wait ends for any reason. */
 export class PreviewWaits {
   private readonly pending = new Set<PendingWait>();
   private lost = false;
@@ -220,10 +197,6 @@ export class PreviewWaits {
     return this.pending.size;
   }
 
-  /**
-   * `install` attaches the page listener, which calls `sample` with one truth value per condition
-   * whenever the page may have changed, and resolves to the listener's removal.
-   */
   register(input: {
     wait: PreviewWait;
     timeoutMs: number;
@@ -257,9 +230,7 @@ export class PreviewWaits {
         const installed = entry.remove !== null;
         try {
           entry.remove?.();
-        } catch {
-          // A listener in a document that is already gone has nothing left to release.
-        }
+        } catch {}
         if (installed)
           this.report({ kind: "waitListenerRemoved", commandId: wait.commandId, outcome });
         answer(outcome);
@@ -300,12 +271,10 @@ export class PreviewWaits {
     return result.promise;
   }
 
-  /** The document these waits watched has been replaced. */
   navigationChanged() {
     for (const entry of [...this.pending]) entry.settle("navigationChanged");
   }
 
-  /** A lost host ends every wait at once, whatever its deadline. */
   hostLost() {
     this.lost = true;
     for (const entry of [...this.pending]) entry.settle("hostUnavailable");
@@ -327,7 +296,6 @@ export type PreviewOperationIdentity = Pick<
   "operationId" | "actor" | "commandId" | "address"
 >;
 
-/** The environment's record of each write it handed to a host, by the caller's own command ID. */
 export class PreviewOperations {
   private readonly records = new Map<string, OperationRecord>();
 
@@ -335,7 +303,6 @@ export class PreviewOperations {
     return JSON.stringify([actor, commandId]);
   }
 
-  /** The same caller and command ID meet the record of the first request, never a second dispatch. */
   admit(
     input: { actor: PrincipalId; commandId: CommandId; payload: PreviewAct },
     start: (identity: PreviewOperationIdentity) => Promise<PreviewActOutcome>,
@@ -390,7 +357,6 @@ export class PreviewOperations {
     return !!record;
   }
 
-  /** A host report settles only the operation it was issued for, and only once. */
   settle(identity: PreviewOperationIdentity, effect: PreviewHostEffect) {
     const record = this.original(identity);
     if (!record) return { kind: "foreign" as const };
@@ -410,14 +376,9 @@ export type PreviewActOutcome =
   | { kind: "conflict" };
 
 type Caller = {
-  /** Still connected or current, and still holding every permission the method needs. */
   authorized: () => boolean;
 };
 
-/**
- * A new write resolves host capability, then owner and epoch, then navigation, and leaves the
- * snapshot and element to the host, which repeats the ownership check at its dispatch point.
- */
 export function actOnPreview(input: {
   previews: DevelopmentPreviews;
   operations: PreviewOperations;
@@ -476,7 +437,6 @@ export function actOnPreview(input: {
           dispatched: () => void operations.markDispatched(identity),
         });
       } catch {
-        // A dispatched action whose host failed has an unknown effect. One that never left has none.
         effect =
           operations.state(identity.actor, identity.commandId) === "dispatched"
             ? {
@@ -500,12 +460,10 @@ export type PreviewReadOutcome =
   | { kind: "unsupported" }
   | { kind: "unauthorized" };
 
-/** A sample reuses the tab's current control epoch. Only a real control change moves that. */
 export async function readPreview(input: {
   previews: DevelopmentPreviews;
   payload: PreviewRead;
   caller: Caller;
-  /** Puts the picture on the reader's own content stream and names it, or reports that it has none. */
   deliverScreenshot?: (image: { bytes: Uint8Array; sampledAt: number }) => ContentTransferId | null;
 }): Promise<PreviewReadOutcome> {
   const { previews, payload } = input;
@@ -587,7 +545,6 @@ export async function readPreview(input: {
   };
 }
 
-/** Every condition must hold on the named navigation. A lost host answers before the deadline. */
 export async function waitForPreview(input: {
   previews: DevelopmentPreviews;
   payload: PreviewWait;

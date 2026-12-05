@@ -11,7 +11,6 @@ import type { PatchHost } from "../worktree/round-patch";
 import { connectReplica } from "../common/thread-resume";
 import type { AdvertisedActions } from "./codex-session-peer";
 
-/** A second signed device that records every installed context operation, round and todo. */
 export async function sessionDevice(s: PatchHost, threadId: ThreadId, minor: 1 | 3 = 1) {
   const cache = new SqliteThreadCache(join(s.dir, crypto.randomUUID() + ".sqlite"), "session");
   const operations = new Journal<ContextOperation>(),
@@ -57,10 +56,6 @@ export async function sessionDevice(s: PatchHost, threadId: ThreadId, minor: 1 |
     throw error;
   }
 }
-/**
- * A registration without a host secret is visible to the paired device as well as the local owner,
- * so the device can ask for the session operations that resolve this instance.
- */
 export async function shareInstance(s: PatchHost, requests: readonly string[] | AdvertisedActions) {
   const base = s.f.registration;
   const registration = {
@@ -86,7 +81,6 @@ export async function shareInstance(s: PatchHost, requests: readonly string[] | 
   await configure("1", { permission: { ceiling: "ask", selected: "ask" } });
   return { configure, refreshed: await advertise(s, requests) };
 }
-/** Switch optional native methods on for the next probe and return the refreshed instance. */
 export async function advertise(s: PatchHost, requests: readonly string[] | AdvertisedActions) {
   writeFileSync(
     join(s.dir, "session-actions.json"),
@@ -105,7 +99,6 @@ export async function advertise(s: PatchHost, requests: readonly string[] | Adve
     "executorRefreshed",
   );
 }
-/** Native requests the peer received, by method and target thread. */
 export function nativeCalls(s: PatchHost, method: string) {
   return peerLedger(join(s.dir, "peer.jsonl"))
     .rows()

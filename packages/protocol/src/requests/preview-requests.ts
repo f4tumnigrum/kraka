@@ -66,13 +66,10 @@ export const previewMethods = {
     "thread",
     PreviewFrameAckSchema,
   ),
-  /** Samples text, controls, diagnostics and a screenshot of one navigation. */
   readPreview: defineRequestMethod("preview.read", "thread.view", "thread", PreviewReadSchema),
-  /** A write by the tab's current controller at the control epoch it names. */
   actOnPreview: defineRequestMethod("preview.act", "thread.view", "thread", PreviewActSchema, [
     "workspace.change",
   ]),
-  /** The payload's command ID is the request's own. */
   waitForPreview: defineRequestMethod("preview.wait", "thread.view", "thread", PreviewWaitSchema),
 } as const satisfies Readonly<Record<string, RequestMethodDefinition>>;
 
@@ -82,10 +79,8 @@ export const previewRequestResults = [
   v.strictObject({
     kind: v.literal("previewOpened"),
     snapshot: PreviewTabSnapshotSchema,
-    /** Present only for a page the asking device loads itself. It carries a single-use ticket for the preview origin. */
     entryUrl: v.optional(DevelopmentUrlSchema),
   }),
-  /** The device keeps its existing viewer. Nothing was opened for it. */
   v.strictObject({
     kind: v.literal("previewUnavailable"),
     reason: v.picklist(["isolation", "routing", "tlsRejected"]),

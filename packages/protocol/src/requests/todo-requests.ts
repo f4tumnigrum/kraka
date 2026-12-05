@@ -18,6 +18,16 @@ import { parent } from "./thread-requests";
 export const QuestionAnswerSchema = v.strictObject({
   questionKey: v.pipe(v.string(), v.minLength(1), v.maxLength(256)),
   answer: v.pipe(v.string(), v.maxLength(8_192)),
+  selected: v.optional(
+    v.pipe(
+      v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(8_192))),
+      v.minLength(1),
+      v.maxLength(64),
+      v.description(
+        "The chosen choices of a question that offers some, in the order chosen. The answer text is these joined by a comma and a space. More than one is accepted only when the question allows multiple.",
+      ),
+    ),
+  ),
   attachments: v.optional(v.array(AttachmentReferenceSchema)),
 });
 
@@ -137,7 +147,6 @@ export const todoRequestResults = [
   v.strictObject({ kind: v.literal("todoAnswerStored"), todoRequestId: TodoRequestIdSchema }),
 ] as const;
 
-/** The confidential ingress checks this result before retaining any payload. Invalid values never appear in diagnostics. */
 export function readPrivateSecretRequest(
   raw: unknown,
   features: readonly v.InferOutput<typeof ProtocolFeatureSchema>[],

@@ -1,4 +1,3 @@
-// The two results an adapter call returns: a value, or a refusal with its reason.
 export const denied = (
   reason:
     | "unsupported"

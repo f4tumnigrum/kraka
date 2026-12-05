@@ -6,7 +6,6 @@ export type ClientRuntimeTarget = "browser" | "electron-main" | "bun";
 
 export type LocalStateMutation = { key: string; value: Uint8Array | null };
 
-/** Cache and cursor changes commit together so an installed cursor never outruns its data. */
 export interface LocalStateStore {
   read(key: string): Promise<Uint8Array | null>;
   commit(mutations: readonly LocalStateMutation[]): Promise<void>;
@@ -18,9 +17,7 @@ export type CreatedDeviceKey = {
   publicKey: string;
 };
 
-/** The host owns private key storage and signs bytes without returning private key material. */
 export interface DeviceCredentialProvider {
-  /** Reopen and verify the existing key in this environment before signing. */
   discover(
     environmentId: import("@kraka/protocol").EnvironmentId,
   ): Promise<import("./registration").CredentialDiscovery>;
@@ -60,7 +57,6 @@ export interface LinkLauncher {
   open(url: string): Promise<void>;
 }
 
-/** Platform-specific ports only. Connection supervision and message handling live elsewhere. */
 export interface ClientPlatformCapabilities {
   target: ClientRuntimeTarget;
   desktop?: import("@kraka/protocol").DesktopBridge;

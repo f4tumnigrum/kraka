@@ -1,7 +1,10 @@
 import * as v from "valibot";
 
-/** Start while this subscription has outstanding bytes. Only consumption on this stream renews the deadline. */
 export const SUBSCRIPTION_ACK_TIMEOUT_MS = 15_000;
+
+export const SERVER_STREAMS_MINOR = 14;
+
+export const SERVER_STREAM_FLOOR = 1_073_741_824;
 
 export const TRANSPORT_LIMITS = {
   maxControlFrameBytes: 1_024,
@@ -13,7 +16,6 @@ export const TRANSPORT_LIMITS = {
   maxPendingConnectionBytes: 65_536,
 } as const;
 
-/** Fixed initial budgets for each connection and data stream. */
 export const TransportLimitsSchema = v.pipe(
   v.strictObject({
     maxControlFrameBytes: v.literal(TRANSPORT_LIMITS.maxControlFrameBytes),

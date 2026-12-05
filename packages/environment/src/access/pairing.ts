@@ -42,6 +42,7 @@ type Invite = {
   target: AuthorizationTarget;
   expiresAt: number;
   applications: readonly PairingPending[];
+  rejected?: readonly PairingRequestId[];
 };
 export type PairingState = Invite &
   (
@@ -56,11 +57,11 @@ export type PairingState = Invite &
         grants: readonly PermissionGrant[];
       }
   );
-/** The verifier supplies fresh connection-bound proof. The writer reads current authority or key state inside the exchange transaction. */
 export type PairingEvent =
   | { kind: "apply"; pending: PairingPending }
   | { kind: "approve"; selection: Selection; confirmationCode: string }
   | { kind: "cancel" }
+  | { kind: "reject"; requestId: PairingRequestId }
   | {
       kind: "exchange";
       exchange: PairingExchange;
@@ -105,7 +106,6 @@ export function createPairingInvite(
     applications: [],
   };
 }
-/** Persist with an expected-version check. Consumption, key creation and all grants commit as one change. */
 export function transitionPairing(state: PairingState, event: PairingEvent, now: number): Result {
   const reject = (reason: Rejection): Result => ({ kind: "rejected", state, reason });
   const ok = (next: PairingState): Result => ({ kind: "ok", state: next });
@@ -151,6 +151,23 @@ export function transitionPairing(state: PairingState, event: PairingEvent, now:
   if (state.kind === "consumed") return reject("alreadyExchanged");
   if (event.kind === "cancel") return ok({ ...state, kind: "cancelled" });
   if (state.kind === "cancelled") return reject("cancelled");
+  if (event.kind === "reject") {
+    if (!state.applications.some((p) => p.requestId === event.requestId))
+      return reject("invalidProof");
+    const applications = state.applications.filter((p) => p.requestId !== event.requestId);
+    const rejected = [...(state.rejected ?? []), event.requestId];
+    if (state.kind === "selected" && state.selection.requestId !== event.requestId)
+      return ok({ ...state, applications, rejected });
+    return ok({
+      kind: "open",
+      environmentId: state.environmentId,
+      inviteId: state.inviteId,
+      target: state.target,
+      expiresAt: state.expiresAt,
+      applications,
+      rejected,
+    });
+  }
   if (now >= state.expiresAt) return reject("expired");
   switch (event.kind) {
     case "apply": {
@@ -165,6 +182,7 @@ export function transitionPairing(state: PairingState, event: PairingEvent, now:
         a.permissions.includes("environment.upgrade")
       )
         return reject("invalidProof");
+      if (state.rejected?.includes(a.requestId)) return reject("cancelled");
       const prior = state.applications.find((p) => p.requestId === a.requestId);
       if (prior)
         return prior.publicKey === a.publicKey &&
@@ -272,10 +290,9 @@ export type UpgradeInput = {
   keyId: DeviceKeyId;
   commandId: CommandId;
 };
-/** Offered only by the protected host after local OS identity and presence checks. Never a remote business method. */
 export interface TrustedHostPairing {
   confirm(input: {
-    kind: "bootstrap" | "recover";
+    kind: "bootstrap" | "recover" | "localUser";
     environment: EnvironmentIdentity;
     deviceId: DeviceId;
     keyId?: DeviceKeyId;
@@ -288,7 +305,6 @@ type ExchangeIntent = Omit<Extract<PairingEvent, { kind: "exchange" }>, "authori
 export interface PairingStore {
   read(id: PairingInviteId): Promise<PairingState | null>;
   create(invitation: Extract<PairingState, { kind: "open" }>): Promise<"created" | "alreadyExists">;
-  /** Serialize the invitation with current key and delegable-grant reads. Commit its resulting state, key and grants before replying, including cancellation on loss of authority. */
   apply(
     id: PairingInviteId,
     event: Exclude<PairingEvent, { kind: "exchange" }> | ExchangeIntent,

@@ -372,7 +372,6 @@ test("equal decoded model selections retain their field version", () => {
     target: project,
     checkout: null,
   });
-  // A snapshot written before the four fields existed has no row for them.
   expect(readSetting(base, query)).toMatchObject({
     atLayer: { kind: "absent" },
     fieldVersion: "0",
@@ -391,7 +390,6 @@ test("equal decoded model selections retain their field version", () => {
       readback: { fieldVersion: "1", readVersion: "41" },
     },
   });
-  // The same options decoded in another order, against a base version that is no longer current.
   const reordered = applySettingWrite(
     saved.snapshot,
     v.parse(CommandIdSchema, "reordered"),
@@ -401,7 +399,6 @@ test("equal decoded model selections retain their field version", () => {
   expect(reordered.receipt).toMatchObject({
     result: { kind: "settingSaved", readback: { fieldVersion: "1", readVersion: "41" } },
   });
-  // One option differs, so the stale base is a conflict and the current base advances the field.
   for (const options of [
     { effort: "high", stream: false },
     { effort: "low", stream: "false" },
@@ -414,7 +411,6 @@ test("equal decoded model selections retain their field version", () => {
       result: { kind: "settingSaved", readback: { fieldVersion: "2", readVersion: "42" } },
     });
   }
-  // The project override wins over the environment default, and a reset falls back to it.
   const fallback = applySettingWrite(
     saved.snapshot,
     command,
@@ -460,7 +456,6 @@ test("reset restores inherited location", () => {
   expect(readWorktreeSettings(chosen, { projectId: "p" as never })?.settings).toMatchObject({
     worktreeLocation: custom,
   });
-  // Choosing the default explicitly keeps a row. Its source stays the environment.
   const explicit = save(chosen, "worktreeLocation", environment, {
     kind: "set",
     value: { kind: "default" },
@@ -480,7 +475,6 @@ test("reset restores inherited location", () => {
     settings: { worktreeLocation: { kind: "default" } },
     sources: { worktreeLocation: { kind: "builtin" } },
   });
-  // The location is the environment's alone. A project cannot carry it.
   expect(
     v.safeParse(SettingReadSchema, { field: "worktreeLocation", target: project, checkout: null })
       .success,
@@ -518,7 +512,6 @@ test("a new prefix affects only the next claim", () => {
     kind: "set",
     value: "topLevel",
   });
-  // Two claims made at different snapshots keep independent results.
   const second = claim(shallow, later);
   expect(second.branch).toBe("feature-c1f90ae7");
   expect(second.settings).toEqual({
@@ -537,7 +530,6 @@ test("a new prefix affects only the next claim", () => {
     worktreeBranchNaming: project,
     worktreeSubmodules: project,
   });
-  // A repository declaration reaches only the submodule choice of its own source checkout.
   const declared: SettingsSnapshot = {
     ...base,
     overlays: [
@@ -604,7 +596,6 @@ test("a separately decoded identical action list is saved once", () => {
       readback: { fieldVersion: "1", readVersion: "41", effective: { value: actions } },
     },
   });
-  // The same list arrives from another process at a base that is now stale.
   const decoded = JSON.parse(JSON.stringify({ kind: "set", value: actions }));
   const retry = put(first.snapshot, "projectActions", project, decoded, "0", "again");
   expect(retry.snapshot).toBe(first.snapshot);
@@ -612,7 +603,6 @@ test("a separately decoded identical action list is saved once", () => {
     kind: "accepted",
     result: { readback: { fieldVersion: "1", readVersion: "41", atLayer: decoded } },
   });
-  // Order, label and command text are each part of the choice.
   const variants = [
     [...actions].reverse(),
     actions.map((action) => ({ ...action, label: action.label + "!" })),
@@ -644,7 +634,6 @@ test("a separately decoded identical action list is saved once", () => {
     expect(
       readSettingWritePayload(command, { ...repeated, change: { kind: "set", value } }).kind,
     ).toBe("invalid");
-  // Appearance and actions belong to a project or one of its checkouts.
   for (const field of ["projectName", "projectIcon", "projectActions"])
     expect(
       v.safeParse(SettingReadSchema, { field, target: environment, checkout: null }).success,
@@ -661,7 +650,6 @@ test("an empty override hides inherited actions until reset", () => {
     fieldVersion: "1",
     effective: { value: [], source: checkout, sourceVersion: "1" },
   });
-  // An explicit null is a choice of this checkout. It is not a reset.
   expect(at(state, "projectName", checkout)).toMatchObject({
     atLayer: { kind: "set", value: null },
     effective: { value: null, source: checkout, sourceVersion: "1" },
@@ -685,7 +673,6 @@ test("an empty override hides inherited actions until reset", () => {
     value: actions,
     source: project,
   });
-  // The other field of the same checkout keeps its own layer.
   expect(at(reset.snapshot, "projectName", checkout)?.effective.source).toEqual(checkout);
 }, 30000);
 
@@ -704,7 +691,6 @@ test("resetting one checkout never changes its sibling", () => {
     name: at(state, "projectName", sibling),
     naming: at(state, "worktreeBranchNaming", sibling),
   };
-  // A stale edit of the sibling is refused and leaves its row where it was.
   const stale = put(state, "projectName", sibling, { kind: "set", value: "late" }, "0");
   expect(stale.snapshot).toBe(state);
   expect(stale.receipt).toMatchObject({
@@ -725,7 +711,6 @@ test("resetting one checkout never changes its sibling", () => {
     name: at(state, "projectName", sibling),
     naming: at(state, "worktreeBranchNaming", sibling),
   };
-  // Only the snapshot version moved for the sibling.
   expect({ ...after.name, readVersion: null }).toEqual({ ...before.name, readVersion: null });
   expect({ ...after.naming, readVersion: null }).toEqual({ ...before.naming, readVersion: null });
   expect(after.name?.effective).toMatchObject({ value: "right", source: sibling });
@@ -820,7 +805,6 @@ test("a new claim keeps its source checkout, settings and commit after its branc
     resolved.value.origin,
     resolved.value.settings,
   );
-  // A generation the host did not verify, or a checkout it does not know, selects nothing.
   for (const mismatch of [
     { sourceCheckout: { ...source, generation: v.parse(WorktreeGenerationSchema, "2") } },
     { directoryBinding: null },
@@ -828,7 +812,6 @@ test("a new claim keeps its source checkout, settings and commit after its branc
     { snapshot: { ...snapshot, worktrees: [] } },
   ])
     expect(resolve(id, mismatch)).toEqual({ kind: "rejected", reason: "sourceMismatch" });
-  // The source ref moves and the source checkout changes its own choice.
   branches.set("feature", moved);
   snapshot = put(snapshot, "worktreeSubmodules", checkout, { kind: "set", value: "none" }).snapshot;
   expect(resolve(later)).toMatchObject({
@@ -843,7 +826,6 @@ test("a new claim keeps its source checkout, settings and commit after its branc
   });
   expect(claim.phase).toEqual({ kind: "building", origin: resolved.value.origin });
   expect(claim.settings).toEqual(resolved.value.settings);
-  // Without a source checkout the project is read on its own. No declaration is borrowed.
   expect(
     resolve(later, { sourceCheckout: null, directoryBinding: null, explicitRequest: null }),
   ).toMatchObject({
@@ -855,7 +837,6 @@ test("a new claim keeps its source checkout, settings and commit after its branc
       sourceBinding: null,
     },
   });
-  // An explicit name wins over the naming setting. An earlier selection keeps its commit.
   expect(
     resolve(later, { explicitRequest: { branch: "topic/x", baseRef: "feature", commit: first } }),
   ).toMatchObject({ value: { branch: "topic/x", origin: { commit: first } } });

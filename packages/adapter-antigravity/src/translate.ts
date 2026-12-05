@@ -1,7 +1,16 @@
-import type { AdapterNormalizerState, NormalizedEvents } from "@kraka/environment";
-import type { AntigravityNativeFrame } from "./native";
+import type { AcpAgentProfile } from "@kraka/adapter-acp";
 
-export declare function translateAntigravityFrame(
-  frame: AntigravityNativeFrame,
-  state: AdapterNormalizerState<"antigravity">,
-): NormalizedEvents<"antigravity">;
+export const antigravityDataDirectory = ".gemini";
+
+export function antigravityArgs(
+  given: readonly string[] | undefined,
+  configurationRoot: string | null,
+  profile: AcpAgentProfile | null,
+): string[] {
+  const base = given?.length
+    ? [...given]
+    : [...(profile?.launches.find((l) => l.executable === "agy")?.args ?? ["acp"])];
+  return configurationRoot === null || base.includes("--gemini-dir")
+    ? base
+    : [...base, "--gemini-dir", configurationRoot];
+}

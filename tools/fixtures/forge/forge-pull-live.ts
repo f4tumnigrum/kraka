@@ -37,7 +37,6 @@ const address = `https://${forgeHost}/team/widget.git`;
 const oid = (repo: string, ref: string) =>
   v.parse(GitObjectIdSchema, git(repo, "rev-parse", "--verify", ref));
 
-/** Serves trees and blobs straight from a real repository, so every ID is one Git computed. */
 function gitObjects(repo: string): PeerObjects {
   const run = (...args: string[]) =>
     Bun.spawnSync(["git", "-C", repo, ...args], { stdout: "pipe", stderr: "ignore" });
@@ -61,7 +60,6 @@ function gitObjects(repo: string): PeerObjects {
     },
   };
 }
-/** The files a pull request page lists for `base...head`, with the hunks Git prints for each. */
 export function diffFiles(repo: string, base: string, head: string): FileScript[] {
   const names = git(repo, "diff", "--name-status", "-M", "-z", `${base}...${head}`).split("\0");
   const files: FileScript[] = [];
@@ -99,7 +97,6 @@ type BrowserAPI = typeof globalThis & {
 type SignedClient = {
   request(method: string, payload: unknown, commandId?: string): Promise<CommandReceipt>;
 };
-/** A page served by the daemon signs every request in the browser with its own device key. */
 async function browserClient(
   page: Page,
   credentials: FixtureCredentials,
@@ -112,7 +109,6 @@ async function browserClient(
     (input) => (globalThis as BrowserAPI).S15Client.connect(input),
     credentials,
   );
-  /** The receipt as the browser received it, refusals included. */
   const receipt = (method: string, payload: unknown, commandId: string = crypto.randomUUID()) =>
     within(
       client.evaluate((c, r) => c.request(r.method, r.payload, r.commandId), {
@@ -156,7 +152,6 @@ async function open(dir: string, entry: PageEntry = "localDiff") {
     ["user.email", "fixture@example.invalid"],
   ] as const)
     git(author, "config", key, value);
-  // The project names the hosted repository. Git reaches the local bare repository in its place.
   git(project.path, "remote", "add", "origin", address);
   git(project.path, "config", `url.${remote.replaceAll("\\", "/")}.insteadOf`, address);
   console.log("Pull request fixture", project.version);
@@ -169,7 +164,6 @@ async function open(dir: string, entry: PageEntry = "localDiff") {
     objects: gitObjects(author),
     pageSize: { files: 3, replies: 2 },
   });
-  // Review writes change the same scripts the reads answer from.
   const review = reviewPeer(peer, { owner: "team", name: "widget", account: forgeAccount });
   const forge = await startForgeFixture({
     root: dir,
@@ -177,7 +171,6 @@ async function open(dir: string, entry: PageEntry = "localDiff") {
     routes: (call, body) => review.routes(call, body),
   });
   const closers: (() => Promise<unknown>)[] = [() => forge.close()];
-  /** Held requests are released first, so the daemon can finish its reads before it is stopped. */
   async function close() {
     peer.drain();
     const errors: unknown[] = [];
@@ -185,8 +178,6 @@ async function open(dir: string, entry: PageEntry = "localDiff") {
     if (errors.length) throw new AggregateError(errors, "Pull request fixture cleanup failed");
   }
   try {
-    // The product's private directory entry creates the state directory. On Windows it rejects
-    // one that anything else made first, because that directory's owner is not this user.
     await configureLocalOwner(state);
     writeFileSync(join(state, githubConfigFile), JSON.stringify(forge.config));
     await bundlePage(entry, state, "s15-client.js");
@@ -250,13 +241,11 @@ async function open(dir: string, entry: PageEntry = "localDiff") {
     }
     const browser = await launchBrowser();
     closers.push(() => browser.close());
-    /** Another browser context of the same owner, with its own storage and its own connection. */
     async function device() {
       const context = await browser.newContext();
       closers.push(() => context.close());
       return browserClient(await context.newPage(), credentials, () => daemon.stderrTail());
     }
-    /** Loads the page again in the same context and connects anew. Its storage is kept. */
     const reopen = (page: Page) => browserClient(page, credentials, () => daemon.stderrTail());
     const first = await device();
     const { request } = first;
@@ -282,7 +271,6 @@ async function open(dir: string, entry: PageEntry = "localDiff") {
       remote,
       base: oid(author, "HEAD"),
       oid,
-      /** Commits the given files on top of `parent` and publishes the commit as the pull request's ref. */
       push(number: number, parent: string, files: Record<string, string | null>, message: string) {
         git(author, "checkout", "--quiet", "--detach", parent);
         for (const [path, text] of Object.entries(files)) {
@@ -297,7 +285,6 @@ async function open(dir: string, entry: PageEntry = "localDiff") {
         git(author, "push", "--quiet", "--force", "origin", `HEAD:refs/pull/${number}/head`);
         return oid(author, "HEAD");
       },
-      /** Starts a thread on the project checkout and waits for its first round to end. */
       async thread() {
         const turn = accepted(
           (await daemon.client.send("thread.start", daemon.payload)).receipt,
@@ -315,7 +302,6 @@ async function open(dir: string, entry: PageEntry = "localDiff") {
           generation: root.generation,
         });
       },
-      /** Writes one stored mark row the way an earlier database could hold it. */
       storeMark(path: string, head: string, data: string) {
         const db = new Database(join(state, "environment.sqlite"), { strict: true });
         try {
@@ -360,7 +346,6 @@ async function open(dir: string, entry: PageEntry = "localDiff") {
   }
 }
 export type PullScenario = Awaited<ReturnType<typeof open>>;
-/** Drains the peer and closes the browser, the daemon and the HTTPS peer before the case root is removed. */
 export function pullScenario(run: (f: PullScenario) => Promise<void>, entry?: PageEntry) {
   return withState(async (dir) => {
     const f = await open(dir, entry);

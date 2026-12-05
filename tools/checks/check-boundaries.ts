@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import * as v from "valibot";
 import { codeOnly, typeOnlyBySyntax } from "./check-test-timeouts";
-import { repositoryRoot } from "../fixtures/shared/repository";
+import { repositoryRoot, workspaceRoots } from "../fixtures/shared/repository";
 
 const dependencyMapSchema = v.optional(v.record(v.string(), v.string()));
 const workspacePackageSchema = v.object({
@@ -60,6 +60,27 @@ function workspaceDependencies(manifest: WorkspacePackage): string[] {
   return allDependencies(manifest).filter((name) => name.startsWith("@kraka/"));
 }
 
+export function findPlacementViolations(
+  packages: readonly { path: string; manifest: WorkspacePackage }[],
+  workspaces: readonly string[],
+): string[] {
+  const violations: string[] = [];
+  const expected = workspaceRoots.map((root) => `${root}/*`);
+  if (workspaces.join() !== expected.join())
+    violations.push(
+      `The root package.json must list the workspaces ${expected.join(", ")}. Found ${workspaces.join(", ")}.`,
+    );
+  for (const { path, manifest } of packages) {
+    const application = manifest.kraka.kind === "application";
+    const home = `${application ? "apps" : "packages"}/${manifest.name.replace(/^@kraka\//, "")}`;
+    if (path !== home)
+      violations.push(
+        `${manifest.name} is ${application ? "an application" : "a library"} and belongs in ${home}. Found ${path}.`,
+      );
+  }
+  return violations;
+}
+
 export function findBoundaryViolations(
   packages: readonly WorkspacePackage[],
   compilerOptions: ClientRuntimeCompilerOptions,
@@ -75,6 +96,8 @@ export function findBoundaryViolations(
 
   for (const manifest of packages) {
     const browser = manifest.name === "@kraka/browser-host";
+    const hosted = manifest.name === "@kraka/web";
+    const page = manifest.kraka.role === "interface" && manifest.kraka.runtime.join() === "browser";
     const config = packageConfigs[manifest.name];
     if (
       browser &&
@@ -86,10 +109,11 @@ export function findBoundaryViolations(
     ) {
       violations.push("The browser host must be a browser-only interface library with DOM types.");
     }
-    if (!browser && config?.lib?.some((lib) => lib.toLowerCase().includes("dom")))
+    if (!page && config?.lib?.some((lib) => lib.toLowerCase().includes("dom")))
       violations.push(`${manifest.name} must compile without DOM libraries.`);
     if (
       !browser &&
+      !hosted &&
       (workspaceDependencies(manifest).includes("@kraka/browser-host") ||
         sourceImports[manifest.name]?.includes("@kraka/browser-host"))
     ) {
@@ -104,11 +128,21 @@ export function findBoundaryViolations(
       }
     }
     if (manifest.kraka.role === "interface" || manifest.kraka.role === "cli-client") {
-      const allowed = new Set(["@kraka/client-runtime", "@kraka/protocol"]);
+      const names =
+        manifest.kraka.role === "interface"
+          ? [
+              "@kraka/protocol",
+              "@kraka/client-runtime",
+              "@kraka/interface-core",
+              ...(hosted ? ["@kraka/browser-host"] : []),
+            ]
+          : ["@kraka/protocol", "@kraka/client-runtime"];
+      const allowed = new Set(names);
+      const listed = `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
       const forbidden = workspaceDependencies(manifest).filter((name) => !allowed.has(name));
       if (forbidden.length > 0) {
         violations.push(
-          `${manifest.name} may depend only on @kraka/protocol and @kraka/client-runtime. Found ${forbidden.join(", ")}.`,
+          `${manifest.name} may depend only on ${listed}. Found ${forbidden.join(", ")}.`,
         );
       }
       const forbiddenImports = (sourceImports[manifest.name] ?? []).filter(
@@ -116,7 +150,7 @@ export function findBoundaryViolations(
       );
       if (forbiddenImports.length > 0) {
         violations.push(
-          `${manifest.name} source may import only @kraka/protocol and @kraka/client-runtime. Found ${forbiddenImports.join(", ")}.`,
+          `${manifest.name} source may import only ${listed}. Found ${forbiddenImports.join(", ")}.`,
         );
       }
     }
@@ -152,6 +186,22 @@ export function findBoundaryViolations(
 
   if (protocolPackage && workspaceDependencies(protocolPackage).length > 0) {
     violations.push("@kraka/protocol must not depend on another workspace package.");
+  }
+
+  const interfaceCore = packages.find((manifest) => manifest.kraka.role === "interface-core");
+  if (interfaceCore) {
+    const dependencies = workspaceDependencies(interfaceCore);
+    if (dependencies.length > 0) {
+      violations.push(
+        `@kraka/interface-core must not depend on another workspace package. Found ${dependencies.join(", ")}.`,
+      );
+    }
+    const frameworks = allDependencies(interfaceCore).filter((name) => uiFrameworkNames.has(name));
+    if (frameworks.length > 0) {
+      violations.push(
+        `@kraka/interface-core must not depend on interface frameworks. Found ${frameworks.join(", ")}.`,
+      );
+    }
   }
 
   if (clientRuntime) {
@@ -192,50 +242,29 @@ export function findBoundaryViolations(
   return violations;
 }
 
-// Packages import each other by package name only. A relative import may not leave the package
-// it is written in, and tools/ counts as one package. One door is open: a package's test files
-// may import tools/fixtures/shared by relative path, and a file there may load no workspace
-// package at run time but @kraka/protocol, so that no package's tests load another package
-// through it. A package's test files may import only the packages their package depends on. Directories outside every package
-// (fixtures/, docs/) hold shared data that has no package name, so they stay reachable.
-
 export type CrossPackageException = {
-  /** Where the import is written: "tools", one "packages/<name>", or "packages" for any of them. */
   from: string;
-  /** The imported file, from the repository root. */
   target: string;
-  /** What removes the exception. */
   removal: string;
 };
 
-// The list is empty and should stay so. An entry that no import uses fails the check, and an
-// entry must say what removes it.
 export const crossPackageExceptions: readonly CrossPackageException[] = [];
 
-/** Test support that packages may import by relative path. */
 export const sharedFixtures = "tools/fixtures/shared/";
 
-/**
- * A test file of a package: a `*.test.ts`, or anything under the package's test/ or testing/
- * directory. These may import tools/fixtures/shared, and may import only the workspace
- * packages their own package depends on.
- */
 export function isPackageTestFile(path: string): boolean {
   const parts = path.split("/");
-  if (parts[0] !== "packages" || parts.length < 4) return false;
+  if (!workspaceRoots.includes(parts[0] ?? "") || parts.length < 4) return false;
   return parts[2] === "test" || parts[2] === "testing" || /\.test\.tsx?$/.test(path);
 }
 
-/** The package a path belongs to: "packages/<name>", "tools", or null for shared data. */
 export function owningPackage(path: string): string | null {
   const parts = path.split("/");
-  if (parts[0] === "packages" && parts.length > 2) return `packages/${parts[1]}`;
+  if (workspaceRoots.includes(parts[0] ?? "") && parts.length > 2) return `${parts[0]}/${parts[1]}`;
   if (parts[0] === "tools" && parts.length > 1) return "tools";
   return null;
 }
 
-// Specifiers are read where real code imports them, so one inside a string or a comment does
-// not count. Covers import, export … from, import() and typeof import("…").
 const importing = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])( +)\1/g;
 
 export function importSpecifiers(
@@ -258,10 +287,6 @@ function declaredSubpaths(manifest: WorkspacePackage): Set<string> {
   return new Set(Object.keys(manifest.exports));
 }
 
-/**
- * Checks every import of every given file. `sources` maps a path from the repository root to the
- * file's text, and `exists` says whether such a path is a file.
- */
 export function findCrossPackageImports(
   sources: Readonly<Record<string, string>>,
   packages: readonly WorkspacePackage[],
@@ -271,9 +296,8 @@ export function findCrossPackageImports(
   const violations: string[] = [];
   const used = new Set<CrossPackageException>();
   const manifests = new Map(packages.map((manifest) => [manifest.name, manifest]));
-  // A package directory is named after its package: packages/daemon holds @kraka/daemon.
   const dependenciesOf = (owner: string): Set<string> | undefined => {
-    const manifest = manifests.get(`@kraka/${owner.slice("packages/".length)}`);
+    const manifest = manifests.get(`@kraka/${owner.slice(owner.indexOf("/") + 1)}`);
     return manifest && new Set([manifest.name, ...workspaceDependencies(manifest)]);
   };
   for (const [file, source] of Object.entries(sources)) {
@@ -323,7 +347,8 @@ export function findCrossPackageImports(
       const exception = exceptions.find(
         (entry) =>
           entry.target === target &&
-          (entry.from === owner || (entry.from === "packages" && owner?.startsWith("packages/"))),
+          (entry.from === owner ||
+            (entry.from === "packages" && owner !== null && owner !== "tools")),
       );
       if (exception) {
         used.add(exception);
@@ -339,14 +364,13 @@ export function findCrossPackageImports(
   return { violations, unused: exceptions.filter((entry) => !used.has(entry)) };
 }
 
-/** Reads every TypeScript file of every package and of tools/ and checks its imports. */
 export async function scanCrossPackageImports(
   rootDirectory: string,
   packages: readonly WorkspacePackage[],
 ): Promise<{ violations: string[]; unused: CrossPackageException[] }> {
   const sources: Record<string, string> = {};
   const fromRoot = (path: string) => relative(rootDirectory, path).split(sep).join("/");
-  for (const directory of ["packages", "tools"])
+  for (const directory of [...workspaceRoots, "tools"])
     for (const path of await sourceFiles(join(rootDirectory, directory)))
       sources[fromRoot(path)] = await readFile(path, "utf8");
   const known = new Map<string, boolean>();
@@ -460,16 +484,15 @@ async function readTranslatorSource(packageDirectory: string): Promise<string> {
 export async function loadWorkspacePackages(
   rootDirectory: string,
 ): Promise<{ directory: string; manifest: WorkspacePackage }[]> {
-  const packagesDirectory = join(rootDirectory, "packages");
-  const packageDirectories = await readdir(packagesDirectory, { withFileTypes: true });
+  const directories: string[] = [];
+  for (const root of workspaceRoots)
+    for (const entry of await readdir(join(rootDirectory, root), { withFileTypes: true }))
+      if (entry.isDirectory()) directories.push(join(rootDirectory, root, entry.name));
   return Promise.all(
-    packageDirectories
-      .filter((entry) => entry.isDirectory())
-      .map(async (entry) => {
-        const directory = join(packagesDirectory, entry.name);
-        const manifest = await loadWorkspacePackage(join(directory, "package.json"));
-        return { directory, manifest };
-      }),
+    directories.map(async (directory) => {
+      const manifest = await loadWorkspacePackage(join(directory, "package.json"));
+      return { directory, manifest };
+    }),
   );
 }
 
@@ -521,6 +544,21 @@ async function main(): Promise<void> {
     sourceImports,
     translatorRuntimeImports,
     packageConfigs,
+  );
+  const rootManifestPath = join(rootDirectory, "package.json");
+  const rootManifest = parseJson(
+    v.object({ workspaces: v.array(v.string()) }),
+    await readFile(rootManifestPath, "utf8"),
+    rootManifestPath,
+  );
+  violations.push(
+    ...findPlacementViolations(
+      loadedPackages.map(({ directory, manifest }) => ({
+        path: relative(rootDirectory, directory).split(sep).join("/"),
+        manifest,
+      })),
+      rootManifest.workspaces,
+    ),
   );
 
   const crossPackage = await scanCrossPackageImports(rootDirectory, packages);

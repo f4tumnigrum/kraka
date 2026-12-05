@@ -39,7 +39,6 @@ function suite(
         console.error(f.diagnostics());
         throw error;
       } finally {
-        // Barriers and owned process groups end with the writer before the roots are removed.
         await f.close();
       }
     });
@@ -94,7 +93,6 @@ test(
       baseRef: "main",
     });
     expect(selected).toMatchObject({ baseRef: "main", commit: f.repo.base, branch: null });
-    // The base is fixed at selection. A later commit on the same branch does not move it.
     git(f.repo.path, "commit", "--allow-empty", "-m", "later");
     const later = git(f.repo.path, "rev-parse", "HEAD");
     const from = f.events.items.length;
@@ -148,7 +146,6 @@ test(
     expect(readFileSync(join(detail.path, "modules/outer/inner/inner.txt"), "utf8")).toBe(
       "inner\n",
     );
-    // The original checkout keeps its branch, its newer commit and both uncommitted edits.
     expect(git(f.repo.path, "rev-parse", "HEAD")).toBe(later);
     expect(git(f.repo.path, "branch", "--show-current")).toBe("main");
     expect(readFileSync(join(f.repo.path, "version.txt"), "utf8")).toBe(
@@ -185,13 +182,11 @@ test(
     await f.reached("claimed", first, from);
     expect((await f.inspect(first)).view.status.phase.kind).toBe("building");
     expect((await f.inspect(first)).detail.children).toEqual([]);
-    // Every choice changes while the first claim has run no Git yet.
     await write(f, "worktreeBranchNaming", {
       kind: "set",
       value: { kind: "fixedPrefix", prefix: "later" },
     });
     await write(f, "worktreeSubmodules", { kind: "set", value: "none" });
-    // An explicit default keeps its own row. Only a reset returns to the built-in source.
     expect(
       (await write(f, "worktreeLocation", { kind: "set", value: { kind: "default" } })).effective,
     ).toMatchObject({ value: { kind: "default" }, source: target(f, "environment") });
@@ -216,7 +211,6 @@ test(
     expect(readFileSync(join(kept.detail.path, "modules/outer/outer.txt"), "utf8")).toBe("outer\n");
     expect(readdirSync(join(kept.detail.path, "modules/outer/inner"))).toEqual([]);
 
-    // An explicit commit and branch win over naming. The claim reads the edited "none".
     const second = crypto.randomUUID();
     git(f.repo.path, "commit", "--allow-empty", "-m", "advance");
     await f.result("worktreeBaseSelected", "worktree.prepare", {
@@ -265,7 +259,6 @@ test(
     expect(readFileSync(join(fresh.detail.path, "modules/outer/inner/inner.txt"), "utf8")).toBe(
       "inner\n",
     );
-    // The first claim still reports what it was built with.
     expect((await f.inspect(first)).detail).toEqual(kept.detail);
   }),
   deadline,
@@ -305,7 +298,6 @@ test(
         state.status.phase.script.attemptId === firstAttempt,
       "failed worktree.state",
     );
-    // The script itself reported the attempt and directory it ran with.
     const firstRun = f.setup.items.find((e) => e.kind === "ready");
     expect(firstRun).toMatchObject({
       role: "script",
@@ -358,7 +350,6 @@ test(
       attemptId: secondAttempt,
       exit: { kind: "running" },
     });
-    // A late request for the stopped attempt cancels nothing.
     const cancel = (attemptId: string) =>
       f.rpc("worktree.cancelSetup", { ...address, threadId: thread.threadId, attemptId } as never);
     expect(await cancel(firstAttempt)).toMatchObject({
@@ -388,13 +379,11 @@ test(
       attemptId: secondAttempt,
       exit: { kind: "cancelled", reason: "requested" },
     });
-    // Output belongs to the attempt that wrote it.
     expect(stopped.detail.output).toMatchObject({
       attemptId: secondAttempt,
       text: expect.stringContaining(`setup script attempt ${secondAttempt}`),
     });
     expect(await cancel(secondAttempt)).toMatchObject({ kind: "rejected" });
-    // Both processes are gone and the directory lease is free before anything reuses the checkout.
     const directoryId = f.thread(thread.threadId)?.directory?.directoryId;
     if (!directoryId) throw Error("Missing directory binding");
     checkoutLease(f.state, directoryId).close(true);
@@ -414,7 +403,6 @@ test(
       availability: "usable",
       status: { phase: { kind: "ready", setup: "passed" } },
     });
-    // The one accepted input reached the peer once, in the prepared directory, on its own attempt.
     expect(deliveries(f)).toEqual([`peer-${thread.deliveryId}`]);
     expect(peer(f.state, thread.deliveryId)).toMatchObject({
       cwd: failed.detail.path,
@@ -427,9 +415,6 @@ test(
 test(
   "4. Shared tree and deletion release one binding at a time",
   suite({ remote: true }, async (f) => {
-    // Ordinary removal is the only removal (design 11 §5). Git for Windows refuses it when the
-    // checkout path plus "/.git" passes 220 characters, and this suite's state directory is deep.
-    // A short custom root keeps the path inside that limit on every platform.
     const shortRoot = join(f.dir, "w");
     mkdirSync(shortRoot);
     await write(f, "worktreeLocation", { kind: "set", value: { kind: "custom", path: shortRoot } });
@@ -440,7 +425,6 @@ test(
       path = owner.detail.path,
       branch = owner.view.status.branch;
     await (await f.watch(first)).finished(owner.thread.roundId);
-    // Naming the existing checkout binds a second thread to the same directory record.
     const sharer = await f.start(worktreeId);
     const second = sharer.threadId;
     const shared = await f.watch(second);
@@ -507,10 +491,8 @@ test(
     expect(
       await f.rpc("input.send", { threadId: first, content: f.content } as never),
     ).toMatchObject({ kind: "rejected" });
-    // The first thread's history stays readable after its deletion.
     expect(f.round(owner.thread.roundId)?.attempt.phase.kind).toBe("finished");
 
-    // The other thread still reads the original files and receives its next turn there.
     expect(readFileSync(join(path, "version.txt"), "utf8")).toBe("first");
     expect((await f.inspect(worktreeId)).view.availability).toBe("usable");
     const next = await f.result("inputScheduled", "input.send", {
@@ -546,7 +528,6 @@ test(
     });
     expect(existsSync(path)).toBe(false);
     expect(git(f.repo.path, "worktree", "list", "--porcelain")).not.toContain(branch);
-    // The project keeps the branch and its commits.
     expect(git(f.repo.path, "rev-parse", `refs/heads/${branch}`)).toBe(head);
   }),
   deadline,
@@ -562,7 +543,6 @@ test(
       path = tree.detail.path;
     await (await f.watch(threadId)).finished(tree.thread.roundId);
     git(path, "push", "-u", "origin", tree.view.status.branch);
-    // Only an ignored file distinguishes this checkout from a removable one.
     const sentinel = join(path, ".env");
     writeFileSync(sentinel, "SECRET=kept\n");
     const kept = await f.result("worktreeRetained", "worktree.clean", {
@@ -579,7 +559,6 @@ test(
     expect(kept.detail?.cleanup).toEqual({ kind: "retained", reason: kept.reason });
     expect(readFileSync(sentinel, "utf8")).toBe("SECRET=kept\n");
 
-    // Git's own refusal changes nothing. The checkout is ready again and the result says why.
     rmSync(sentinel);
     git(f.repo.path, "worktree", "lock", path);
     const refused = await f.result("worktreeRetained", "worktree.clean", {
@@ -606,7 +585,6 @@ test(
     git(f.repo.path, "worktree", "unlock", path);
     writeFileSync(sentinel, "SECRET=kept\n");
 
-    // A second claim stops before its first Git writer. Both records then lose their settings.
     await write(f, "worktreeSubmodules", { kind: "absent" });
     const interrupted = crypto.randomUUID();
     await f.hold(`claimed:${interrupted}`);
@@ -629,10 +607,8 @@ test(
     await f.launch();
     await f.settled(interrupted, from);
 
-    // The old ready claim keeps its verified path, branch and completed work.
     const old = await f.inspect(worktreeId);
     expect(old.detail.settings).toBeNull();
-    // A cleanup takes over the claim's operation ID (design 11 §3). Everything else is as built.
     expect(old.view).toEqual(refused.view);
     expect(old.view.status).toMatchObject({ ...tree.view.status, operationId: expect.anything() });
     expect(old.detail).toMatchObject({
@@ -648,7 +624,6 @@ test(
     await reopened.finished(followup.roundId);
     expect(peer(f.state, followup.deliveryId).cwd).toBe(path);
 
-    // The interrupted build cannot learn its submodule depth. It waits for inspection.
     const stuck = await f.inspect(interrupted);
     expect(stuck.view).toMatchObject({
       availability: "needsInspection",
@@ -663,7 +638,6 @@ test(
     expect(f.round(waiting.roundId)?.attempt.phase).toEqual({ kind: "filed", gate: "held" });
     expect(deliveries(f)).not.toContain(`peer-${waiting.deliveryId}`);
 
-    // A directory that is not a claim's registered checkout never resolves to one.
     const scratch = join(f.state, "scratch", hashId(threadId));
     mkdirSync(scratch, { recursive: true });
     writeFileSync(join(scratch, "sentinel.txt"), "scratch bytes");
@@ -702,7 +676,6 @@ test(
     const [finished, foreign] = trees;
     if (!finished || !foreign) throw Error("Missing checkouts");
     await f.stop();
-    // Leave both as Git leaves a checkout it has deregistered without deleting all of its directory.
     const db = new Database(join(f.state, "environment.sqlite"));
     try {
       for (const tree of trees) {
@@ -731,7 +704,6 @@ test(
     } finally {
       db.close(true);
     }
-    // A file that is not part of the checked commit appeared while the second removal was under way.
     const note = join(foreign.detail.path, "notes.txt");
     writeFileSync(note, "written during the removal");
     expect(git(f.repo.path, "worktree", "list", "--porcelain")).not.toContain(
@@ -739,7 +711,6 @@ test(
     );
     await f.launch();
 
-    // Only unchanged files of the checked commit remained. The start finishes that removal.
     const settled = await f.watch(finished.thread.threadId);
     await settled.until(
       finished.worktreeId,
@@ -757,7 +728,6 @@ test(
       finished.head,
     );
 
-    // The other directory holds bytes nothing can account for. It is kept for inspection.
     const waiting = await f.watch(foreign.thread.threadId);
     await waiting.until(
       foreign.worktreeId,

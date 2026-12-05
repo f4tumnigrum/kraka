@@ -1,6 +1,5 @@
 import { closeSync } from "node:fs";
 
-// The peer stays alive on its control connection after giving up its last RPC writer.
 export async function closePeerOutput() {
   if (process.platform !== "win32") {
     closeSync(1);
@@ -25,7 +24,7 @@ export async function closePeerOutput() {
   });
   const k = kernel.symbols;
   const self = k.GetCurrentProcess(),
-    stdout = k.GetStdHandle(-11); // STD_OUTPUT_HANDLE
+    stdout = k.GetStdHandle(-11);
   const reference = new BigUint64Array(1),
     snapshot = new BigUint64Array(1),
     marker = new BigUint64Array(1);
@@ -40,9 +39,8 @@ export async function closePeerOutput() {
     if (!pipe) throw Error("Missing pipe reference");
     closeSync(1);
     if (!k.SetStdHandle(-11, 0n)) check(k.GetLastError(), "SetStdHandle(stdout)");
-    check(k.PssCaptureSnapshot(self, 4, 0, ptr(snapshot)), "PssCaptureSnapshot"); // PSS_CAPTURE_HANDLES
+    check(k.PssCaptureSnapshot(self, 4, 0, ptr(snapshot)), "PssCaptureSnapshot");
     check(k.PssWalkMarkerCreate(null, ptr(marker)), "PssWalkMarkerCreate");
-    // PSS_HANDLE_ENTRY on win32-x64/arm64 begins with the handle value.
     const entry = Buffer.alloc(136);
     for (;;) {
       const status = k.PssWalkSnapshot(
@@ -52,7 +50,7 @@ export async function closePeerOutput() {
         ptr(entry),
         entry.length,
       );
-      if (status === 259) break; // ERROR_NO_MORE_ITEMS
+      if (status === 259) break;
       check(status, "PssWalkSnapshot");
       const handle = entry.readBigUInt64LE(0);
       if (handle === pipe || !base.symbols.CompareObjectHandles(handle, pipe)) continue;

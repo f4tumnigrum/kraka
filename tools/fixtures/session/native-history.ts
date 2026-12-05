@@ -20,7 +20,6 @@ export type SeedSession = { id: string; place: "selected" | "other"; messages: S
 export type Family = "codex" | "claude-code" | "pi" | "acp";
 const start = Date.UTC(2026, 0, 2, 3, 4, 5);
 
-/** Two turns of visible text. Each family gets its own native message IDs. */
 function conversation(ids: readonly [string, string, string, string], label: string) {
   const texts = [
     `Plan the ${label} release notes`,
@@ -36,7 +35,6 @@ function conversation(ids: readonly [string, string, string, string], label: str
     return { id, role: i % 2 ? "assistant" : "user", text, at: start + offset };
   });
 }
-// The selected Codex ID is the thread in the first-party app-server v2 recording at bb5b9c6.
 export const seeds: Record<Family, [SeedSession, SeedSession]> = {
   codex: [
     {
@@ -106,7 +104,6 @@ export const seeds: Record<Family, [SeedSession, SeedSession]> = {
 const digest = (path: string) =>
   new Bun.CryptoHasher("sha256").update(readFileSync(path)).digest("hex");
 
-/** Writes every native history file, makes it read-only and records its digest before any source opens. */
 export function seedNativeHistory(root: string) {
   const make = (name: string) => {
     const path = join(root, name);
@@ -116,7 +113,6 @@ export function seedNativeHistory(root: string) {
   const selected = make("project"),
     other = make("other-project"),
     alias = join(root, "project-alias");
-  // A junction needs no privilege on native Windows, where a directory symlink can be refused.
   symlinkSync(selected, alias, process.platform === "win32" ? "junction" : "dir");
   const cwd = (session: SeedSession) => (session.place === "selected" ? selected : other);
   const files: string[] = [];
@@ -249,9 +245,7 @@ export function seedNativeHistory(root: string) {
     piSessions,
     cwd,
     digests,
-    /** Compares every seeded file with the digest recorded before any source was opened. */
     unchanged: () => [...digests].every(([path, expected]) => digest(path) === expected),
-    /** Removal on Windows refuses read-only files. */
     release() {
       for (const path of files) chmodSync(path, 0o644);
     },
@@ -270,7 +264,6 @@ const listParams = v.object({
   params: v.object({ cwd: v.optional(v.string()), cursor: v.optional(v.string()) }),
 });
 const loadParams = v.object({ params: v.object({ sessionId: v.string(), cwd: v.string() }) });
-/** Owns every history frame the scripted ACP peer writes and records each request it reads. */
 export function acpHistoryControl(directory: (session: SeedSession) => string) {
   const ledger = new Journal<v.InferOutput<typeof entry>>();
   const reply = (id: string | number, result: unknown) => ({ jsonrpc: "2.0", id, result });
@@ -314,7 +307,6 @@ export function acpHistoryControl(directory: (session: SeedSession) => string) {
         );
       } else if (item.kind === "session/load" && item.scenario === "history") {
         const { sessionId } = v.parse(loadParams, item.wire).params;
-        // The text arrives in two chunks, as a replay of streamed output does.
         for (const message of seeds.acp.find((s) => s.id === sessionId)?.messages ?? [])
           for (const text of [message.text.slice(0, 5), message.text.slice(5)])
             frames.push({

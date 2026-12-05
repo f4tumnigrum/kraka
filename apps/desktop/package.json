@@ -1,0 +1,30 @@
+{
+  "name": "@kraka/desktop",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Owns the Electron main-process shell.",
+  "kraka": {
+    "kind": "application",
+    "runtime": [
+      "electron-main"
+    ],
+    "role": "desktop"
+  },
+  "exports": {
+    "./testing": "./testing/index.ts"
+  },
+  "scripts": {
+    "dev": "bun dev.ts",
+    "build": "bun build.ts"
+  },
+  "dependencies": {
+    "@kraka/client-runtime": "workspace:*",
+    "@kraka/interface-core": "workspace:*",
+    "@kraka/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@kraka/web": "workspace:*",
+    "electron": "45.5.0"
+  }
+}

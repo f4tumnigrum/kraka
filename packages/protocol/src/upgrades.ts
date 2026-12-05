@@ -1,14 +1,12 @@
 import * as v from "valibot";
 import { CommandIdSchema } from "./ids";
 
-/** A version is a single release-directory name. The active pointer selects that directory atomically. */
 export const ReleaseVersionSchema = v.pipe(v.string(), v.regex(/^[0-9A-Za-z][0-9A-Za-z._+-]*$/));
 export const UpgradeRequestSchema = v.strictObject({ targetVersion: ReleaseVersionSchema });
 export type UpgradeRequest = v.InferOutput<typeof UpgradeRequestSchema>;
 
 const desktop = { owner: v.literal("desktop"), onDesktopQuit: v.literal("stop") };
 const platform = v.picklist(["macos", "windows", "linux"]);
-/** These rules describe the environment host. Closing a remote client never stops a remote service. */
 export const EnvironmentDescriptionSchema = v.union([
   v.strictObject({
     ...desktop,
@@ -49,7 +47,6 @@ export const UpgradeViewSchema = v.variant("phase", [
 ]);
 export type UpgradeView = v.InferOutput<typeof UpgradeViewSchema>;
 
-/** The host publishes this value only after verifying the complete release directory. */
 export const ActiveReleasePointerSchema = v.strictObject({ version: ReleaseVersionSchema });
 export type ActiveReleasePointer = v.InferOutput<typeof ActiveReleasePointerSchema>;
 export function releaseDirectory(release: ActiveReleasePointer): string {

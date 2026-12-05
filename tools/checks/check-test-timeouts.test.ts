@@ -115,7 +115,6 @@ test("a file starts a process when a workspace package it imports does, through 
       "packages/daemon/src/writer.ts",
       'export const start = () => Bun.spawn(["kraka"]);\n',
     );
-    // A package with no exports field has src/index.ts.
     await put("packages/protocol/package.json", JSON.stringify({ name: "@kraka/protocol" }));
     await put("packages/protocol/src/index.ts", 'import { start } from "@kraka/daemon/testing";\n');
     await put("tools/root.test.ts", 'import { version } from "@kraka/daemon";\n');
@@ -136,12 +135,9 @@ test("a file starts a process when a workspace package it imports does, through 
     expect(await spawner("root.test.ts")).toBeNull();
     expect(await spawner("testing.test.ts")).toBe(writer);
     expect(await spawner("through.test.ts")).toBe(writer);
-    // A type-only import loads nothing, and an undeclared deep path is not an entry.
     expect(await spawner("types.test.ts")).toBeNull();
     expect(await spawner("undeclared.test.ts")).toBeNull();
-    // Without a resolver, package names are not followed.
     expect(await startsProcess(join(dir, "tools/testing.test.ts"))).toBeNull();
-    // The repository scan uses the resolver.
     const { checked } = await processTestFiles(dir);
     expect(checked.map((item) => item.file)).toEqual([
       "tools/testing.test.ts",

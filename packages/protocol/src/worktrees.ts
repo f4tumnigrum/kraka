@@ -98,7 +98,6 @@ export const WorktreePrepareSchema = v.union([
   v.strictObject({
     projectId: ProjectIdSchema,
     worktreeId: WorktreeIdSchema,
-    /** Null leaves the name to the branch naming setting read with the claim. */
     branch: v.nullable(name),
     baseRef: name,
   }),
@@ -111,7 +110,6 @@ export const WorktreeSelectionSchema = v.strictObject({
   baseRef: name,
   commit: GitObjectIdSchema,
 });
-/** The checkout a new claim is started from. The generation is the one the client last verified. */
 export const WorktreeSourceSchema = v.strictObject({
   worktreeId: WorktreeIdSchema,
   generation: WorktreeGenerationSchema,
@@ -120,13 +118,10 @@ export type WorktreeSource = v.InferOutput<typeof WorktreeSourceSchema>;
 const fromCheckout = {
   projectId: ProjectIdSchema,
   worktreeId: WorktreeIdSchema,
-  /** Null leaves the name to the branch naming setting read with the claim. */
   branch: v.nullable(name),
-  /** Null starts from the project HEAD. Either choice resolves to one commit at first acceptance. */
   baseRef: v.nullable(name),
   source: WorktreeSourceSchema,
 };
-/** Names the source checkout whose settings the next thread.start for this worktree ID reads. */
 export const WorktreePrepareFromCheckoutSchema = v.strictObject(fromCheckout);
 export const WorktreeSourceSelectionSchema = v.strictObject({
   kind: v.literal("worktreeSourceSelected"),
@@ -142,12 +137,10 @@ export const WorktreeRetrySchema = v.strictObject({
   ...WorktreeCleanSchema.entries,
   previousAttemptId: AttemptIdSchema,
 });
-/** A stopped or replaced attempt is not cancelled. The attempt ID selects one launched setup process. */
 export const WorktreeCancelSetupSchema = v.strictObject({
   ...WorktreeCleanSchema.entries,
   attemptId: AttemptIdSchema,
 });
-/** The host resolves a path to its managed claim. Clients then address cleanup by identity and generation. */
 export const WorktreeInspectSchema = v.strictObject({
   projectId: ProjectIdSchema,
   target: v.variant("kind", [
@@ -155,7 +148,6 @@ export const WorktreeInspectSchema = v.strictObject({
     v.strictObject({ kind: v.literal("path"), path: name }),
   ]),
 });
-/** One Git or setup child of this generation. An unknown exit keeps the checkout unavailable. */
 export const WorktreeChildSchema = v.strictObject({
   step: v.picklist(["branch", "registration", "checkout", "submodules", "setup", "removal"]),
   attemptId: v.nullable(AttemptIdSchema),
@@ -168,7 +160,6 @@ export const WorktreeChildSchema = v.strictObject({
   ]),
 });
 export type WorktreeChild = v.InferOutput<typeof WorktreeChildSchema>;
-/** What a removal attempt could not do. The message is the tail of what Git or the host reported. */
 const removalError = v.strictObject({
   code: name,
   path: v.nullable(name),
@@ -177,21 +168,17 @@ const removalError = v.strictObject({
 export const WorktreeCleanupSchema = v.variant("kind", [
   v.strictObject({
     kind: v.literal("pending"),
-    /** Removal attempts so far. Absent before the first one. */
     attempts: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
-    /** Why the last attempt left the directory behind. The next start of the environment tries again. */
     lastError: v.optional(removalError),
   }),
   v.strictObject({
     kind: v.literal("retained"),
     reason: WorktreeRetainedSchema,
-    /** Present when Git itself refused the removal and changed nothing. */
     lastError: v.optional(removalError),
   }),
   v.strictObject({ kind: v.literal("removed"), previousHead: v.nullable(GitObjectIdSchema) }),
 ]);
 export type WorktreeCleanup = v.InferOutput<typeof WorktreeCleanupSchema>;
-/** Null settings mean the claim predates recorded settings. Current settings do not describe it. */
 export const WorktreeDetailSchema = v.strictObject({
   path: name,
   settings: v.nullable(
@@ -203,7 +190,6 @@ export const WorktreeDetailSchema = v.strictObject({
   ),
   users: v.array(ThreadIdSchema),
   children: v.array(WorktreeChildSchema),
-  /** The tail of the latest setup attempt's combined output. Later attempts replace it. */
   output: v.nullable(
     v.strictObject({ attemptId: AttemptIdSchema, truncated: v.boolean(), text: v.string() }),
   ),

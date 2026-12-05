@@ -8,18 +8,8 @@ import { sealObservationMs } from "../fixtures/common/observation";
 
 const gatedWriter = "gated-dispatch";
 const settled = ["notDelivered", "uncertain", "interrupted", "endedEarly", "finished"];
-// Between its release and the executor's first event a round takes its checkpoint before the
-// input is delivered, and between the executor's end and "finished" it takes the one after. The
-// environment allows a capture 5,000 ms; on the Windows runners one took up to 2,773 ms with two
-// threads capturing at once, and the rest of a dispatch about as long again. Each of these waits
-// therefore gets the ordinary 4,500 ms observation margin plus one capture: 9,500 ms.
 const roundStepMs = sealObservationMs;
 
-/**
- * Starts one thread per entry on the project's one executor instance, each in the project
- * checkout or in a managed worktree of its own, holds every one just before its dispatch, and
- * releases them together. Every first round has to reach the executor and finish.
- */
 async function startTogether(f: ToolScenario, isolated: readonly boolean[]) {
   await f.control("holdDispatch");
   const started: Extract<RequestResult, { kind: "threadStarted" }>[] = [];
@@ -34,7 +24,6 @@ async function startTogether(f: ToolScenario, isolated: readonly boolean[]) {
       ).receipt,
       "threadStarted",
     );
-    // An isolated thread arrives here only after its worktree has been prepared.
     await f.until("dispatchHeld", { id: receipt.threadId });
     started.push(receipt);
   }
@@ -60,8 +49,6 @@ async function startTogether(f: ToolScenario, isolated: readonly boolean[]) {
         );
       });
   };
-  // What each thread had reached when a wait gave up: the phase the environment saved, the phase
-  // this device had been sent, and how far its executor session got.
   let step = { name: "the start", at: performance.now() };
   const states = () =>
     started.map((thread, index) => {
@@ -84,13 +71,10 @@ async function startTogether(f: ToolScenario, isolated: readonly boolean[]) {
   await f.control("releaseDispatch");
   step = { name: "the release", at: performance.now() };
 
-  // Each round either starts working or settles without having started. Reading the saved phase
-  // then shows which, with the reason the environment recorded.
   await Promise.all(started.map((_, i) => seen(i, ["working", ...settled], "dispatched")));
   expect(started.map((t) => phase(t.roundId))).toMatchObject(
     started.map(() => ({ kind: "working" })),
   );
-  // Each executor session was opened in its own thread's directory.
   const directories: (string | undefined)[] = [];
   for (const thread of started) {
     const opened = await f.until("open", { attempt: thread.attemptId });

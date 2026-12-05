@@ -16,7 +16,7 @@ function failed(api: string): never {
   throw Error(`${api} failed (${kernel.GetLastError()})`);
 }
 export function windowsProcessStart(pid: number) {
-  const handle = kernel.OpenProcess(0x1000, 0, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+  const handle = kernel.OpenProcess(0x1000, 0, pid);
   if (!handle) failed("OpenProcess");
   try {
     const times = new BigUint64Array(4);
@@ -30,10 +30,8 @@ export function windowsProcessStart(pid: number) {
 export function ownWindowsJob() {
   const job = kernel.CreateJobObjectW(null, null);
   if (!job) failed("CreateJobObjectW");
-  // JOBOBJECT_EXTENDED_LIMIT_INFORMATION on 64-bit Windows. The handle is
-  // non-inheritable. Only the owning process keeps it open until exit.
   const limits = Buffer.alloc(144);
-  limits.writeUInt32LE(0x2000, 16); // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+  limits.writeUInt32LE(0x2000, 16);
   try {
     if (!kernel.SetInformationJobObject(job, 9, ptr(limits), limits.length))
       failed("SetInformationJobObject");
@@ -44,7 +42,7 @@ export function ownWindowsJob() {
   }
   return {
     alone() {
-      const accounting = Buffer.alloc(48); // JOBOBJECT_BASIC_ACCOUNTING_INFORMATION
+      const accounting = Buffer.alloc(48);
       if (!kernel.QueryInformationJobObject(job, 1, ptr(accounting), accounting.length, null))
         failed("QueryInformationJobObject");
       return accounting.readUInt32LE(40) === 1;
@@ -52,9 +50,7 @@ export function ownWindowsJob() {
     force() {
       if (!kernel.TerminateJobObject(job, 1)) failed("TerminateJobObject");
     },
-    /** Terminate every other job member so this helper can still publish their exit. */
     stopOthers() {
-      // JOBOBJECT_BASIC_PROCESS_ID_LIST: two DWORD counts, then pointer-sized process IDs.
       const capacity = 1024,
         list = Buffer.alloc(8 + capacity * 8);
       if (!kernel.QueryInformationJobObject(job, 3, ptr(list), list.length, null))
@@ -63,8 +59,7 @@ export function ownWindowsJob() {
       for (let i = 0; i < listed; i++) {
         const pid = Number(list.readBigUInt64LE(8 + i * 8));
         if (pid === process.pid) continue;
-        const handle = kernel.OpenProcess(0x0001, 0, pid); // PROCESS_TERMINATE
-        // A member that exited between the listing and this call has no handle.
+        const handle = kernel.OpenProcess(0x0001, 0, pid);
         if (!handle) continue;
         try {
           kernel.TerminateProcess(handle, 1);

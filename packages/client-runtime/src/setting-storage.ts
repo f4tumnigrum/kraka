@@ -12,7 +12,6 @@ import {
 } from "@kraka/protocol";
 import type { DeviceSettingsStore } from "./settings";
 
-/** The host commits one read/modify/write under a database write transaction. */
 export interface SettingsStorage {
   update<T>(key: string, edit: (current: unknown) => { value: unknown; result: T }): Promise<T>;
 }
@@ -76,7 +75,6 @@ export function deviceSettingsStore(
   };
 }
 
-/** Bun and Electron main supply their native SQLite connection. */
 export function sqliteSettingsStorage(db: {
   exec(sql: string): unknown;
   prepare(sql: string): { get(...args: string[]): unknown; run(...args: string[]): unknown };

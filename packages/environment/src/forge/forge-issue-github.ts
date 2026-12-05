@@ -17,14 +17,12 @@ export const ISSUE_COMMENT_PAGE_SIZE = 100;
 export const ISSUE_COMMENT_PAGES = 3;
 const ISSUE_PULL_LIMIT = 50;
 
-/** A platform read that did not produce a usable answer. The reason is the only detail kept. */
 export class IssueReadFailure extends Error {
   constructor(readonly reason: ForgeUnavailableReason) {
     super(reason);
   }
 }
 export type IssueFilters = Pick<ForgeIssueSearchRequest, "state" | "assignee" | "text">;
-/** One verified account on one host. `graphql` posts to that host's GraphQL endpoint. */
 export type IssueReader = {
   request: GitHubRequest;
   graphql(body: { query: string; variables: Record<string, unknown> }): Promise<GitHubResponse>;
@@ -96,7 +94,6 @@ const closedLabels: Record<string, string> = {
   not_planned: "Closed as not planned",
   duplicate: "Closed as duplicate",
 };
-/** GitHub's own wording for the state, beside the category every tracker shares. */
 export function issueState(raw: Pick<RawIssue, "state" | "state_reason">): ForgeIssueState {
   if (raw.state === "open") return { category: "open", label: "Open" };
   return { category: "closed", label: closedLabels[raw.state_reason ?? ""] ?? "Closed" };
@@ -125,7 +122,6 @@ function summary(repository: ForgeRepository, raw: RawIssue, readAt: number): Fo
   };
 }
 
-/** Locates the repository by its permanent ID and reports what the account may do there. */
 export async function readIssueRepository(reader: IssueReader, repository: ForgeRepository) {
   const found = parse(
     repositoryFacts,
@@ -149,11 +145,6 @@ export async function readIssueRepository(reader: IssueReader, repository: Forge
   return { name: found.full_name, role };
 }
 
-/**
- * One page of one repository's issues, newest update first. Filtering by state or assignee lists the
- * repository by ID. A text filter needs the search endpoint, which only takes the repository's name,
- * so every hit is checked against the name the ID resolved to a moment earlier.
- */
 export async function listIssues(
   reader: IssueReader,
   repository: ForgeRepository,
@@ -195,7 +186,6 @@ export async function listIssues(
   );
   const readAt = now();
   const issues = rows
-    // The listing mixes in pull requests. A search may be widened by qualifiers typed into the text.
     .filter(
       (row) =>
         row.pull_request === undefined &&
@@ -209,7 +199,6 @@ export async function listIssues(
 export type IssueContent =
   | { kind: "issue"; issue: ForgeIssue; body: string }
   | { kind: "pullRequest"; pull: ForgePull };
-/** The issue as the platform shows it now, addressed by permanent repository ID and number. */
 export async function readIssueContent(
   reader: IssueReader,
   key: ForgeIssue["key"],
@@ -282,10 +271,6 @@ const references = v.object({
 });
 const referenceQuery = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){databaseId issue(number:$number){closedByPullRequestsReferences(first:${ISSUE_PULL_LIMIT},includeClosedPrs:true){nodes{...pull} pageInfo{hasNextPage}} timelineItems(first:100,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{willCloseTarget source{... on PullRequest{...pull}}}} pageInfo{hasNextPage}}}}} fragment pull on PullRequest{number title state url repository{databaseId nameWithOwner}}`;
 
-/**
- * Pull requests that will close the issue, and pull requests that only mention it. One listed both
- * ways counts as closing. A platform that does not answer leaves the relation unknown.
- */
 export async function readIssuePulls(
   reader: IssueReader,
   key: ForgeIssue["key"],
@@ -298,7 +283,6 @@ export async function readIssuePulls(
   });
   const parsed = response.kind === "ok" ? v.safeParse(references, response.body) : null;
   const found = parsed?.success ? parsed.output.data.repository : null;
-  // The name only located the repository. An answer about another ID says nothing about this issue.
   if (!found || String(found.databaseId) !== key.repository.id)
     return { items: [], coverage: "unknown" };
   const { closedByPullRequestsReferences: closing, timelineItems: timeline } = found.issue;

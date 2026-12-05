@@ -56,7 +56,6 @@ test("a receipt that outlasts one attempt is collected by a repeat with the same
   ]);
   expect(new Set(peer.sent.map((s) => s.id)).size).toBe(1);
   expect(result.receipt.commandId as string).toBe(peer.sent[0]?.id ?? "");
-  // Every attempt closes its own connection, so a late receipt has nowhere to arrive.
   expect(peer.closed()).toBe(3);
 }, 30000);
 test("an answer within the first attempt uses one connection", async () => {

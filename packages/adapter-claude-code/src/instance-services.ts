@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import {
   query,
   type AccountInfo,
+  type ModelInfo,
   type Query,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
@@ -10,7 +11,6 @@ import type { QuotaWindow } from "@kraka/protocol";
 import { ok, rejected } from "./approvals";
 
 const deadline = 10000;
-/** An opaque identity for the signed-in account. Null when the CLI names no account at all. */
 export function claudeAccountKey(account: AccountInfo) {
   const identity = [account.email, account.organization, account.apiProvider].filter(Boolean);
   if (!identity.length) {
@@ -26,7 +26,6 @@ export function claudeModelRows(
   selected: string | null,
 ) {
   return models.map((m) => {
-    // Only an effort level the catalog lists can later be selected.
     const options: Offered =
       m.supportsEffort && m.supportedEffortLevels?.length
         ? { effort: { kind: "enum", values: [...m.supportedEffortLevels] } }
@@ -40,7 +39,6 @@ export function claudeModelRows(
     };
   });
 }
-/** Starts the CLI for this instance with no input, asks it one thing, and waits for its exit. */
 async function ask<T>(
   site: { executable: string; cwd: string; environment: Readonly<Record<string, string>> },
   use: (connection: Query) => Promise<T>,
@@ -99,12 +97,44 @@ async function ask<T>(
   }
 }
 type Site = Parameters<typeof ask>[0];
-const signedIn = (account: AccountInfo) =>
-  !!(
+export function claudeSignIn(account: AccountInfo): "yes" | "no" | "unknown" {
+  if (
     account.email ||
     (account.tokenSource && account.tokenSource !== "none") ||
     (account.apiKeySource && account.apiKeySource !== "none")
-  );
+  )
+    return "yes";
+  return account.apiProvider && account.apiProvider !== "firstParty" ? "unknown" : "no";
+}
+const signedIn = (account: AccountInfo) => claudeSignIn(account) === "yes";
+const efforts = ["low", "medium", "high", "xhigh", "max"] as const;
+export function claudeEffort(value: unknown): { effort?: (typeof efforts)[number] } {
+  const effort = efforts.find((level) => level === value);
+  return effort ? { effort } : {};
+}
+export function claudeOptionsOffered(
+  chosen: Readonly<Record<string, unknown>>,
+  offered: Readonly<Record<string, { kind: string; values?: readonly string[] }>>,
+) {
+  return Object.entries(chosen).every(([name, value]) => {
+    const option = offered[name];
+    return (
+      name === "effort" &&
+      option?.kind === "enum" &&
+      typeof value === "string" &&
+      option.values?.includes(value) === true
+    );
+  });
+}
+export function claudeModelMatches(
+  reported: string,
+  requested: string,
+  offered: readonly Pick<ModelInfo, "value" | "resolvedModel">[],
+) {
+  if (reported === requested) return true;
+  const resolved = offered.find((m) => m.value === requested)?.resolvedModel;
+  return resolved !== undefined && resolved === reported;
+}
 
 export async function claudeAuthentication(
   site: Site,
@@ -112,10 +142,9 @@ export async function claudeAuthentication(
 ): Promise<AdapterCallResult<{ kind: "service"; result: AuthenticationResult }>> {
   const account = await ask(site, (q) => q.accountInfo());
   if (authorize && !authorize()) return rejected("invalidState");
-  // No answer leaves the account unknown. Only the CLI's own report says signed in or out.
   const status = !account
     ? ({ state: "unknown", verifiedAt: null } as const)
-    : { state: signedIn(account) ? ("yes" as const) : ("no" as const), verifiedAt: Date.now() };
+    : { state: claudeSignIn(account), verifiedAt: Date.now() };
   return ok({
     kind: "service",
     result: { status, account: account && signedIn(account) ? claudeAccountKey(account) : null },
@@ -142,14 +171,35 @@ export async function claudeModels(
   });
 }
 const windows = [
-  ["five_hour", 300],
-  ["seven_day", 10080],
+  ["five_hour", 300, null],
+  ["seven_day", 10080, null],
+  ["seven_day_opus", 10080, "Opus"],
+  ["seven_day_sonnet", 10080, "Sonnet"],
+  ["seven_day_oauth_apps", 10080, "OAuth apps"],
 ] as const;
-/** Subscription windows as the account reports them. An account billed by usage has none. */
+const required = ["five_hour", "seven_day"] as const;
+type Meter = { utilization: number | null; resets_at?: string | null };
+function meter(row: Meter) {
+  const reset = row.resets_at == null ? Number.NaN : Date.parse(row.resets_at);
+  const used = row.utilization === null ? null : Math.min(100, Math.max(0, row.utilization));
+  return {
+    unit: "percent" as const,
+    used,
+    remaining: used === null ? null : 100 - used,
+    resetAt: Number.isSafeInteger(reset) ? reset : null,
+  };
+}
+const amount = (value: number | null | undefined) =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 export async function claudeQuota(site: Site): Promise<
   AdapterCallResult<{
     kind: "service";
-    result: { account: string; mode: "full" | "partial"; windows: QuotaWindow[] };
+    result: {
+      account: string;
+      mode: "full" | "partial";
+      windows: QuotaWindow[];
+      planType: string | null;
+    };
   }>
 > {
   const read = await ask(site, async (q) => ({
@@ -163,24 +213,42 @@ export async function claudeQuota(site: Site): Promise<
   if (!account) return rejected("notAuthenticated");
   if (!read.usage.rate_limits_available)
     return rejected("unsupported", "This account reports no subscription usage window");
+  const limits = read.usage.rate_limits;
   const rows: QuotaWindow[] = [];
-  for (const [id, durationMinutes] of windows) {
-    const row = read.usage.rate_limits?.[id];
-    if (!row) continue;
-    const reset = row.resets_at === null ? Number.NaN : Date.parse(row.resets_at);
-    const used = row.utilization === null ? null : Math.min(100, Math.max(0, row.utilization));
+  for (const [id, durationMinutes, label] of windows) {
+    const row = limits?.[id];
+    if (row) rows.push({ id, kind: id, durationMinutes, ...meter(row), ...(label && { label }) });
+  }
+  for (const row of limits?.model_scoped ?? [])
+    if (row.display_name)
+      rows.push({
+        id: JSON.stringify(["model_scoped", row.display_name]),
+        kind: "seven_day_model",
+        durationMinutes: 10080,
+        ...meter(row),
+        label: row.display_name,
+      });
+  const extra = limits?.extra_usage;
+  if (extra?.is_enabled) {
+    const usedAmount = amount(extra.used_credits),
+      limitAmount = amount(extra.monthly_limit);
     rows.push({
-      id,
-      kind: id,
-      unit: "percent",
-      durationMinutes,
-      used,
-      remaining: used === null ? null : 100 - used,
-      resetAt: Number.isSafeInteger(reset) ? reset : null,
+      id: "extra_usage",
+      kind: "extra_usage",
+      durationMinutes: null,
+      ...meter(extra),
+      ...(usedAmount === undefined ? {} : { usedAmount }),
+      ...(limitAmount === undefined ? {} : { limitAmount }),
     });
   }
+  const subscription = read.usage.subscription_type;
   return ok({
     kind: "service",
-    result: { account, mode: rows.length === windows.length ? "full" : "partial", windows: rows },
+    result: {
+      account,
+      mode: required.every((id) => rows.some((row) => row.id === id)) ? "full" : "partial",
+      windows: rows,
+      planType: typeof subscription === "string" && subscription ? subscription : null,
+    },
   });
 }

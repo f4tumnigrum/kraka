@@ -35,13 +35,10 @@ function higherMode(a: PermissionMode, b: PermissionMode | undefined) {
   return b && rank[b] > rank[a] ? b : a;
 }
 
-/** The launch ledger for one environment. Each parent orders its own batches and child commands. */
 export class LocalDelegation {
-  /** Reports a registered wait after its subscription exists and before the first status read. */
   observer?: (event: DelegationEvent) => void;
   constructor(private readonly store: EnvironmentStore) {}
 
-  /** Record the ordered plan before any child work exists. A batch ID keeps its first plan. */
   plan(
     parent: ThreadId,
     batch: CommandId,
@@ -70,7 +67,6 @@ export class LocalDelegation {
     })();
   }
 
-  /** The first plan that named a child command fixes how it launches and the parent ceiling it ran under. */
   planned(parent: ThreadId, command: CommandId) {
     const row = this.store.db
       .query<{ mode: string; ceiling: string }, [string, string]>(
@@ -83,7 +79,6 @@ export class LocalDelegation {
       : null;
   }
 
-  /** Delegated children of one parent, in launch order. A row that cannot be verified is left for inspection. */
   owned(parent: ThreadId) {
     return this.store.db
       .query<{ data: string }, [string]>(
@@ -96,7 +91,6 @@ export class LocalDelegation {
       });
   }
 
-  /** The highest mode the child thread or its task round holds now. The accepted record keeps its launch mode. */
   currentMode(record: DelegatedChildRecord): PermissionMode {
     const round = readRound(this.store.db, record.childRoundId),
       phase = round?.attempt.phase;
@@ -107,7 +101,6 @@ export class LocalDelegation {
     ].reduce<PermissionMode>(higherMode, record.effectiveMode);
   }
 
-  /** A parent acts on a child only while the child's current mode stays within the parent's own authority. */
   within(record: DelegatedChildRecord, authority: PermissionMode | null) {
     if (!authority) return false;
     const frozen = this.planned(record.parentThreadId, record.childCommandId)?.ceiling;
@@ -116,7 +109,6 @@ export class LocalDelegation {
     );
   }
 
-  /** The child's task round while it can still be stopped or withdrawn. */
   unfinished(record: DelegatedChildRecord) {
     if (["completed", "cancelled", "failed"].includes(record.state.kind)) return null;
     const round = readRound(this.store.db, record.childRoundId);

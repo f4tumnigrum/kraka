@@ -18,7 +18,6 @@ afterEach(async () => {
 const declared = '// Live cases 1; required groups ["1."]\nimport "bun:test";\n';
 const workflow = (...lines: string[]) =>
   ["jobs:", "  checks:", "    steps:", ...lines.map((line) => "      - run: " + line)].join("\n");
-/** A repository with a discovered suite, a named one and a workflow that runs both. */
 const sound = {
   ".github/workflows/checks.yml": workflow(
     "bun tools/live/run-live.ts default",
@@ -68,7 +67,6 @@ test("named suites are read from a command line and from an argument list", () =
         "xvfb-run -a bun tools/live/run-live.ts suite tools/live/dedicated/a.live.test.ts --junit x",
         '  ["tools/live/run-live.ts",\n   "suite",\n   "tools/live/dedicated/b.live.test.ts"]',
         "bun tools/live/run-live.ts suite ./tools/live/dedicated/a.live.test.ts",
-        // Not handed to `suite`: a plain run and the discovering modes.
         "bun test tools/live/stream-flow.live.test.ts",
         "bun tools/live/run-live.ts bash",
       ].join("\n"),
@@ -130,7 +128,6 @@ test("a discovered suite must not also be named", async () => {
     ".github/workflows/checks.yml": workflow(
       "bun tools/live/run-live.ts suite tools/live/dedicated/routed.live.test.ts",
       "bun tools/live/run-live.ts suite tools/live/ordinary.live.test.ts",
-      // A second, filtered run of a discovered suite is not a `suite` call and is allowed.
       "bun test tools/live/ordinary.live.test.ts --test-name-pattern x",
     ),
   });
@@ -147,7 +144,6 @@ test("a suite is named when an entry script the workflow calls hands it to run-l
     "tools/live/dedicated/fixture.ts": fixture,
   });
   expect(await checkLiveSuites(through)).toEqual([]);
-  // A script no workflow calls names nothing.
   const uncalled = await repository({
     ".github/workflows/checks.yml": workflow("bun tools/live/run-live.ts default"),
     "tools/live/dedicated/fixture.ts": fixture,
@@ -171,7 +167,6 @@ test("a whole-workspace run must leave every live suite out", async () => {
     'NO_COLOR=1 bun test --path-ignore-patterns "**/*.live.test.ts" 2>&1 | tee log',
     "bun test",
     'bun test --path-ignore-patterns "**/live/*.live.test.ts" --path-ignore-patterns "**/browser-https.live.test.ts"',
-    // Runs that name a test file are not whole-workspace runs.
     "bun test tools/live/stream-flow.live.test.ts --test-name-pattern x",
     "bun test packages/daemon/src/host/upgrade.test.ts",
     "bun tools/live/run-live.ts default",

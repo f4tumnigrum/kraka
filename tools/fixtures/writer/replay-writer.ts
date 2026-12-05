@@ -12,8 +12,6 @@ const [stateDir, root, point] = process.argv.slice(2);
 if (!stateDir || !root || !point) throw new Error("Expected state and product roots");
 const recording = parseReplayRecording(readFileSync(join(root, fixture), "utf8"));
 const adapter = createReplayAdapter(recording);
-// A name that is no scenario is a fault point, or no point at all: the faults scenario stops at
-// the points it knows and passes every other.
 const scenario = Object.hasOwn(replayWriterScenarios, point)
   ? replayWriterScenarios[point as keyof typeof replayWriterScenarios]
   : faults;

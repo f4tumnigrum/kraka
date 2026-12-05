@@ -46,7 +46,6 @@ const model = (id: string, isDefault = false, unavailableReason?: string) => ({
   options: option,
   ...(unavailableReason === undefined ? {} : { unavailableReason }),
 });
-/** Two instances. The local one carries two writing models beside the model its coding thread uses. */
 export const writingCatalogs = {
   local: [
     model("model-a", true),
@@ -89,7 +88,6 @@ async function create(dir: string) {
     if (errors.length) throw new AggregateError(errors, "Writing fixture shutdown failed");
   }
   try {
-    // A checkout with a published commit and an unpublished change for the draft purposes to describe.
     const repo = seedGit(dir, "project");
     git(repo.path, "config", "core.autocrlf", "false");
     const remote = join(await realpath(dir), "remote.git");
@@ -279,7 +277,6 @@ async function create(dir: string) {
         );
       },
       payload,
-      /** What the peer must have received for a request, and the text it answered with. */
       expected(
         request: Request,
         route: { instanceId: string; modelId: string; options: Record<string, unknown> },
@@ -296,7 +293,6 @@ async function create(dir: string) {
         peer.ledger.items
           .filter((call) => call.task === task)
           .map(({ deliveryId, ...call }) => call),
-      /** A coding thread on the local instance, left with its first attempt at work. */
       async startThread() {
         const since = events.items.length;
         const started = accepted(

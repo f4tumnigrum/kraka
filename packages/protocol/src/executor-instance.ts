@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { PermissionModeSchema } from "./access";
+import { USAGE_CONTEXT_MINOR } from "./account-usage";
 import {
   AdapterFamilySchema,
   ExecutorInstanceSnapshotSchema,
@@ -44,6 +45,12 @@ export const RegistrationInputSchema = v.strictObject({
   }),
   credential: v.nullable(CredentialBindingSchema),
   model: v.nullable(ChildModelSchema),
+  hiddenModels: v.optional(
+    v.pipe(
+      v.array(text),
+      v.description("From protocol minor 19. Model ids the person hid from model choices."),
+    ),
+  ),
   permission: InstancePermissionSchema,
 });
 export const StoredRegistrationSchema = v.strictObject({
@@ -75,6 +82,14 @@ export const ModelCatalogSchema = v.strictObject({
       isDefault: v.boolean(),
       options: v.record(text, option),
       unavailableReason: v.optional(text),
+      contextWindowTokens: v.optional(
+        v.pipe(
+          time,
+          v.description(
+            "From protocol minor 10. The model's context window in tokens, when the executor's catalog states it.",
+          ),
+        ),
+      ),
     }),
   ),
 });
@@ -96,13 +111,30 @@ export const ExecutorRefreshedSchema = v.strictObject({
       enforcement: v.picklist(["native", "adapter", "unknown"]),
     }),
   ),
-  /** Where a newly selected mode takes effect. A request already issued keeps its own reviewer. */
   permissionChange: v.optional(v.picklist(["now", "nextTool", "nextTurn", "restart", "unknown"])),
   variables: v.array(v.strictObject({ name: text, kind: v.picklist(["secret", "literal"]) })),
   compatibilityAdvisory: v.nullable(v.picklist(["broken", "unsupported"])),
   versionAdvisory: v.nullable(text),
 });
 export type ExecutorRefreshed = v.InferOutput<typeof ExecutorRefreshedSchema>;
+export function executorRefreshedForProtocol(
+  refreshed: ExecutorRefreshed,
+  minor: number,
+): ExecutorRefreshed {
+  const catalog = refreshed.models;
+  if (
+    minor >= USAGE_CONTEXT_MINOR ||
+    !catalog?.models.some((model) => model.contextWindowTokens !== undefined)
+  )
+    return refreshed;
+  return {
+    ...refreshed,
+    models: {
+      ...catalog,
+      models: catalog.models.map(({ contextWindowTokens, ...model }) => model),
+    },
+  };
+}
 export const CodexEffectivePolicySchema = v.object({
   approvalsReviewer: v.literal("user"),
   approvalPolicy: v.union([

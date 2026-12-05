@@ -70,7 +70,6 @@ export class GitObservations {
   }
   declare(m: Extract<ControlMessage, { kind: "transport.content" }>, receipt: boolean) {
     if (!receipt && !this.watches.has(m.streamId)) return false;
-    // JSON escaping can use six bytes per patch byte. Limit aggregate allocation before staging.
     const allocated = [...this.chunks.values()].reduce((sum, c) => sum + c.bytes.byteLength, 0);
     if (!m.byteLength || allocated + m.byteLength > 64 * 1024 * 1024 || this.chunks.has(m.streamId))
       throw Error("Git transfer budget exceeded");

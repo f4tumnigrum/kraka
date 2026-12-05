@@ -34,7 +34,6 @@ export async function readActiveRelease(prefix: string) {
   return { ...release, launcher: windows ? release.executable : join(root, "bin", entry) };
 }
 
-// Activation and rollback both require the caller's verified digest, under its install/upgrade lock.
 export async function activateRelease(
   prefix: string,
   verified: { version: string; digest: string },

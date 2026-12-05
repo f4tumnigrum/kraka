@@ -31,7 +31,6 @@ const settled = (state: ChildObservation["state"]): Settled | null =>
 const next = (version: WorkflowActivity["version"]) =>
   v.parse(ObjectVersionSchema, (BigInt(version) + 1n).toString());
 
-/** The first native outcome of a run stands. A later, different outcome cannot replace it. */
 export function observeCoordinator(
   current: WorkflowActivity | null,
   target: Pick<WorkflowActivity, "threadId" | "roundId" | "attemptId">,
@@ -54,7 +53,6 @@ export function observeCoordinator(
   return { ...current, version: next(current.version), state: outcome };
 }
 
-/** A member is known only through its own run. Its state never follows the stop request. */
 export function observeMember(
   current: WorkflowActivity,
   observation: ChildObservation,
@@ -97,7 +95,6 @@ export function observeNativeTask(
 export type WorkflowStopEndpoint = {
   threadId: ThreadId;
   attemptId: AttemptId;
-  /** The stop capability of the snapshot this session was opened under. */
   support: CapabilitySupport;
   current(): boolean;
   stop(
@@ -139,7 +136,6 @@ export class WorkflowActivities {
     );
   }
 
-  /** Commits one native observation. An observation without a proven owner is left out. */
   observe(
     target: { threadId: ThreadId; attemptId: AttemptId; roundId: RoundId },
     observation: ChildObservation,
@@ -241,7 +237,6 @@ export class WorkflowActivities {
     if (changed) this.store.sync.notify();
   }
 
-  /** A stop that was sent before this writer started is never sent again. */
   recover() {
     for (const row of this.store.db
       .query<{ data: string }, []>(
@@ -263,7 +258,6 @@ export class WorkflowActivities {
     }
   }
 
-  /** Authorization is settled before the coordinator is looked up. One run receives at most one native stop. */
   stop(context: CommandContext, target: WorkflowTarget): CommandReceipt {
     const { actor, commandId } = context,
       address = { kind: "thread" as const, threadId: target.threadId };
@@ -304,7 +298,6 @@ export class WorkflowActivities {
     });
     if (dispatch) {
       const { endpoint, deliveryId } = dispatch;
-      // The native call starts after the accepting transaction has returned.
       const job = Promise.resolve().then(() => this.deliver(endpoint, target, deliveryId));
       this.active.add(job);
       void job.finally(() => this.active.delete(job)).catch(() => {});

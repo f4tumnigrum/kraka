@@ -22,7 +22,6 @@ import { Journal } from "../shared/journal";
 import type { terminalSite } from "./terminal-live";
 
 export type Site = Awaited<ReturnType<typeof terminalSite>>;
-/** What the page's terminal view reports. The page module itself needs DOM types, so it is not imported here. */
 type BrowserTerminalView = {
   session: TerminalSession | null;
   text: string;
@@ -31,11 +30,9 @@ type BrowserTerminalView = {
   ended: string | null;
 };
 const modulePath = "/assets/browser-host.js";
-/** A console host may put cursor and colour sequences between the characters it echoes. */
 export const plainText = (text: string) => Bun.stripANSI(text);
 const escapes = "\\u001b\\[[0-9;?]*[ -/]*[@-~]|\\u001b\\][^\\u0007\\u001b]*(?:\\u0007|\\u001b\\\\)";
 
-/** CI uses the Chromium that Playwright 1.56.1 ships. A developer machine uses its installed Google Chrome. */
 export function phoneBrowserPath() {
   if (process.env.KRAKA_BROWSER === "chromium") return chromium.executablePath();
   const candidates =
@@ -61,7 +58,6 @@ const versionSchema = v.object({
   "Protocol-Version": v.string(),
   webSocketDebuggerUrl: v.string(),
 });
-/** Start a phone-sized browser on the daemon's loopback page with a profile of its own. */
 export async function launchPhone(executable: string, profileDir: string, startUrl: string) {
   const child = Bun.spawn(
     [
@@ -85,16 +81,13 @@ export async function launchPhone(executable: string, profileDir: string, startU
     if (endpoint) listening.resolve(endpoint);
   });
   stderr.on("close", () => listening.reject(Error("Browser exited before DevTools: " + tail)));
-  // The browser also publishes the endpoint in its profile. Either notice is enough.
   const published = join(profileDir, "DevToolsActivePort");
   const readPublished = () => {
     try {
       const [port, path] = readFileSync(published, "utf8").split("\n");
       if (port && path?.startsWith("/devtools/"))
         listening.resolve(`ws://127.0.0.1:${port}${path}`);
-    } catch {
-      // Not written yet. The next change to the profile directory reads it again.
-    }
+    } catch {}
   };
   const watcher = watch(profileDir, readPublished);
   void listening.promise.then(
@@ -120,7 +113,6 @@ export async function launchPhone(executable: string, profileDir: string, startU
     return {
       page,
       build: { browser: version.Browser, protocol: version["Protocol-Version"] },
-      /** Ask the browser itself to quit, then wait for its process. */
       async close() {
         try {
           const cdp = await browser.newBrowserCDPSession();
@@ -136,16 +128,13 @@ export async function launchPhone(executable: string, profileDir: string, startU
     throw error;
   }
 }
-type Phone = Awaited<ReturnType<typeof launchPhone>>;
 
 async function phase(page: Page, name: string) {
   await page.locator("output").getByText(name, { exact: true }).waitFor({ timeout: 15000 });
 }
-/** Register the browser's own device key through the page, with the host approving at its console. */
 export async function pairPhone(site: Site, page: Page, rights: readonly PermissionItem[]) {
   const invitation = site.invitation;
   if (!invitation) throw Error("Missing pairing invitation");
-  // The page is already open on the daemon's origin. It takes the invitation the way a person types it in.
   const link = new URLSearchParams(new URL(invitation.url).hash.slice(1));
   const fill = async (label: string, parameter: string) =>
     page.getByLabel(label, { exact: true }).fill(link.get(parameter) ?? "");
@@ -175,7 +164,6 @@ export async function pairPhone(site: Site, page: Page, rights: readonly Permiss
   return v.parse(PrincipalIdSchema, principal);
 }
 
-/** Drive the terminal view of the phone page. Every wait resolves on an installed update inside the page. */
 export function phoneTerminal(page: Page) {
   const call = <T>(label: string, run: Promise<T>) => within(run, 20000, "Phone " + label);
   const receipt = (value: unknown) => v.parse(CommandReceiptSchema, value);
@@ -194,7 +182,6 @@ export function phoneTerminal(page: Page) {
         const m = await import(path);
         return m.pageTerminal.view() as BrowserTerminalView;
       }, modulePath),
-    /** The page's view once its installed output contains this text. */
     installed: (text: string) =>
       call(
         "installs " + text,
@@ -209,7 +196,6 @@ export function phoneTerminal(page: Page) {
           { path: modulePath, text, escapes },
         ),
       ),
-    /** The page's view once the environment confirmed this grid to it. */
     grid: ({ cols, rows }: TerminalGrid) =>
       call(
         `receives ${cols}x${rows}`,
@@ -270,7 +256,6 @@ type Line =
       head: string;
       bytes: string;
     };
-/** Attach the installed CLI as the desktop device and sign control, input and size through its connection. */
 export async function desktopTerminal(
   site: Site,
   session: Pick<TerminalSession, "terminalId" | "generation">,
@@ -367,13 +352,11 @@ export async function desktopTerminal(
       subscriptionId,
       lines,
       snapshot,
-      /** The next byte this device has not installed. */
       cursor() {
         const last = blocks().at(-1);
         return last ? (last.kind === "terminal.snapshot" ? last.head : (last.to ?? "0")) : after;
       },
       text: plain,
-      /** Resolve once the installed output of this attachment contains the text. */
       async installed(text: string) {
         for (;;) {
           const seen = lines.items.length;
@@ -381,7 +364,6 @@ export async function desktopTerminal(
           await until("output containing " + text, (line): line is Block => "bytes" in line, seen);
         }
       },
-      /** The live blocks printed from line `since` on, once together they contain the text. */
       async live(text: string, since: number) {
         for (;;) {
           const seen = lines.items.length;
@@ -397,7 +379,6 @@ export async function desktopTerminal(
           );
         }
       },
-      /** The grid in the last state this attachment printed. */
       lastGrid() {
         const state = lines.items
           .filter(
@@ -449,7 +430,6 @@ export async function desktopTerminal(
   }
 }
 
-/** The owner extends the phone's rights on the real thread. */
 export async function grantInput(site: Site, principalId: v.InferOutput<typeof PrincipalIdSchema>) {
   const invitation = site.invitation;
   if (!invitation) throw Error("Missing daemon origin");
@@ -494,10 +474,6 @@ const brief = (e: Observation) =>
         : e.kind === "line" || e.kind === "lines"
           ? { [e.kind]: e.text ?? e.lines }
           : { [e.kind]: e.session?.generation ?? e.current?.generation ?? true };
-/**
- * Wait for one private observation from the daemon or the child in the PTY.
- * A timeout says what was awaited and lists, in order, everything that arrived instead.
- */
 export async function observed(
   site: Site,
   label: string,
@@ -518,7 +494,6 @@ export async function observed(
     );
   }
 }
-/** The writer's report for one resolved operation, with its cumulative native call counts. */
 export async function settled(site: Site, id: string, since: number) {
   const event = await observed(
     site,
@@ -530,10 +505,6 @@ export async function settled(site: Site, id: string, since: number) {
     throw Error("Incomplete settled report");
   return { address: event.address, writes: event.writes, resizes: event.resizes };
 }
-/**
- * Ask the child inside the PTY for its grid and wait until it reports the expected one.
- * `ends` adds what each viewer last heard, so a timeout shows all three sizes side by side.
- */
 export async function childGrid(
   site: Site,
   { cols, rows }: TerminalGrid,
@@ -549,4 +520,3 @@ export async function childGrid(
     ends,
   );
 }
-export type { Phone };

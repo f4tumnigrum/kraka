@@ -1,3 +1,4 @@
+import type { AdapterFamily } from "@kraka/protocol";
 import type { ActionPermit, AdapterSessionBinding } from "@kraka/environment";
 import type { AcpCommand } from "./native";
 import { manualCompactMethod, type AcpNegotiation } from "./negotiation";
@@ -6,30 +7,25 @@ export type ManualCompactPlan =
   | {
       kind: "native";
       method: typeof manualCompactMethod;
-      /** The delivery is proved by a terminal result for this compaction on this session. */
       condition: { sessionId: string };
       instructions: string | null;
     }
   | {
       kind: "substitute";
-      /** A new session receives a summary. The peer's hidden context does not follow it. */
       loss: string;
       instructions: string | null;
     }
   | { kind: "refused"; reason: "unsupported" | "invalidState"; message: string };
 
-/**
- * Chooses how one manual compaction may run, before anything is written to the peer. A command
- * the peer merely lists is not enough: nothing ties its prompt result to a compaction, so an
- * automatic summary seen meanwhile could be mistaken for the requested one.
- */
 export function planManualCompact(input: {
-  binding: AdapterSessionBinding<"acp">;
-  permit: Pick<ActionPermit<"acp", "compactContext">, "instanceId" | "capability" | "support">;
+  binding: AdapterSessionBinding;
+  permit: Pick<
+    ActionPermit<AdapterFamily, "compactContext">,
+    "instanceId" | "capability" | "support"
+  >;
   commands: readonly AcpCommand[];
   extension: AcpNegotiation["manualCompact"];
   instructions: string | null;
-  /** Set only when the user enabled the summary handoff for this instance. */
   selectedFallback: "summaryHandoff" | null;
 }): ManualCompactPlan {
   const { binding, permit, commands, extension, instructions, selectedFallback } = input;

@@ -13,7 +13,6 @@ import {
 import { commandId as command } from "../fixtures/shared/command-id";
 
 const pullRequest = { title: "Publish the selected file", body: "First line\r\n" };
-/** Git prints plain strings. The compared proofs carry the same text under a branded type. */
 const same = (actual: unknown, expected: unknown) => expect(actual).toEqual(expected);
 const includes = (actual: unknown, expected: object) => expect(actual).toMatchObject(expected);
 
@@ -70,7 +69,6 @@ test("1. Publish selected paths commits, pushes and links exactly what was asked
     });
     expect(commit.proof.paths).toEqual(["version.txt"]);
     expect(work.git("log", "-1", "--format=%B").trim()).toBe("Publish the selected file");
-    // The unselected staged file is still staged and the selected file is clean.
     expect(work.git("status", "--porcelain").split("\n")).toEqual(["A  staged.txt"]);
     same(push.proof, {
       step: "push",
@@ -108,7 +106,6 @@ test("1. Publish selected paths commits, pushes and links exactly what was asked
       },
     ]);
     expect(f.peer.pulls[0]?.body).toBe("First line\r\n\n" + publishMarker(operation));
-    // The signed read and the installed stream agree on every proof.
     expect(await device.operation(operation)).toEqual(final);
     const pullKey = { repository, number: 42 };
     const links = f.links(work.threadId);
@@ -129,7 +126,6 @@ test("1. Publish selected paths commits, pushes and links exactly what was asked
       }),
     ]);
     expect(f.pullThreads(pullKey)).toEqual(links);
-    // The same command and payload read the same book and add nothing outside.
     expect(
       accepted(await device.rpc("forge.publish", request, operation), "forgeOperation").operation,
     ).toEqual(final);
@@ -274,7 +270,6 @@ test("3. Refused push keeps the commit, and a push whose result was lost is obse
     expect(work.git("rev-parse", "refs/heads/" + work.branch)).toBe(head);
     expect(f.remoteTip(work.branch)).toBeNull();
     expect(f.acceptedUpdates()).toEqual([]);
-    // The worker has stopped on the failed step, so no later request can follow.
     expect(await device.operation(operation)).toEqual(refused);
     expect(f.github.posts()).toBe(0);
   });
@@ -375,7 +370,6 @@ test("4. Reuse an existing PR, and wait when two open PRs match (S-WORK-015)", a
       push: { kind: "done" },
       pullRequest: { kind: "waiting", blocked: { reason: "ambiguous", numbers: [9, 17] } },
     });
-    // Both pages were read before the worker stopped.
     expect(f.github.calls("GET", /\/pulls\?.*page=2/)).toBe(1);
     expect(await device.operation(operation)).toEqual(blocked);
     expect(f.github.posts()).toBe(0);
@@ -400,21 +394,17 @@ test(
       await f.held(operation, "pullRequest");
       expect(f.github.posts()).toBe(1);
       expect(f.peer.pulls.map((pull) => pull.number)).toEqual([42]);
-      // The daemon's signal and this device's subscription are separate streams. Wait for the
-      // device's own installed state; the held worker keeps the step issued until the restart.
       const shown = await first.progress(
         operation,
         (progress) => progress.steps.pullRequest.kind === "issued",
       );
       includes(shown.steps.pullRequest, { kind: "issued", attemptId: issued.attempt });
-      // The device stops reading before any terminal state exists.
       includes(first.states.items.at(-1)?.steps.pullRequest, { kind: "issued" });
       await first.close();
       const since = f.tool.log.items.length;
       await f.tool.restart(false);
       const verify = await f.signal(operation, "pullRequest", "verify", since);
       expect(verify.attempt).toBe(issued.attempt);
-      // The recovered writer reads every state once and finds nothing yet.
       await f.github.answered("GET", /\/pulls\?state=all/, 1);
       const second = await f.device(work.threadId);
       const waiting = await second.operation(operation);
@@ -423,7 +413,6 @@ test(
         pullRequest: { kind: "verify", attemptId: issued.attempt },
       });
       expect(f.links(work.threadId)).toEqual([]);
-      // GitHub now shows the pull request: closed, and its branch has moved on.
       const moved = "f".repeat(40);
       const [created] = f.peer.pulls;
       if (!created) throw Error("The peer kept no pull request");
@@ -462,7 +451,6 @@ test(
       await second.close();
       const third = await f.device(work.threadId);
       expect(await third.operation(operation)).toEqual(done);
-      // Sending the original command again reads the same book and links nothing new.
       expect(
         accepted(
           await third.rpc("forge.publish", work.publish({ push: true, pullRequest }), operation),
@@ -513,7 +501,6 @@ test(
         loser = edits[lost];
       if (winner?.disposition !== "verified" || loser?.disposition !== "conflict")
         throw Error("Expected one saved edit and one conflict: " + JSON.stringify(edits));
-      // One PATCH carried only the winning title.
       expect(f.peer.patches).toEqual([drafts[won]]);
       includes(winner, {
         key: { threadId: work.threadId, pull },
@@ -528,7 +515,6 @@ test(
       });
       expect(f.peer.pulls[0]?.title).toBe(drafts[won]?.title);
 
-      // The winner reopens with the saved values and edits the other field.
       const devices = [owner, mobile] as const;
       await devices[won]?.close();
       const reopened = await f.device(work.threadId, won === 0 ? "owner" : "mobile");

@@ -1,6 +1,3 @@
-// Writes a subscription page in the list wire shapes of list-wire.ts, which leave out every
-// field that holds its default. transport.ts builds the page schema from those shapes, so the
-// writers, which take a page, cannot live in the same file as the shapes.
 import type * as v from "valibot";
 import type { AttentionFacts } from "../attention";
 import type { RoundPhase } from "../lifecycle";
@@ -121,7 +118,7 @@ export function listWireChange(change: SubscriptionPage["changes"][number]) {
   }
 }
 export function subscriptionWirePage(page: SubscriptionPage) {
-  return page.through.shapeVersion === 2 && page.through.scope.kind === "list"
+  return page.through.shapeVersion >= 2 && page.through.scope.kind === "list"
     ? { ...page, changes: page.changes.map(listWireChange) }
     : page;
 }

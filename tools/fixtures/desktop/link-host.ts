@@ -25,30 +25,24 @@ import { installArtifact } from "../../release/package-release";
 function git(cwd: string, ...args: string[]) {
   const program = Bun.which("git");
   if (!program) throw Error("Git is required");
-  const run = Bun.spawnSync(
-    // The comparison of directories and bytes must not depend on the host's line ending setting.
-    [program, "-c", "core.autocrlf=false", ...args],
-    {
-      cwd,
-      // The author settings live in this process only. The host's Git configuration is unchanged.
-      env: {
-        ...process.env,
-        GIT_AUTHOR_NAME: "Kraka fixture",
-        GIT_AUTHOR_EMAIL: "fixture@kraka.invalid",
-        GIT_COMMITTER_NAME: "Kraka fixture",
-        GIT_COMMITTER_EMAIL: "fixture@kraka.invalid",
-        GIT_CONFIG_NOSYSTEM: "1",
-      },
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 30000,
+  const run = Bun.spawnSync([program, "-c", "core.autocrlf=false", ...args], {
+    cwd,
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Kraka fixture",
+      GIT_AUTHOR_EMAIL: "fixture@kraka.invalid",
+      GIT_COMMITTER_NAME: "Kraka fixture",
+      GIT_COMMITTER_EMAIL: "fixture@kraka.invalid",
+      GIT_CONFIG_NOSYSTEM: "1",
     },
-  );
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 30000,
+  });
   if (run.exitCode !== 0) throw Error(`git ${args.join(" ")} failed: ${run.stderr.toString()}`);
   return run.stdout.toString().trim();
 }
 
-/** `SEED` with one committed marker, and its two clones `A` and `B`, all in the case root. */
 export async function seedClones(root: string) {
   await mkdir(root, { recursive: true });
   const version = git(root, "--version");
@@ -60,7 +54,6 @@ export async function seedClones(root: string) {
   git(seed, "commit", "-m", "Seed marker");
   git(root, "clone", "SEED", "A");
   git(root, "clone", "SEED", "B");
-  // The environment registers a root by its native physical path, so the fixture names it the same way.
   const A = realpathSync.native(join(root, "A")),
     B = realpathSync.native(join(root, "B"));
   return {
@@ -72,17 +65,12 @@ export async function seedClones(root: string) {
   };
 }
 
-/**
- * The installed foreground daemon in clone A, with clone B registered as a second project and
- * one thread running in each. The executor is the controllable native peer of the handoff cases.
- */
 export async function linkHost(dir: string, publicOrigin?: string) {
   const prefix = join(dir, "prefix");
   const artifact = await hostRelease(dir);
   const bin = await installArtifact(artifact, prefix);
   const clones = await seedClones(join(dir, "repos"));
   const installed = await installedDirectory(dir, bin);
-  // The daemon registers the directory it starts in, so the first project is clone A.
   const site: Site = { ...installed, cwd: clones.A };
   const host = await handoffHost(site, dir, publicOrigin);
   try {
@@ -99,14 +87,12 @@ export async function linkHost(dir: string, publicOrigin?: string) {
     const projectA = await register(clones.A);
     if (projectA.id !== host.projectId) throw Error("The daemon's own project is not clone A");
     const projectB = await register(clones.B);
-    // The same native peer serves a thread of B from B's own directory.
     const peer = await buildPeer(dir);
     const recordings = join(repositoryRoot, "fixtures/executors/codex");
     await copyFile(peer, join(clones.B, basename(peer)));
     await cp(recordings, clones.B, { recursive: true });
     await copyFile(join(recordings, "basic-turn.jsonl"), join(clones.B, "frames"));
     const instanceId = v.parse(ExecutorInstanceIdSchema, "peer");
-    // The instance as the environment reports it for project B: ID, label and whether it is enabled.
     const instance = accepted(
       await owner.request({
         method: "executor.refresh",
@@ -115,7 +101,6 @@ export async function linkHost(dir: string, publicOrigin?: string) {
       }),
       "executorRefreshed",
     );
-    /** Run one piece of work on the owner's own verified session of a thread. */
     async function ownerThread<T>(
       threadId: ThreadId,
       work: (
@@ -170,7 +155,31 @@ export async function linkHost(dir: string, publicOrigin?: string) {
       projectA,
       projectB,
       instance,
-      /** Start the second thread, in project B, and wait for its native turn. */
+      async fullAccess(on: boolean) {
+        const target = { kind: "environment" as const, environmentId: host.identity.id };
+        const read = accepted(
+          await owner.request({
+            method: "settings.read",
+            commandId: commandId(),
+            payload: { field: "pairedDevicesFullAccess", target, checkout: null },
+          }),
+          "settingRead",
+        );
+        accepted(
+          await owner.request({
+            method: "settings.write",
+            commandId: commandId(),
+            payload: {
+              field: "pairedDevicesFullAccess",
+              target,
+              checkout: null,
+              baseVersion: read.readback.fieldVersion,
+              change: { kind: "set", value: on },
+            },
+          }),
+          "settingSaved",
+        );
+      },
       async threadInB() {
         const since = host.events.items.length;
         const started = accepted(
@@ -187,7 +196,6 @@ export async function linkHost(dir: string, publicOrigin?: string) {
         );
         return { ...started, turn: await host.event("turn", since) };
       },
-      /** Archive a thread as its owner. The summary is the row the environment committed. */
       archive: (threadId: ThreadId) =>
         ownerThread(threadId, async (client, thread) =>
           accepted(
@@ -199,10 +207,6 @@ export async function linkHost(dir: string, publicOrigin?: string) {
             "threadChanged",
           ),
         ),
-      /**
-       * Pair a desktop profile as its own device on one project, with the default rights there
-       * and nothing at the environment.
-       */
       async pairProfileOn(profileDir: string, projectId: ProjectId) {
         const device = await openDeviceCredentials(join(profileDir, "device.sqlite"));
         try {
@@ -225,7 +229,6 @@ export async function linkHost(dir: string, publicOrigin?: string) {
           device.close();
         }
       },
-      /** Let a device principal also read one more project and its threads. */
       async grantProjectView(principalId: PrincipalId, projectId: ProjectId) {
         accepted(
           await owner.request({

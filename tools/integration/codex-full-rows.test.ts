@@ -25,7 +25,6 @@ afterAll(async () => {
 }, 60000);
 type Site = Awaited<ReturnType<typeof codexAdapterSite>>;
 const sha = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
-/** A claimed attachment as the environment freezes it: its place on disk and its original digest. */
 async function attach(s: Site, kind: "image" | "file" | "text", name: string, bytes: Uint8Array) {
   const path = join(s.cwd, name);
   await writeFile(path, bytes);
@@ -54,11 +53,12 @@ test("All 46 rows are answered, and a narrowed peer keeps the basic turn", async
     expect(Object.keys(matrix)).toEqual([...CAPABILITY_IDS]);
     const kinds = (kind: string) =>
       CAPABILITY_IDS.filter((id) => matrix[id].kind === kind).map(String);
-    expect(kinds("substitute")).toEqual(["submitFileInput", "answerAfterDisconnect"]);
-    // What stays unavailable: one row the design itself marks so, two this product cannot bind,
-    // and three that need a ChatGPT account or a login flow the synthetic account does not have.
-    expect(kinds("unsupported")).toEqual([
+    expect(kinds("substitute")).toEqual([
+      "submitFileInput",
       "queueNextInput",
+      "answerAfterDisconnect",
+    ]);
+    expect(kinds("unsupported")).toEqual([
       "changePermissionDuringRun",
       "startLogin",
       "reportQuota",
@@ -81,7 +81,6 @@ test("All 46 rows are answered, and a narrowed peer keeps the basic turn", async
     });
     expect(full.probe.declaration.childWork).toBe("nativeTask");
 
-    // The same package against a peer that lists none of the optional features.
     const less = narrow.probe.declaration.matrix;
     for (const id of [
       "submitImageInput",
@@ -101,7 +100,6 @@ test("All 46 rows are answered, and a narrowed peer keeps the basic turn", async
     const q = await narrow.open();
     const sent = await q.turn("command");
     expect(sent.reply).toMatchObject({ kind: "ok", value: { kind: "written" } });
-    // No experimental field was sent to a peer that did not offer the feature.
     expect(narrow.notes.items.find((n) => n.event === "opened")).toMatchObject({
       dynamicTools: null,
     });
@@ -140,7 +138,6 @@ test("An image travels by its frozen path, a file as text, and changed bytes are
         text(`Attached file ${pdf.path} (application/pdf, 5 bytes)`),
       ],
     });
-    // A message added to the running turn carries the same kinds.
     const steer = (carriers: AdapterAttachment[]) =>
       q.invoke({
         kind: "steer",
@@ -161,7 +158,6 @@ test("An image travels by its frozen path, a file as text, and changed bytes are
       root: sent.note?.root,
       input: [text("add detail"), { type: "localImage", path: image.path }],
     });
-    // The file changed after its upload. Nothing is written for it, in a steer or in a new turn.
     await writeFile(image.path, new Uint8Array([137, 80, 78, 71, 9, 9, 9]));
     expect(await steer([image])).toMatchObject({ kind: "rejected", reason: "unsupported" });
     expect(s.ledger.rows().filter((r) => r.event === "turn/steer")).toHaveLength(1);
@@ -173,7 +169,6 @@ test("An image travels by its frozen path, a file as text, and changed bytes are
       kind: "rejected",
       reason: "unsupported",
     });
-    // A carrier the environment did not supply is not replaced by a guess.
     expect(
       await again.invoke({
         kind: "deliverInput",
@@ -212,7 +207,6 @@ test("Reasoning, the plan, file changes and child work are reported on their own
     await q.events.until((e) => e.kind === "roundEnded", 0, 10000);
     const events = q.events.items;
 
-    // The published summary is shown part by part. Raw text stops once a summary exists.
     const reasoning = of(events, "contentDelta").filter((e) => e.role === "reasoning");
     expect(reasoning.map((e) => [e.itemId, e.text, e.finalText])).toEqual([
       ["sample-reasoning", "raw ", null],
@@ -222,7 +216,6 @@ test("Reasoning, the plan, file changes and child work are reported on their own
       ["sample-reasoning", "", "Checked the jar.\n\nChose coral."],
     ]);
 
-    // Steps are numbered from 1 by position and the whole list is replaced. A repeat is not a change.
     expect(of(events, "planChanged").map((e) => e.items)).toEqual([
       [
         { id: "1", text: "Read the label", state: "complete" },
@@ -244,7 +237,6 @@ test("Reasoning, the plan, file changes and child work are reported on their own
       ["notes/gone.txt", "deleted", null, "-teal\n"],
     ]);
 
-    // The child is registered by its own thread's root, once per state, under this root.
     const child = {
       kind: "childChanged",
       attemptId: q.attemptId,
@@ -261,7 +253,6 @@ test("Reasoning, the plan, file changes and child work are reported on their own
       ["started", { tool: "spawnAgent", threads: ["thread-child"] }, null],
       ["ended", null, { status: "completed" }],
     ]);
-    // The child's end closed nothing but the child.
     expect(of(events, "roundEnded")).toMatchObject([
       { nativeRootTurnId: root, outcome: { reason: "completed" } },
     ]);
@@ -315,9 +306,8 @@ test("A dynamic tool call is answered with the environment's own signed receipt"
   });
   try {
     const q = await s.open();
-    // The experimental API was opted into, and the new thread declared every tool by name.
     expect(await s.note("opened")).toMatchObject({
-      dynamicTools: Object.keys(EXECUTOR_TOOL_METHODS),
+      dynamicTools: Object.keys(EXECUTOR_TOOL_METHODS).map((name) => name.replaceAll(".", "_")),
     });
     expect(
       s.ledger.rows().filter((r) => r.event === "capabilities" && r.experimental),
@@ -331,7 +321,6 @@ test("A dynamic tool call is answered with the environment's own signed receipt"
     const commandId = crypto.randomUUID(),
       payload = { threadId: "thread-one", attemptId: q.attemptId };
     const args = { commandId, payload };
-    // Before the environment installs its grant, a call is refused and nothing is sent.
     expect(await call({ tool: "inspectCheckout", arguments: args })).toEqual({
       contentItems: [{ type: "inputText", text: "No tools are installed for this attempt" }],
       success: false,
@@ -382,7 +371,6 @@ test("A dynamic tool call is answered with the environment's own signed receipt"
         valid: true,
       },
     ]);
-    // A tool that was not granted, a malformed call and a call for another turn reach no listener.
     expect(await call({ tool: "launchChildren", arguments: args })).toMatchObject({
       success: false,
     });
@@ -397,7 +385,6 @@ test("A dynamic tool call is answered with the environment's own signed receipt"
     s.act("finish");
     await q.events.until((e) => e.kind === "roundEnded", 0, 10000);
     expect(of(q.events.items, "roundEnded")).toMatchObject([{ nativeRootTurnId: sent.note?.root }]);
-    // A resumed thread keeps the tools its first start declared. They are not declared again.
     await q.close();
     const since = s.notes.items.length;
     await s.open(q.session.nativeSessionId);
@@ -430,7 +417,6 @@ test("The model and its options apply from the next turn, and a failure keeps it
         deliveryId: delivery(),
         request: { kind: "setModelOptions", options: values },
       });
-    // What the catalog does not offer is refused before anything is recorded.
     expect(await change({ ...other, id: "absent" })).toMatchObject({
       kind: "rejected",
       reason: "unsupported",
@@ -453,7 +439,6 @@ test("The model and its options apply from the next turn, and a failure keeps it
     expect(await s.note("opened")).toMatchObject({ model: "gpt-5.4", serviceTier: null });
     const sent = await q.turn("command");
     expect(sent.note).toMatchObject({ model: "other", effort: "medium", serviceTier: "default" });
-    // The turn is already written. A later selection cannot reach it.
     expect(await change(other)).toMatchObject({ kind: "rejected", reason: "invalidState" });
 
     s.act("fail:usageLimitExceeded");
@@ -462,7 +447,6 @@ test("The model and its options apply from the next turn, and a failure keeps it
       outcome: { reason: "failed", failure: { kind: "usageLimit", resetAt: 1767229200000 } },
     });
     await q.close();
-    // An unchanged selection sends no model override.
     for (const [info, failure] of [
       ["unauthorized", { kind: "authentication", message: "Synthetic unauthorized" }],
       ["plain", { kind: "operationRejected", message: "Synthetic plain" }],
@@ -489,7 +473,6 @@ test("Each instance runs under its own home, in its directory, with its variable
     expect(first.home).not.toBe(second.home);
     for (const s of [first, second]) {
       expect(s.probe.declaration.matrix.isolateAccounts).toEqual({ kind: "native" });
-      // Codex itself reported the home it uses, and a saved session resumes only under it.
       expect(JSON.parse(s.probe.bindingContext)).toMatchObject({
         nativeHome: s.home,
         configurationRoot: s.home,

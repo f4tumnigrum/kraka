@@ -18,21 +18,18 @@ const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const positive = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 const instant = count;
 const link = v.pipe(v.string(), v.url());
-/** Opaque to the device. The environment binds it to one account, pull request, part and revision. */
 export const ForgePullCursorSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(4096));
 export const FORGE_PULL_FILE_LIMIT_BYTES = 1_048_576;
 
 const project = { projectId: ProjectIdSchema };
 const refresh = { refresh: v.optional(v.boolean()) };
 const revision = { pull: ForgePullSchema, headOid: GitObjectIdSchema };
-/** Who read it, from which repository and when. A cached view keeps its original read time. */
 const origin = { accountId: text, readAt: instant };
 const invalidCursor = v.strictObject({ kind: v.literal("invalidCursor") });
 const repositoryChanged = v.strictObject({
   kind: v.literal("repositoryChanged"),
   repository: ForgeRepositorySchema,
 });
-/** The pull request no longer has the revision the device asked for. Nothing from the read is returned. */
 const staleRevision = v.strictObject({
   kind: v.literal("staleRevision"),
   headOid: GitObjectIdSchema,
@@ -48,7 +45,6 @@ export const ForgePullSummarySchema = v.strictObject({
   state: v.picklist(["open", "closed", "merged"]),
   draft: v.boolean(),
   author: v.nullable(ForgeAccountSchema),
-  /** The source repository is null once its fork has been deleted. */
   source: v.strictObject({ repository: v.nullable(ForgeRepositorySchema), name: text }),
   target: v.strictObject({ repository: ForgeRepositorySchema, name: text }),
   headOid: GitObjectIdSchema,
@@ -70,7 +66,6 @@ export const ForgePullListSchema = v.variant("kind", [
     repository: ForgeRepositorySchema,
     filter: ForgePullFilterSchema,
     pulls: v.array(ForgePullSummarySchema),
-    /** One platform page was filtered. A short or empty page may still continue. */
     nextCursor: v.nullable(ForgePullCursorSchema),
   }),
   invalidCursor,
@@ -89,7 +84,6 @@ export const ForgePullLookupRequestSchema = v.strictObject({
   ...refresh,
 });
 export type ForgePullLookupRequest = v.InferOutput<typeof ForgePullLookupRequestSchema>;
-/** What the environment requires for an action is separate from what the platform currently permits. */
 export const ForgePullActionSchema = v.strictObject({
   action: v.picklist(["checkout", "comment", "review", "edit"]),
   requires: v.array(PermissionItemSchema),
@@ -107,7 +101,6 @@ export const ForgePullDetailSchema = v.strictObject({
   ...ForgePullSummarySchema.entries,
   body: v.string(),
   locked: v.boolean(),
-  /** Null means the platform did not report that count. */
   counts: v.strictObject({
     commits: v.nullable(count),
     comments: v.nullable(count),
@@ -121,9 +114,7 @@ export const ForgePullDetailSchema = v.strictObject({
 export type ForgePullDetail = v.InferOutput<typeof ForgePullDetailSchema>;
 export const ForgePullLookupSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("found"), ...origin, detail: ForgePullDetailSchema }),
-  /** The text is not a pull request address. Nothing was requested from the platform for it. */
   v.strictObject({ kind: v.literal("invalidLocator") }),
-  /** The address names another host or another repository than the project's. */
   v.strictObject({
     kind: v.literal("foreignLocator"),
     reason: v.picklist(["host", "repository"]),
@@ -166,9 +157,7 @@ export const ForgeCheckSchema = v.variant("kind", [
     ...check,
     state: v.picklist(["success", "pending", "failure", "error"]),
   }),
-  /** A workflow run that waits for a maintainer's approval. It has produced no result. */
   v.strictObject({ kind: v.literal("awaitingApproval"), ...check }),
-  /** The platform expects checks here and listed none. It is never a passing check. */
   v.strictObject({ kind: v.literal("placeholder"), ...check }),
 ]);
 export type ForgeCheck = v.InferOutput<typeof ForgeCheckSchema>;
@@ -179,7 +168,6 @@ export const ForgePullChecksSchema = v.variant("kind", [
     ...origin,
     ...revision,
     checks: v.array(ForgeCheckSchema),
-    /** Counts cover reported results only. Approvals and placeholders are counted on their own. */
     counts: v.strictObject({
       passed: count,
       failed: count,
@@ -188,7 +176,6 @@ export const ForgePullChecksSchema = v.variant("kind", [
       awaitingApproval: count,
       placeholders: count,
     }),
-    /** Each platform source says on its own whether it was read to the end. */
     sources: v.strictObject({
       runs: coverage,
       statuses: coverage,
@@ -214,7 +201,6 @@ export const ForgePullPageRequestSchema = v.strictObject({
   ...project,
   ...revision,
   part: ForgePullPartSchema,
-  /** Null starts the part. One review thread is only reached through the cursor its listing returned. */
   cursor: v.nullable(ForgePullCursorSchema),
   ...refresh,
 });
@@ -230,16 +216,13 @@ const comment = {
 export const ForgePullCommentSchema = v.strictObject(comment);
 export type ForgePullComment = v.InferOutput<typeof ForgePullCommentSchema>;
 export const ForgeReviewThreadSchema = v.strictObject({
-  /** The platform's thread ID. Replies and resolution address the thread by it. */
   id: text,
   path: v.nullable(WorkspaceRelativePathSchema),
   line: v.nullable(positive),
   side: v.nullable(v.picklist(["left", "right"])),
   resolved: v.boolean(),
   outdated: v.boolean(),
-  /** Oldest first. The newest replies are listed before older ones are fetched. */
   comments: v.array(v.strictObject({ ...comment, replyTo: v.nullable(text) })),
-  /** Older replies exist. They may be unreachable when no cursor came with them. */
   commentsTruncated: v.boolean(),
   olderCursor: v.nullable(ForgePullCursorSchema),
 });
@@ -253,21 +236,16 @@ export const ForgePullFileCategorySchema = v.picklist([
 ]);
 export type ForgePullFileCategory = v.InferOutput<typeof ForgePullFileCategorySchema>;
 export const ForgePullFileChangeSchema = v.strictObject({
-  /** The path shown for this revision. A renamed file is keyed by its new path. */
   key: ForgeFileKeySchema,
   previousPath: v.nullable(WorkspaceRelativePathSchema),
   status: v.picklist(["added", "removed", "modified", "renamed", "copied", "changed", "unchanged"]),
-  /** Which revision holds content for this path: only the base, only the head, or both. */
   side: v.picklist(["left", "right", "both"]),
-  /** Null keeps a count the platform did not report apart from zero. */
   additions: v.nullable(count),
   deletions: v.nullable(count),
   category: ForgePullFileCategorySchema,
   patch: v.variant("kind", [
     v.strictObject({ kind: v.literal("text"), text: v.string() }),
-    /** The platform sent a patch that this page had no room left for. */
     v.strictObject({ kind: v.literal("omitted") }),
-    /** The platform sent no patch. It is not evidence of an empty change. */
     v.strictObject({ kind: v.literal("unavailable") }),
   ]),
 });
@@ -290,7 +268,6 @@ export const ForgePullPageSchema = v.variant("kind", [
   v.strictObject({
     kind: v.literal("comments"),
     ...page,
-    /** Oldest first. Later pages hold newer comments. */
     comments: v.array(ForgePullCommentSchema),
     commentsTruncated: v.boolean(),
     nextCursor: v.nullable(ForgePullCursorSchema),
@@ -299,7 +276,6 @@ export const ForgePullPageSchema = v.variant("kind", [
     kind: v.literal("reviewThreads"),
     ...page,
     threads: v.array(ForgeReviewThreadSchema),
-    /** True while any listed thread or the thread listing itself is incomplete. */
     commentsTruncated: v.boolean(),
     nextCursor: v.nullable(ForgePullCursorSchema),
   }),
@@ -308,7 +284,6 @@ export const ForgePullPageSchema = v.variant("kind", [
     kind: v.literal("files"),
     ...page,
     files: v.array(ForgePullFileChangeSchema),
-    /** This page left out patch content. It says nothing about whether another page follows. */
     truncated: v.boolean(),
     nextCursor: v.nullable(ForgePullCursorSchema),
   }),
@@ -321,9 +296,7 @@ export type ForgePullPage = v.InferOutput<typeof ForgePullPageSchema>;
 
 export const ForgePullFileRequestSchema = v.strictObject({
   ...project,
-  /** The key the files page returned for the displayed revision. */
   file: ForgeFileKeySchema,
-  /** The base revision and the path the file had there. Null reads the head side alone. */
   left: v.nullable(
     v.strictObject({ baseOid: GitObjectIdSchema, path: WorkspaceRelativePathSchema }),
   ),
@@ -334,7 +307,6 @@ const fileValue = v.union([ForgeFileValueSchema, v.strictObject({ kind: v.litera
 export const ForgePullFileSideSchema = v.strictObject({
   commit: GitObjectIdSchema,
   path: WorkspaceRelativePathSchema,
-  /** The platform's answer for this exact commit and path. No answer is not a deletion. */
   value: fileValue,
   content: v.variant("kind", [
     v.strictObject({ kind: v.literal("bytes"), base64: v.string(), size: count }),
@@ -352,13 +324,10 @@ export const ForgePullFileSchema = v.variant("kind", [
     key: ForgeFileKeySchema,
     right: ForgePullFileSideSchema,
     left: v.nullable(ForgePullFileSideSchema),
-    /** The asker's saved mark for exactly this key. A mark saved on another head is not shown here. */
     mark: ForgeReadMarkSchema,
     markVersion: ObjectVersionSchema,
-    /** A stored mark without a head supplies no baseline. An unreadable stored row is reported, never used. */
     legacy: v.picklist(["none", "noBaseline", "invalid"]),
   }),
-  /** The key was issued to another platform account. */
   v.strictObject({ kind: v.literal("accountChanged"), accountId: text }),
   repositoryChanged,
   ForgeUnavailableSchema,
@@ -367,7 +336,6 @@ export type ForgePullFile = v.InferOutput<typeof ForgePullFileSchema>;
 
 export const ForgePullCheckoutRequestSchema = v.strictObject({
   ...project,
-  /** The thread whose checkout moves to the pull request. */
   target: WorkspaceTargetSchema.options[1],
   ...revision,
 });
@@ -376,7 +344,6 @@ export const ForgePullCheckoutSchema = v.variant("kind", [
   v.strictObject({
     kind: v.literal("checkedOut"),
     ...revision,
-    /** The thread's physical directory and the commit Git reports there after the switch. */
     path: text,
     head: GitObjectIdSchema,
   }),

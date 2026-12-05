@@ -42,11 +42,9 @@ function control(wire: WireMessage): { kind?: unknown; [key: string]: unknown } 
   }
 }
 
-/** What one connection through a door carried: IDs and counts, never a proof or a challenge value. */
 export type DoorRecord = {
   serial: number;
   hello: { environmentId: string; connectionId: string; challengeId: string } | null;
-  /** Incoming `client.authenticate` frames. */
   proofs: number;
   deviceId: string | null;
   rejected: string | null;
@@ -59,10 +57,6 @@ type DoorSocket = {
   origin: string | null;
 };
 
-/**
- * A loopback listener in front of a daemon. It forwards the page and the business WebSocket
- * unchanged and counts hellos and device proofs by connection.
- */
 export function door(options: {
   target: string;
   port?: number;
@@ -117,7 +111,6 @@ export function door(options: {
       data: {} as DoorSocket,
       open(socket) {
         peers.set(socket, null);
-        // A held door accepts the upgrade and stays silent, like a path that drops every packet.
         if (held) return;
         const { record, url, protocol, origin } = socket.data;
         const upstream = new WebSocket(url, {
@@ -189,14 +182,12 @@ export function door(options: {
     port: at,
     origin: `${options.tls ? "https" : "http"}://127.0.0.1:${at}`,
     records,
-    /** Each hello, proof and rejection as it passes. */
     seen,
     closes,
     proofs: () => records.reduce((total, record) => total + record.proofs, 0),
     point(next: string) {
       target = next;
     },
-    /** Keep serving the page but leave every new business connection without a reply. */
     hold() {
       held = true;
     },
@@ -220,7 +211,6 @@ export function door(options: {
 }
 export type Door = ReturnType<typeof door>;
 
-/** A loopback port whose listener has already closed, so a connect is refused. */
 export function closedPort() {
   const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
   const at = listener.port;
@@ -228,7 +218,6 @@ export function closedPort() {
   return at;
 }
 
-/** Start one installed daemon on its own seeded state, with its owner connected. */
 export async function remoteEnvironment(root: string, bin: string, browserOrigin?: string) {
   const seeded = await seed(root, bin);
   const site = {
@@ -256,7 +245,6 @@ export async function remoteEnvironment(root: string, bin: string, browserOrigin
       ownerKey: key,
       stderrTail: daemon.stderrTail,
       close,
-      /** Pair a desktop profile with its own key and the selected project permissions. */
       async pairProfile(
         profileDir: string,
         permissions: readonly PermissionItem[] = DEFAULT_DEVICE_PERMISSIONS,
@@ -310,7 +298,6 @@ export function directRoute(environmentId: EnvironmentId, id: string, endpoint: 
     status: { kind: "untested" },
   };
 }
-/** A saved SSH route and its profile: a reference, the fixture host alias and a remote loopback port. */
 export function sshRoute(environmentId: EnvironmentId, id: string, remotePort: number) {
   const profile = v.parse(SshProfileSchema, {
     reference: id + "-profile",
@@ -328,7 +315,6 @@ export function sshRoute(environmentId: EnvironmentId, id: string, remotePort: n
   };
   return { route, profile };
 }
-/** Write routes through the desktop's own persistence port, with the desktop closed. */
 export async function saveDesktopRoutes(
   profileDir: string,
   remote: Pick<RemoteEnvironment, "identity" | "threadId">,
@@ -337,7 +323,6 @@ export async function saveDesktopRoutes(
 ) {
   const profile = await openDesktopProfile(profileDir, remote.identity.id, remote.threadId);
   try {
-    // The direct rows are saved last to first so that the first one keeps the head of the list.
     for (const route of [...direct].reverse()) await profile.saveLocalRoute(route);
     for (const { route, profile: saved } of ssh) await profile.saveSshRoute(route, saved);
   } finally {

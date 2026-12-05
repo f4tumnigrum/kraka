@@ -123,8 +123,8 @@ export async function launchInstalledDesktop(input: {
       (process.platform !== "win32" && main.pid !== processHandle.pid) ||
       first.environmentId !== environmentId ||
       first.threadId !== threadId ||
-      main.electron !== "38.0.0" ||
-      main.chromium !== "140.0.7339.41"
+      main.electron !== "45.5.0" ||
+      main.chromium !== "156.0.8078.109"
     )
       throw Error("Installed desktop identity mismatch");
     const records = new Journal<typeof first>();

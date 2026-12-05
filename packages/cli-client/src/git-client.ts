@@ -15,6 +15,12 @@ import {
 import { verifyP256 } from "@kraka/protocol/web-crypto";
 import { SubscriptionSession, type GitStatusUpdate } from "@kraka/client-runtime";
 
+export class SessionRefused extends Error {
+  constructor(readonly reason: NonNullable<SubscriptionSession["failure"]>) {
+    super(`The environment refused this device's session: ${reason}`);
+  }
+}
+
 export type GitClientIdentity = Pick<SessionAuthorized, "principal" | "signer"> & {
   identity: EnvironmentIdentity;
   sign(message: string): Promise<string>;
@@ -187,6 +193,10 @@ export async function connectGitClient(
       session.peer.control({ ...auth, signature: await device.sign(canonicalJson(auth)) });
     } else session.peer.input(wire);
     session.peer.pump();
+    if (session.failure !== null) {
+      fail(new SessionRefused(session.failure));
+      return;
+    }
     if (session.snapshot(0).environment === "ready") {
       clearTimeout(timeout);
       ready.resolve();
@@ -200,9 +210,7 @@ export async function connectGitClient(
   await ready.promise;
   return {
     request,
-    /** The environment's name for this connection, as its tab states report a human controller. */
     connectionId: hello?.connectionId ?? null,
-    /** The stream number a new subscription on this connection must name. */
     nextStreamId: () => session?.nextStreamId ?? 1,
     disconnected: disconnected.promise,
     status,

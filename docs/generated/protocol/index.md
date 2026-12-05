@@ -34,15 +34,36 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `device.pairing.invite` | `access.give` | project |
 | `device.pairing.approve` | `access.give` | project |
 | `device.revoke` | `access.give` | environment |
+| `device.list` | `access.give` | environment |
+| `device.rename` | `access.give` | environment |
+| `device.pairing.reject` | `access.give` | environment |
+| `device.pairing.listPending` | `access.give` | environment |
+| `device.invite` | `access.give` | environment |
+| `device.renewKey` | `thread.view` | environment |
+| `device.forget` | `thread.view` | environment |
+| `reach.read` | `access.give` | environment |
+| `reach.setTailscale` | `access.give` | environment |
+| `host.readLifecycle` | `access.give` | environment |
+| `host.setLifecycle` | `access.give` | environment |
 | `executor.readQuota` | `thread.view` | environment |
 | `executor.refreshQuota` | `thread.view` | environment |
+| `usage.readHistory` | `thread.view` | environment |
+| `executor.list` | `thread.view` | environment |
 | `executor.startLogin` | `settings.change` | environment |
 | `executor.readLogin` | `settings.change` | environment |
 | `executor.cancelLogin` | `settings.change` | environment |
+| `executor.recheck` | `thread.view` | environment |
+| `executor.register` | `settings.change` | environment |
+| `executor.forget` | `settings.change` | environment |
+| `host.recentFolders` | `thread.view` | environment |
+| `executor.setEnabled` | `settings.change` | environment |
+| `executor.change` | `settings.change` | environment |
+| `executor.addable` | `thread.view` | environment |
 | `executor.configure` | `settings.change` | environment |
 | `executor.refresh` | `thread.view` | project |
 | `executor.listNativeSessions` | `thread.view` | project |
 | `executor.importNativeSession` | `thread.send` | project |
+| `executor.warm` | `thread.send` | project |
 | `forge.account` | `thread.view` | environment |
 | `forge.issues.search` | `thread.view` | project |
 | `forge.issue.read` | `thread.view` | project |
@@ -81,6 +102,7 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `input.editQueued` | `thread.send` | thread |
 | `input.cancelQueued` | `thread.send` | thread |
 | `input.reorderQueue` | `thread.send` | thread |
+| `input.sendQueuedNow` | `thread.send` | thread |
 | `input.send` | `thread.send` | thread |
 | `input.steer` | `thread.send` | thread |
 | `input.releaseQueue` | `thread.send` | thread |
@@ -107,6 +129,14 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `project.cancelCreation` | `workspace.change` | environment |
 | `project.list` | `thread.view` | environment |
 | `project.scratch` | `thread.send` | environment |
+| `project.access` | `thread.view` | environment |
+| `project.add` | `workspace.change` | environment |
+| `project.creations` | `thread.view` | environment |
+| `project.rename` | `workspace.change` | environment |
+| `project.remove` | `workspace.change` | environment |
+| `project.lookupRepository` | `thread.view` | environment |
+| `project.accountRepositories` | `thread.view` | environment |
+| `host.places` | `thread.view` | environment |
 | `round.readStop` | `thread.view` | thread |
 | `round.stop` | `thread.send` | thread |
 | `round.forceStop` | `thread.send` | thread |
@@ -144,11 +174,11 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `thread.readPage` | `thread.view` | authorizationTarget |
 | `thread.search` | `thread.view` | authorizationTarget |
 | `thread.locateHit` | `thread.view` | thread |
-| `thread.changeLifecycle` | `thread.send` | thread |
+| `thread.changeLifecycle` | `thread.send and thread.view` | thread |
 | `thread.previewSession` | `thread.view` | thread |
 | `thread.switchSession` | `thread.send` | thread |
 | `thread.readSessionTransition` | `thread.view` | thread |
-| `thread.fork` | `thread.send` | thread |
+| `thread.fork` | `thread.send and thread.view` | thread |
 | `thread.readRelationships` | `thread.view` | thread |
 | `thread.compact` | `thread.send` | thread |
 | `thread.clear` | `thread.send` | thread |
@@ -158,12 +188,14 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 | `thread.launchChildren` | `thread.send` | thread |
 | `thread.readChild` | `thread.view` | thread |
 | `thread.cancelChild` | `thread.send` | thread |
+| `thread.stopChildren` | `thread.send` | thread |
 | `thread.stopWorkflow` | `thread.send` | thread |
 | `thread.readWorkflows` | `thread.view` | thread |
 | `attention.read` | `thread.view` | thread |
 | `thread.readUsage` | `thread.view` | thread |
 | `writing.generate` | `thread.send` | project |
 | `thread.delete` | `thread.send` | thread |
+| `thread.setMode` | `thread.send and thread.view` | thread |
 | `thread.rename` | `thread.send` | thread |
 | `thread.start` | `thread.send` | project |
 | `thread.markRead` | `thread.view` | thread |
@@ -187,7 +219,7 @@ Supply a fresh public nonce in the upgrade query and verify its signed echo with
 
 Pairing and authentication exchange proofs before an authorized session exists. Replies, flow windows and subscription pages belong to that connection or its already authorized stream.
 
-A binary content message contains a four-byte unsigned big-endian JSON-header length, that many UTF-8 header bytes, and the raw chunk in the same WebSocket message. Validate the header and the remaining payload length before accepting the chunk. Other messages carry the frame header as JSON text. Use transport.content for oversized JSON: its authorized connection opens a nonzero stream for chunks of one logical message. Reassemble the declared byte length, then strictly decode the original message and enforce its own signature and object permissions before dispatch. Reserve stream zero for control. Subscription data retains its own flow budget.
+A binary content message contains a four-byte unsigned big-endian JSON-header length, that many UTF-8 header bytes, and the raw chunk in the same WebSocket message. Validate the header and the remaining payload length before accepting the chunk. Other messages carry the frame header as JSON text. Use transport.content for oversized JSON: its authorized connection opens a nonzero stream for chunks of one logical message. Reassemble the declared byte length, then strictly decode the original message and enforce its own signature and object permissions before dispatch. Reserve stream zero for control. Subscription data retains its own flow budget. Stream ids a client names in a request count up from 1 and stay below 1073741824. From protocol minor 14 the daemon numbers the streams it opens on its own, such as oversized replies, notices and attachment downloads, downward from 2147483647 and never below 1073741824, so they cannot take an id the client is about to name. Before minor 14 both share the upward sequence.
 
 ## AccessChange
 
@@ -501,6 +533,23 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               }
             ]
           },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "description": "From protocol minor 10. The executor's own name for the window, such as the model a weekly window counts."
+          },
+          "usedAmount": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1.7976931348623157e+308,
+            "description": "From protocol minor 10. The absolute amount used in the executor's own unit, when the executor reports one beside the percent."
+          },
+          "limitAmount": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1.7976931348623157e+308,
+            "description": "From protocol minor 10. The absolute limit in the executor's own unit, when the executor reports one beside the percent."
+          },
           "observedAt": {
             "type": "integer",
             "minimum": 0,
@@ -523,6 +572,53 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         ],
         "additionalProperties": false
       }
+    },
+    "planType": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "From protocol minor 10. The account's plan as the executor names it. Absent when the executor reports no plan."
+    },
+    "credits": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "hasCredits": {
+              "type": "boolean"
+            },
+            "unlimited": {
+              "type": "boolean"
+            },
+            "balance": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "hasCredits",
+            "unlimited",
+            "balance"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "From protocol minor 10. The account's credit state as the executor reports it. Absent when the executor reports none."
     }
   },
   "required": [
@@ -535,6 +631,81 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "windows"
   ],
   "additionalProperties": false
+}
+```
+
+## AccountRepositories
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "listed"
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RepositorySummary"
+          }
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "repositories",
+        "next"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "unavailable"
+        },
+        "reason": {
+          "enum": [
+            "hostNotConfigured",
+            "toolMissing",
+            "notLoggedIn",
+            "loginExpired",
+            "forbidden",
+            "rateLimited",
+            "notVisible",
+            "unreachable",
+            "unexpectedResponse",
+            "rootUnavailable",
+            "noRemote",
+            "unsupportedRemote"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "reason",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  ]
 }
 ```
 
@@ -1159,6 +1330,74 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## ApprovalDetail
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "command": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cwd": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "plan": {
+      "type": "string",
+      "description": "The plan the executor asks to carry out, as Markdown. Present only when approving means accepting a plan."
+    }
+  },
+  "required": [
+    "title",
+    "command",
+    "cwd",
+    "paths",
+    "reason"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## AttachmentClaimAddress
 
 ```json
@@ -1690,6 +1929,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                             ],
                             "additionalProperties": false
                           },
+                          "detail": {
+                            "$ref": "#/$defs/ApprovalDetail"
+                          },
                           "choices": {
                             "type": "array",
                             "items": {
@@ -1752,6 +1994,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                     "items": {
                                       "type": "string"
                                     }
+                                  },
+                                  "header": {
+                                    "type": "string"
+                                  },
+                                  "multiple": {
+                                    "type": "boolean"
+                                  },
+                                  "options": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "description": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "label",
+                                        "description"
+                                      ],
+                                      "additionalProperties": false
+                                    }
                                   }
                                 },
                                 "required": [
@@ -1777,6 +2051,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                   "type": "array",
                                   "items": {
                                     "type": "string"
+                                  }
+                                },
+                                "header": {
+                                  "type": "string"
+                                },
+                                "multiple": {
+                                  "type": "boolean"
+                                },
+                                "options": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "label": {
+                                        "type": "string"
+                                      },
+                                      "description": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "label",
+                                      "description"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 }
                               },
@@ -2050,6 +2356,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                               ],
                               "additionalProperties": false
                             },
+                            "detail": {
+                              "$ref": "#/$defs/ApprovalDetail"
+                            },
                             "choices": {
                               "type": "array",
                               "items": {
@@ -2112,6 +2421,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                       "items": {
                                         "type": "string"
                                       }
+                                    },
+                                    "header": {
+                                      "type": "string"
+                                    },
+                                    "multiple": {
+                                      "type": "boolean"
+                                    },
+                                    "options": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "description": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "label",
+                                          "description"
+                                        ],
+                                        "additionalProperties": false
+                                      }
                                     }
                                   },
                                   "required": [
@@ -2137,6 +2478,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                     "type": "array",
                                     "items": {
                                       "type": "string"
+                                    }
+                                  },
+                                  "header": {
+                                    "type": "string"
+                                  },
+                                  "multiple": {
+                                    "type": "boolean"
+                                  },
+                                  "options": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "description": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "label",
+                                        "description"
+                                      ],
+                                      "additionalProperties": false
                                     }
                                   }
                                 },
@@ -2670,6 +3043,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                       ],
                       "additionalProperties": false
                     },
+                    "detail": {
+                      "$ref": "#/$defs/ApprovalDetail"
+                    },
                     "choices": {
                       "type": "array",
                       "items": {
@@ -2732,6 +3108,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                               "items": {
                                 "type": "string"
                               }
+                            },
+                            "header": {
+                              "type": "string"
+                            },
+                            "multiple": {
+                              "type": "boolean"
+                            },
+                            "options": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "label",
+                                  "description"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -2757,6 +3165,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                             "type": "array",
                             "items": {
                               "type": "string"
+                            }
+                          },
+                          "header": {
+                            "type": "string"
+                          },
+                          "multiple": {
+                            "type": "boolean"
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "label": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "label",
+                                "description"
+                              ],
+                              "additionalProperties": false
                             }
                           }
                         },
@@ -4165,6 +4605,18 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
+        },
+        "insertions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The lines the change adds, summed over its changed files as git diff --numstat counts them with the rename detection that lists those files. A file Git treats as binary adds nothing. Absent when the lines were not counted or when every changed file is binary. Sent from protocol minor 7."
+        },
+        "deletions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The lines the change removes, counted as insertions is and present exactly when insertions is. Sent from protocol minor 7."
         }
       },
       "required": [
@@ -4385,6 +4837,63 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## ChildActivity
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "idle"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "working"
+        },
+        "roundId": {
+          "$ref": "#/$defs/RoundId"
+        }
+      },
+      "required": [
+        "kind",
+        "roundId"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "waiting"
+        },
+        "roundId": {
+          "$ref": "#/$defs/RoundId"
+        },
+        "requestId": {
+          "$ref": "#/$defs/TodoRequestId"
+        }
+      },
+      "required": [
+        "kind",
+        "roundId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
 ## ChildLaunch
 
 ```json
@@ -4455,6 +4964,301 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "checkout"
   ],
   "additionalProperties": false
+}
+```
+
+## ChildOverview
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "taskId": {
+      "$ref": "#/$defs/ChildTaskId"
+    },
+    "parentThreadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "parentRoundId": {
+      "$ref": "#/$defs/RoundId"
+    },
+    "childThreadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "title": {
+      "type": "string",
+      "description": "The child thread's current title."
+    },
+    "instruction": {
+      "type": "string",
+      "description": "The delegated instruction, cut to its first 4000 characters."
+    },
+    "state": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "queued",
+                "working",
+                "cancelled"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "waitingApproval"
+            },
+            "roundId": {
+              "$ref": "#/$defs/RoundId"
+            },
+            "requestId": {
+              "$ref": "#/$defs/TodoRequestId"
+            }
+          },
+          "required": [
+            "kind",
+            "roundId",
+            "requestId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "completed"
+            },
+            "result": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "result"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "failed"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "The state of the delegated task as thread.readChild reports it. It follows the child's first round only."
+    },
+    "activity": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "idle"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "working"
+            },
+            "roundId": {
+              "$ref": "#/$defs/RoundId"
+            }
+          },
+          "required": [
+            "kind",
+            "roundId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "waiting"
+            },
+            "roundId": {
+              "$ref": "#/$defs/RoundId"
+            },
+            "requestId": {
+              "$ref": "#/$defs/TodoRequestId"
+            }
+          },
+          "required": [
+            "kind",
+            "roundId",
+            "requestId"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "What the child thread is doing now, in any of its rounds: waiting names the earliest open request of the thread, working names its first unfinished round."
+    },
+    "instanceId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The executor instance of the child's latest round, or the delegated one before any is recorded."
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "options": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "options"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "effectiveMode": {
+      "enum": [
+        "ask",
+        "edits",
+        "open"
+      ],
+      "type": "string",
+      "description": "The permission mode the child was delegated with: the ceiling of every round."
+    },
+    "checkout": {
+      "enum": [
+        "shared",
+        "isolated"
+      ],
+      "type": "string"
+    },
+    "startedAt": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null while the first round waits to be delivered."
+    },
+    "endedAt": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "When the first round ended. Null while it runs, and when it was cancelled before delivery."
+    },
+    "deletedAt": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "When the child thread was deleted."
+    },
+    "createdPosition": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "description": "Where the child thread was created. Children order by it."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "description": "The position of the latest change to the child thread, its rounds or its requests. A higher version replaces a lower one."
+    }
+  },
+  "required": [
+    "taskId",
+    "parentThreadId",
+    "parentRoundId",
+    "childThreadId",
+    "title",
+    "instruction",
+    "state",
+    "activity",
+    "instanceId",
+    "model",
+    "effectiveMode",
+    "checkout",
+    "startedAt",
+    "endedAt",
+    "deletedAt",
+    "createdPosition",
+    "version"
+  ],
+  "additionalProperties": false,
+  "description": "One delegated child task of a thread, sent in that thread's subscription from protocol minor 9 and only for a child thread the subscriber may view."
 }
 ```
 
@@ -5396,6 +6200,147 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "devicesListed"
+                },
+                "devices": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/DeviceSummary"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "devices"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "deviceRenamed"
+                },
+                "device": {
+                  "$ref": "#/$defs/DeviceSummary"
+                }
+              },
+              "required": [
+                "kind",
+                "device"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "applicationRejected"
+                },
+                "requestId": {
+                  "$ref": "#/$defs/PairingRequestId"
+                }
+              },
+              "required": [
+                "kind",
+                "requestId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "pendingListed"
+                },
+                "applications": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PendingApplication"
+                  }
+                },
+                "invites": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/UnusedInvite"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "applications",
+                "invites"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "deviceInvited"
+                },
+                "invitation": {
+                  "$ref": "#/$defs/DeviceInvitation"
+                }
+              },
+              "required": [
+                "kind",
+                "invitation"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "keyRenewed"
+                },
+                "deviceKey": {
+                  "$ref": "#/$defs/DeviceKey"
+                }
+              },
+              "required": [
+                "kind",
+                "deviceKey"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "reachRead"
+                },
+                "reach": {
+                  "$ref": "#/$defs/ReachState"
+                }
+              },
+              "required": [
+                "kind",
+                "reach"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "lifecycleRead"
+                },
+                "lifecycle": {
+                  "$ref": "#/$defs/LifecycleSettings"
+                }
+              },
+              "required": [
+                "kind",
+                "lifecycle"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "accountQuota"
                 },
                 "snapshot": {
@@ -5413,6 +6358,1105 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             },
             {
               "$ref": "#/$defs/NativeSessionImported"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "usageHistory"
+                },
+                "grain": {
+                  "enum": [
+                    "hour",
+                    "day"
+                  ],
+                  "type": "string"
+                },
+                "starts": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "buckets": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "instanceId": {
+                        "$ref": "#/$defs/ExecutorInstanceId"
+                      },
+                      "model": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "counters": {
+                        "type": "object",
+                        "properties": {
+                          "uncachedInput": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "cacheRead": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "cacheWrite": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "output": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reasoning": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "total": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "uncachedInput",
+                          "cacheRead",
+                          "cacheWrite",
+                          "output",
+                          "reasoning",
+                          "total"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "amount": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1.7976931348623157e+308
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "currency": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "amountByKind": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "input": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1.7976931348623157e+308
+                              },
+                              "cacheRead": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1.7976931348623157e+308
+                              },
+                              "cacheWrite": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1.7976931348623157e+308
+                              },
+                              "output": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1.7976931348623157e+308
+                              }
+                            },
+                            "required": [
+                              "input",
+                              "cacheRead",
+                              "cacheWrite",
+                              "output"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "cacheSavings": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1.7976931348623157e+308
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "records": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "unpricedRecords": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "unpricedTokens": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "start",
+                      "instanceId",
+                      "model",
+                      "counters",
+                      "amount",
+                      "currency",
+                      "amountByKind",
+                      "cacheSavings",
+                      "records",
+                      "unpricedRecords",
+                      "unpricedTokens"
+                    ],
+                    "additionalProperties": false,
+                    "description": "The usage of one executor instance and model whose records were last observed in the bucket that begins at start. A round counts once: by its round records when the executor reported any, otherwise by its step records. Session records are running totals and are never counted. Each counter is the sum of the values the records report and is null when none reports it. The amount is the sum of the priced records and is null when none is priced or they are priced in more than one currency. amountByKind is set only when every priced record was priced from model rates, and cacheSavings only for records priced from rates that state both the input and the cache read rate. unpricedTokens is the total of the records without an amount."
+                  }
+                },
+                "threads": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "instanceId": {
+                        "$ref": "#/$defs/ExecutorInstanceId"
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "instanceId",
+                      "count"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "threadCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "observedAt": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "kind",
+                "grain",
+                "starts",
+                "buckets",
+                "threads",
+                "threadCount",
+                "observedAt"
+              ],
+              "additionalProperties": false,
+              "description": "Usage across the threads the request covers: every thread of the environment, deleted ones included, for a reader with thread.view on the environment, otherwise the existing threads the reader may view. starts lists every bucket of the window in order, also the empty ones; buckets lists only the cells that have records, ordered by start, instance and model. threads counts the distinct threads with usage in the window for each instance, and threadCount counts them once overall."
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executorList"
+                },
+                "executors": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "instanceId": {
+                        "$ref": "#/$defs/ExecutorInstanceId"
+                      },
+                      "family": {
+                        "$ref": "#/$defs/AdapterFamily"
+                      },
+                      "displayName": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "configurationVersion": {
+                        "$ref": "#/$defs/ObjectVersion"
+                      },
+                      "permission": {
+                        "$ref": "#/$defs/InstancePermission"
+                      },
+                      "snapshot": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/ExecutorInstanceSnapshot"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The capability snapshot of the latest probe of the current configuration, or null when the instance has not been probed since it was configured or the environment started."
+                      },
+                      "readiness": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "configured": {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "enum": [
+                                      "yes",
+                                      "no",
+                                      "unknown"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "verifiedAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "verifiedAt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "installed": {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "enum": [
+                                      "yes",
+                                      "no",
+                                      "unknown"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "verifiedAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "verifiedAt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "authenticated": {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "enum": [
+                                      "yes",
+                                      "no",
+                                      "unknown"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "verifiedAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "verifiedAt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "model": {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "enum": [
+                                      "yes",
+                                      "no",
+                                      "unknown"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "verifiedAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "verifiedAt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "operation": {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "enum": [
+                                      "yes",
+                                      "no",
+                                      "unknown"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "verifiedAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "verifiedAt"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "configured",
+                              "installed",
+                              "authenticated",
+                              "model",
+                              "operation"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The readiness the latest probe of the current configuration found, signed-in state included as authenticated, or null when there is none."
+                      },
+                      "setup": {
+                        "type": "object",
+                        "properties": {
+                          "origin": {
+                            "enum": [
+                              "discovered",
+                              "configured"
+                            ],
+                            "type": "string"
+                          },
+                          "executable": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "programVersion": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "type": "object",
+                            "properties": {
+                              "installed": {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "enum": [
+                                      "yes",
+                                      "no",
+                                      "unknown"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "enum": [
+                                          "notChecked",
+                                          "disabled",
+                                          "notInstalled",
+                                          "didNotStart",
+                                          "signedOut",
+                                          "externalSignIn",
+                                          "unexpectedAccount",
+                                          "inconclusive",
+                                          "noUsableModel",
+                                          "versionTooOld",
+                                          "didNotAnswer"
+                                        ],
+                                        "type": "string",
+                                        "description": "Why a readiness layer is not yes: notChecked before the first probe, disabled while the instance is off, notInstalled when the program is missing, didNotStart when it would not start, signedOut, externalSignIn when the program signs in through a provider it does not report, unexpectedAccount after a sign-in to another account, inconclusive when the check gave no answer, noUsableModel, versionTooOld and didNotAnswer when the program started but failed the basic turn check."
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "authenticated": {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "enum": [
+                                      "yes",
+                                      "no",
+                                      "unknown"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "enum": [
+                                          "notChecked",
+                                          "disabled",
+                                          "notInstalled",
+                                          "didNotStart",
+                                          "signedOut",
+                                          "externalSignIn",
+                                          "unexpectedAccount",
+                                          "inconclusive",
+                                          "noUsableModel",
+                                          "versionTooOld",
+                                          "didNotAnswer"
+                                        ],
+                                        "type": "string",
+                                        "description": "Why a readiness layer is not yes: notChecked before the first probe, disabled while the instance is off, notInstalled when the program is missing, didNotStart when it would not start, signedOut, externalSignIn when the program signs in through a provider it does not report, unexpectedAccount after a sign-in to another account, inconclusive when the check gave no answer, noUsableModel, versionTooOld and didNotAnswer when the program started but failed the basic turn check."
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "models": {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "enum": [
+                                      "yes",
+                                      "no",
+                                      "unknown"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "enum": [
+                                          "notChecked",
+                                          "disabled",
+                                          "notInstalled",
+                                          "didNotStart",
+                                          "signedOut",
+                                          "externalSignIn",
+                                          "unexpectedAccount",
+                                          "inconclusive",
+                                          "noUsableModel",
+                                          "versionTooOld",
+                                          "didNotAnswer"
+                                        ],
+                                        "type": "string",
+                                        "description": "Why a readiness layer is not yes: notChecked before the first probe, disabled while the instance is off, notInstalled when the program is missing, didNotStart when it would not start, signedOut, externalSignIn when the program signs in through a provider it does not report, unexpectedAccount after a sign-in to another account, inconclusive when the check gave no answer, noUsableModel, versionTooOld and didNotAnswer when the program started but failed the basic turn check."
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "installed",
+                              "authenticated",
+                              "models"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "versionAdvice": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "enum": [
+                                      "tooOld",
+                                      "unsupported",
+                                      "updateRecommended"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "minimum": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "minimum"
+                                ],
+                                "additionalProperties": false,
+                                "description": "tooOld: this version cannot run turns. unsupported: it may work but is older than the supported minimum. updateRecommended: it works and a newer recommended version exists. minimum is the version to reach."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "nextStep": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "const": "none"
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "const": "wait"
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "const": "enable"
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "const": "checkAgain"
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "const": "install"
+                                  },
+                                  "command": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "command"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "const": "signIn"
+                                  },
+                                  "command": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "inProgram": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "command",
+                                  "inProgram"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "const": "signInHere"
+                                  },
+                                  "interactions": {
+                                    "type": "array",
+                                    "items": {
+                                      "enum": [
+                                        "browser",
+                                        "deviceCode"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "command": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "inProgram": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "interactions",
+                                  "command",
+                                  "inProgram"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "const": "update"
+                                  },
+                                  "command": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "minimum": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "command",
+                                  "minimum"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ],
+                            "description": "What the person does next, as data the interface words itself. Commands are fixed terminal commands of the executor family: run command in a terminal, then type inProgram inside the program when it is not null. signInHere means executor.startLogin can sign in from the interface with one of the interactions; command is the terminal alternative. wait means a check is running or has not run yet, enable means the instance is disabled and checkAgain means the last check was inconclusive."
+                          },
+                          "checking": {
+                            "type": "boolean"
+                          },
+                          "settings": {
+                            "type": "object",
+                            "properties": {
+                              "home": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The configuration root the program runs with: the stored one, or the family default when none is stored. Null for families without one."
+                              },
+                              "launch": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "Launch arguments passed to the program as argv, never through a shell."
+                              },
+                              "endpoint": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "takesEndpoint": {
+                                "type": "boolean",
+                                "description": "Whether the family can run against a server address instead of a program."
+                              },
+                              "variables": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "kind": {
+                                      "enum": [
+                                        "literal",
+                                        "secret"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "kind",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "description": "Environment variables handed to the program. A secret's value is never sent: it is always null."
+                              },
+                              "defaultModel": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "options": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "boolean"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "options"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "hiddenModels": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "signInWays": {
+                                "type": "array",
+                                "items": {
+                                  "enum": [
+                                    "browser",
+                                    "deviceCode"
+                                  ],
+                                  "type": "string"
+                                },
+                                "description": "The interactions executor.startLogin accepts for this instance, whatever the next step is."
+                              },
+                              "advisedVersion": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The version to update to when an update is recommended but not required, otherwise null."
+                              },
+                              "account": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The account the latest probe of the current configuration found signed in, when the program names one. Null for a reader who does not own the instance's credential or secret variables."
+                              }
+                            },
+                            "required": [
+                              "home",
+                              "launch",
+                              "endpoint",
+                              "takesEndpoint",
+                              "variables",
+                              "defaultModel",
+                              "hiddenModels",
+                              "signInWays",
+                              "advisedVersion",
+                              "account"
+                            ],
+                            "additionalProperties": false,
+                            "description": "From protocol minor 19. How the instance is configured, for its settings page."
+                          }
+                        },
+                        "required": [
+                          "origin",
+                          "executable",
+                          "programVersion",
+                          "status",
+                          "versionAdvice",
+                          "nextStep",
+                          "checking"
+                        ],
+                        "additionalProperties": false,
+                        "description": "From protocol minor 15. discovered instances were registered by the environment itself; configured ones by a person. checking is true while a probe of the instance runs."
+                      }
+                    },
+                    "required": [
+                      "instanceId",
+                      "family",
+                      "displayName",
+                      "enabled",
+                      "configurationVersion",
+                      "permission",
+                      "snapshot",
+                      "readiness"
+                    ],
+                    "additionalProperties": false,
+                    "description": "One configured executor instance as executor.list reports it."
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "executors"
+              ],
+              "additionalProperties": false,
+              "description": "From protocol minor 12. Every executor instance configured in the environment whose credentials belong to the reader or to the reader's owner, ordered by instance id. Disabled instances are listed with enabled false."
             },
             {
               "type": "object",
@@ -5703,6 +7747,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                               "unavailableReason": {
                                 "type": "string",
                                 "minLength": 1
+                              },
+                              "contextWindowTokens": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991,
+                                "description": "From protocol minor 10. The model's context window in tokens, when the executor's catalog states it."
                               }
                             },
                             "required": [
@@ -5956,6 +8006,323 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 "interaction"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executorRecheck"
+                },
+                "started": {
+                  "type": "boolean"
+                },
+                "probing": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ExecutorInstanceId"
+                  }
+                },
+                "retryAfter": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Milliseconds to wait when the request was refused for asking too often."
+                }
+              },
+              "required": [
+                "kind",
+                "started",
+                "probing",
+                "retryAfter"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executorRegistered"
+                },
+                "instanceId": {
+                  "$ref": "#/$defs/ExecutorInstanceId"
+                },
+                "version": {
+                  "$ref": "#/$defs/ObjectVersion"
+                },
+                "created": {
+                  "type": "boolean"
+                },
+                "executable": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "configurationRoot": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "instanceId",
+                "version",
+                "created",
+                "executable",
+                "configurationRoot"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executorForgotten"
+                },
+                "instanceId": {
+                  "$ref": "#/$defs/ExecutorInstanceId"
+                }
+              },
+              "required": [
+                "kind",
+                "instanceId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "recentFolders"
+                },
+                "folders": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "lastUsedAt": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "conversations": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "families": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/AdapterFamily"
+                        }
+                      },
+                      "projectId": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/ProjectId"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "exists": {
+                        "type": "boolean"
+                      },
+                      "git": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "lastUsedAt",
+                      "conversations",
+                      "families",
+                      "projectId",
+                      "exists",
+                      "git"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "complete": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "kind",
+                "folders",
+                "complete"
+              ],
+              "additionalProperties": false,
+              "description": "Folders the executors' own history records as conversation working directories, most recent first. A folder that no longer exists is listed with exists false; temporary directories and the environment's private state are left out. complete is false when the scan stopped at its time or file budget."
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executorAddable"
+                },
+                "families": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "family": {
+                        "$ref": "#/$defs/AdapterFamily"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "installed": {
+                        "type": "boolean"
+                      },
+                      "instances": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "ownAccount": {
+                        "type": "boolean",
+                        "description": "Whether an instance can get a configuration root, and so an account, of its own."
+                      },
+                      "install": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "command"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "family",
+                      "label",
+                      "installed",
+                      "instances",
+                      "ownAccount",
+                      "install"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "agents": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "agentId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "installed": {
+                        "type": "boolean"
+                      },
+                      "instances": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "install": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "command"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "agentId",
+                      "name",
+                      "description",
+                      "installed",
+                      "instances",
+                      "install"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "families",
+                "agents"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "$ref": "#/$defs/ExecutorWarmed"
             },
             {
               "type": "object",
@@ -6651,6 +9018,18 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                   "items": {
                     "$ref": "#/$defs/Project"
                   }
+                },
+                "threadCounts": {
+                  "type": "object",
+                  "propertyNames": {
+                    "$ref": "#/$defs/ProjectId"
+                  },
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "description": "From protocol minor 14: the number of conversations in each listed project, the value project.remove expects as expectedThreadCount."
                 }
               },
               "required": [
@@ -6672,6 +9051,153 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "required": [
                 "kind",
                 "source"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "projectAccess"
+                },
+                "access": {
+                  "$ref": "#/$defs/ProjectAccess"
+                }
+              },
+              "required": [
+                "kind",
+                "access"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "projectAdded"
+                },
+                "added": {
+                  "$ref": "#/$defs/ProjectAdded"
+                }
+              },
+              "required": [
+                "kind",
+                "added"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "projectCreations"
+                },
+                "creations": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ProjectCreation"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "creations"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "projectRenamed"
+                },
+                "project": {
+                  "$ref": "#/$defs/Project"
+                }
+              },
+              "required": [
+                "kind",
+                "project"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "projectRemoved"
+                },
+                "removed": {
+                  "type": "object",
+                  "properties": {
+                    "projectId": {
+                      "$ref": "#/$defs/ProjectId"
+                    },
+                    "threadIds": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/ThreadId"
+                      }
+                    }
+                  },
+                  "required": [
+                    "projectId",
+                    "threadIds"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "kind",
+                "removed"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "repositoryLookup"
+                },
+                "lookup": {
+                  "$ref": "#/$defs/RepositoryLookup"
+                }
+              },
+              "required": [
+                "kind",
+                "lookup"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "accountRepositories"
+                },
+                "list": {
+                  "$ref": "#/$defs/AccountRepositories"
+                }
+              },
+              "required": [
+                "kind",
+                "list"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "hostPlaces"
+                },
+                "places": {
+                  "$ref": "#/$defs/HostPlaces"
+                }
+              },
+              "required": [
+                "kind",
+                "places"
               ],
               "additionalProperties": false
             },
@@ -7178,6 +9704,159 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                     ],
                     "additionalProperties": false
                   }
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "From protocol minor 10. Rises whenever the thread's usage records change. A thread.usageChanged notice carries the same counter."
+                },
+                "rounds": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "roundId": {
+                        "$ref": "#/$defs/RoundId"
+                      },
+                      "basis": {
+                        "enum": [
+                          "round",
+                          "steps"
+                        ],
+                        "type": "string"
+                      },
+                      "records": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "counters": {
+                        "type": "object",
+                        "properties": {
+                          "uncachedInput": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "cacheRead": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "cacheWrite": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "output": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reasoning": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "total": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "uncachedInput",
+                          "cacheRead",
+                          "cacheWrite",
+                          "output",
+                          "reasoning",
+                          "total"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "amount": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1.7976931348623157e+308
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "currency": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "incomplete": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "roundId",
+                      "basis",
+                      "records",
+                      "counters",
+                      "amount",
+                      "currency",
+                      "incomplete"
+                    ],
+                    "additionalProperties": false,
+                    "description": "One round's total. The basis is round when the executor reported round buckets, which are summed, and steps when it reported only step buckets, which are summed instead. Each counter is the sum of the values the records report and is null when no record reports it; total falls back to the four priced counters of a record that reports no total. The amount is null unless every record is priced in one currency. incomplete is true when the amount is null or a record lacks uncachedInput, cacheRead, cacheWrite or output."
+                  },
+                  "description": "From protocol minor 10. One total for each round that has usage records."
                 }
               },
               "required": [
@@ -7288,6 +9967,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             },
             {
               "$ref": "#/$defs/ContextOperationReceipt"
+            },
+            {
+              "$ref": "#/$defs/ThreadModeSet"
             },
             {
               "type": "object",
@@ -7459,6 +10141,29 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "required": [
                 "kind",
                 "child"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "childrenStopped"
+                },
+                "threadId": {
+                  "$ref": "#/$defs/ThreadId"
+                },
+                "stopped": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "How many unfinished delegated children were cancelled or asked to stop."
+                }
+              },
+              "required": [
+                "kind",
+                "threadId",
+                "stopped"
               ],
               "additionalProperties": false
             },
@@ -7738,6 +10443,17 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                       "type": "string",
                                       "maxLength": 8192
                                     },
+                                    "selected": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 8192
+                                      },
+                                      "minItems": 1,
+                                      "maxItems": 64,
+                                      "description": "The chosen choices of a question that offers some, in the order chosen. The answer text is these joined by a comma and a space. More than one is accepted only when the question allows multiple."
+                                    },
                                     "attachments": {
                                       "type": "array",
                                       "items": {
@@ -7764,6 +10480,17 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                   "answer": {
                                     "type": "string",
                                     "maxLength": 8192
+                                  },
+                                  "selected": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 8192
+                                    },
+                                    "minItems": 1,
+                                    "maxItems": 64,
+                                    "description": "The chosen choices of a question that offers some, in the order chosen. The answer text is these joined by a comma and a space. More than one is accepted only when the question allows multiple."
                                   },
                                   "attachments": {
                                     "type": "array",
@@ -7878,6 +10605,17 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                   "type": "string",
                                   "maxLength": 8192
                                 },
+                                "selected": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 8192
+                                  },
+                                  "minItems": 1,
+                                  "maxItems": 64,
+                                  "description": "The chosen choices of a question that offers some, in the order chosen. The answer text is these joined by a comma and a space. More than one is accepted only when the question allows multiple."
+                                },
                                 "attachments": {
                                   "type": "array",
                                   "items": {
@@ -7904,6 +10642,17 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                               "answer": {
                                 "type": "string",
                                 "maxLength": 8192
+                              },
+                              "selected": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 8192
+                                },
+                                "minItems": 1,
+                                "maxItems": 64,
+                                "description": "The chosen choices of a question that offers some, in the order chosen. The answer text is these joined by a comma and a space. More than one is accepted only when the question allows multiple."
                               },
                               "attachments": {
                                 "type": "array",
@@ -7963,6 +10712,22 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 },
                 "directory": {
                   "$ref": "#/$defs/WorkspaceDirectory"
+                }
+              },
+              "required": [
+                "kind",
+                "directory"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "hostDirectoryListed"
+                },
+                "directory": {
+                  "$ref": "#/$defs/HostDirectory"
                 }
               },
               "required": [
@@ -8401,6 +11166,94 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             },
             {
               "$ref": "#/$defs/WorkspaceRefusal"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "usageWindowTooWide"
+                },
+                "grain": {
+                  "enum": [
+                    "hour",
+                    "day"
+                  ],
+                  "type": "string"
+                },
+                "maxBuckets": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "kind",
+                "grain",
+                "maxBuckets"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "$ref": "#/$defs/ProjectRefusal"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executorDisabled"
+                },
+                "instanceId": {
+                  "$ref": "#/$defs/ExecutorInstanceId"
+                }
+              },
+              "required": [
+                "kind",
+                "instanceId"
+              ],
+              "additionalProperties": false,
+              "description": "From protocol minor 17. thread.start named an instance the owner turned off. Older sessions receive invalidState instead."
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "executorRefused"
+                },
+                "reason": {
+                  "enum": [
+                    "reservedVariable",
+                    "duplicateVariable",
+                    "missingSecret",
+                    "unknownModel",
+                    "noEndpoint",
+                    "programNotFound",
+                    "unknownAgent",
+                    "roundRunning"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "reason",
+                "name"
+              ],
+              "additionalProperties": false,
+              "description": "From protocol minor 19. executor.change or executor.register was refused: reservedVariable names a variable the environment sets itself, duplicateVariable a name given twice, missingSecret a new secret without a value, unknownModel a model the catalogue does not list, noEndpoint a server address for a family that takes none, programNotFound a program that does not resolve, unknownAgent an ACP profile that does not exist, roundRunning a change to the running process while a round runs. name is the variable, model or agent concerned."
+            },
+            {
+              "$ref": "#/$defs/ModeLimited"
             }
           ]
         }
@@ -8607,6 +11460,18 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                       "type": "null"
                     }
                   ]
+                },
+                "beforeTokens": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "From protocol minor 10. The context size before the compaction, when the executor reports it."
+                },
+                "afterTokens": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "From protocol minor 10. The context size after the compaction, when the executor reports or estimates it."
                 },
                 "acceptedAt": {
                   "type": "integer",
@@ -8863,6 +11728,18 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                       "type": "null"
                     }
                   ]
+                },
+                "beforeTokens": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "From protocol minor 10. The context size before the compaction, when the executor reports it."
+                },
+                "afterTokens": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "From protocol minor 10. The context size after the compaction, when the executor reports or estimates it."
                 }
               },
               "required": [
@@ -9128,6 +12005,67 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "version"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "thread.usageChanged"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kind",
+        "threadId",
+        "version"
+      ],
+      "additionalProperties": false,
+      "description": "Sent from protocol minor 10 on a connection with an open subscription to the thread, after the thread's usage records changed. Read thread.readUsage again when the version is above the one last read."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "executor.listChanged"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "description": "Sent from protocol minor 12 to a session that may read executor.list after an instance was configured, enabled or disabled, signed in or out, or its capability snapshot changed. Read executor.list again."
+    },
+    {
+      "$ref": "#/$defs/DeviceListChanged"
+    },
+    {
+      "$ref": "#/$defs/DevicePairingChanged"
+    },
+    {
+      "$ref": "#/$defs/ReachChanged"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "project.listChanged"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "description": "Sent from protocol minor 12 after a project the session may view was added or changed, or the set of projects it may view changed. Read project.list again."
+    },
+    {
+      "$ref": "#/$defs/GitStatusChanged"
     },
     {
       "$ref": "#/$defs/TerminalGap"
@@ -9601,6 +12539,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/ToolActivityDetailFrame"
     },
     {
+      "$ref": "#/$defs/RoundLiveFrame"
+    },
+    {
       "$ref": "#/$defs/ContentChunkHeader"
     }
   ]
@@ -9775,6 +12716,561 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 {
   "type": "string",
   "minLength": 1
+}
+```
+
+## DescendantRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "ancestorThreadId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The subscribed thread, an ancestor of the thread that holds the request."
+    },
+    "childTaskId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The delegated child task of the subscribed thread that the request's thread descends from, or is."
+    },
+    "threadId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The descendant thread that holds the request. todo.decide, todo.answer and todo.submitSecret address this thread."
+    },
+    "title": {
+      "type": "string",
+      "description": "The descendant thread's current title."
+    },
+    "answerable": {
+      "type": "boolean",
+      "description": "Whether the subscriber may settle the request now."
+    },
+    "request": {
+      "$ref": "#/$defs/TodoRequest"
+    },
+    "answerTarget": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/AttemptId"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        }
+      },
+      "required": [
+        "projectId",
+        "attemptId",
+        "instanceId"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 11. While the request is open on a live route: the descendant thread's project, and the attempt and executor instance the request is bound to, which todo.submitSecret's target needs beyond the request itself."
+    }
+  },
+  "required": [
+    "ancestorThreadId",
+    "childTaskId",
+    "threadId",
+    "title",
+    "answerable",
+    "request"
+  ],
+  "additionalProperties": false,
+  "description": "A request of a delegated descendant thread, sent in the subscription of an ancestor thread from protocol minor 9. An open request is shown; one that is no longer open ends its showing."
+}
+```
+
+## DesktopIpcPush
+
+```json
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "machine": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "work": {
+          "$ref": "#/$defs/DesktopWorkPush"
+        }
+      },
+      "required": [
+        "machine",
+        "work"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "machines": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "list"
+                },
+                "machines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                      },
+                      "environmentId": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/EnvironmentId"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "hostLabel": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 256
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "localName": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 256
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "origin": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 2048
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "ssh": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "environmentId",
+                      "hostLabel",
+                      "localName",
+                      "origin",
+                      "ssh"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "machines"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "addition"
+                },
+                "addition": {
+                  "type": "string",
+                  "pattern": "^a[1-9][0-9]{0,11}$"
+                },
+                "step": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "connecting"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "preparing"
+                        },
+                        "stage": {
+                          "enum": [
+                            "checking",
+                            "installing",
+                            "starting",
+                            "inviting",
+                            "forwarding"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "stage"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "confirming"
+                        },
+                        "code": {
+                          "type": "string",
+                          "pattern": "^\\d{6}$"
+                        },
+                        "label": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 256
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "remote": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^\\d{6}$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "approving": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "approving"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "code",
+                        "label"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "added"
+                        },
+                        "machine": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                        },
+                        "label": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 256
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "machine",
+                        "label"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "failed"
+                        },
+                        "problem": {
+                          "enum": [
+                            "malformed",
+                            "notSecure",
+                            "known",
+                            "unreachable",
+                            "expired",
+                            "declined",
+                            "outdated",
+                            "mismatch",
+                            "unavailable",
+                            "hostKey",
+                            "hostKeyChanged",
+                            "login",
+                            "install",
+                            "ssh",
+                            "other"
+                          ],
+                          "type": "string"
+                        },
+                        "detail": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1024
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "problem",
+                        "detail"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "addition",
+                "step"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "machines"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## DesktopIpcRequest
+
+```json
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "machine": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "work": {
+          "$ref": "#/$defs/DesktopWorkRequest"
+        }
+      },
+      "required": [
+        "machine",
+        "work"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "machines": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "watch"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "add"
+                },
+                "link": {
+                  "type": "string",
+                  "maxLength": 4096
+                }
+              },
+              "required": [
+                "kind",
+                "link"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "sshHosts"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "addSsh"
+                },
+                "destination": {
+                  "type": "string",
+                  "maxLength": 512
+                }
+              },
+              "required": [
+                "kind",
+                "destination"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "approve"
+                },
+                "addition": {
+                  "type": "string",
+                  "pattern": "^a[1-9][0-9]{0,11}$"
+                }
+              },
+              "required": [
+                "kind",
+                "addition"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "cancel"
+                },
+                "addition": {
+                  "type": "string",
+                  "pattern": "^a[1-9][0-9]{0,11}$"
+                }
+              },
+              "required": [
+                "kind",
+                "addition"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "remove"
+                },
+                "machine": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                }
+              },
+              "required": [
+                "kind",
+                "machine"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "rename"
+                },
+                "machine": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 256
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "machine",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "machines"
+      ],
+      "additionalProperties": false
+    }
+  ]
 }
 ```
 
@@ -9959,12 +13455,1286 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## DesktopWorkPush
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "state"
+        },
+        "session": {},
+        "environment": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/EnvironmentId"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "local": {
+          "type": "boolean"
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PermissionItem"
+          }
+        },
+        "project": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reconnecting": {
+          "type": "boolean"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "phase": {
+                      "const": "starting"
+                    }
+                  },
+                  "required": [
+                    "phase"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "phase": {
+                      "const": "failed"
+                    },
+                    "detail": {
+                      "type": "string",
+                      "maxLength": 8192
+                    }
+                  },
+                  "required": [
+                    "phase",
+                    "detail"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "session",
+        "environment",
+        "local",
+        "permissions",
+        "project",
+        "reconnecting",
+        "start"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "cache.reset"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "cache": {}
+      },
+      "required": [
+        "kind",
+        "revision",
+        "cache"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "cache.delta"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "const": "set"
+                  },
+                  "path": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 4096,
+                      "pattern": "^(?!__proto__$|constructor$|prototype$)"
+                    },
+                    "minItems": 1,
+                    "maxItems": 4
+                  },
+                  "value": {}
+                },
+                "required": [
+                  "op",
+                  "path",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "const": "unset"
+                  },
+                  "path": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 4096,
+                      "pattern": "^(?!__proto__$|constructor$|prototype$)"
+                    },
+                    "minItems": 1,
+                    "maxItems": 4
+                  }
+                },
+                "required": [
+                  "op",
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "revision",
+        "changes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "feed.scope"
+        },
+        "feed": {
+          "type": "string",
+          "pattern": "^f[1-9][0-9]{0,11}$"
+        },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "phase": {
+              "enum": [
+                "opening",
+                "current",
+                "stale",
+                "refused"
+              ],
+              "type": "string"
+            },
+            "permissions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PermissionItem"
+              }
+            },
+            "problem": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "reset"
+                        },
+                        "reason": {
+                          "enum": [
+                            "cursorExpired",
+                            "rangeChanged",
+                            "authorizationChanged",
+                            "databaseGenerationChanged",
+                            "shapeChanged"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "ended"
+                        },
+                        "reason": {
+                          "enum": [
+                            "clientClosed",
+                            "authorizationRevoked",
+                            "backlogExceeded",
+                            "acknowledgementTimeout"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "refused"
+                        },
+                        "receipt": {
+                          "$ref": "#/$defs/CommandReceipt"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "receipt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "phase",
+            "permissions",
+            "problem"
+          ],
+          "additionalProperties": false
+        },
+        "installed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SyncCursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "empty",
+            "cached",
+            "syncing",
+            "current",
+            "gap"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "feed",
+        "scope",
+        "installed",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "feed.earlier"
+        },
+        "feed": {
+          "type": "string",
+          "pattern": "^f[1-9][0-9]{0,11}$"
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EarlierSettledPage"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "feed",
+        "pages"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "feed.inputs"
+        },
+        "feed": {
+          "type": "string",
+          "pattern": "^f[1-9][0-9]{0,11}$"
+        },
+        "pending": {
+          "type": "array",
+          "items": {}
+        },
+        "returned": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "references": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/MessageReference"
+                    }
+                  },
+                  "attachments": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/AttachmentReference"
+                    }
+                  }
+                },
+                "required": [
+                  "text",
+                  "references",
+                  "attachments"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "revision",
+              "content"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "feed",
+        "pending",
+        "returned"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "notice"
+        },
+        "message": {
+          "$ref": "#/$defs/ControlMessage"
+        }
+      },
+      "required": [
+        "kind",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "live"
+        },
+        "frame": {
+          "$ref": "#/$defs/RoundLiveFrame"
+        }
+      },
+      "required": [
+        "kind",
+        "frame"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "git.status"
+        },
+        "watch": {
+          "type": "string",
+          "pattern": "^w[1-9][0-9]{0,11}$"
+        },
+        "status": {
+          "$ref": "#/$defs/GitStatus"
+        }
+      },
+      "required": [
+        "kind",
+        "watch",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "git.problem"
+        },
+        "watch": {
+          "type": "string",
+          "pattern": "^w[1-9][0-9]{0,11}$"
+        },
+        "receipt": {
+          "$ref": "#/$defs/CommandReceipt"
+        }
+      },
+      "required": [
+        "kind",
+        "watch",
+        "receipt"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## DesktopWorkReply
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "done"
+        },
+        "value": {}
+      },
+      "required": [
+        "kind",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "failed"
+        },
+        "failure": {
+          "enum": [
+            "offline",
+            "unpaired",
+            "unsupported",
+            "expired",
+            "interrupted",
+            "refused",
+            "limit"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "failure"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## DesktopWorkRequest
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "attach"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "detach"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "retry"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "rpc"
+        },
+        "method": {
+          "enum": [
+            "access.listGrants",
+            "access.listChanges",
+            "access.grant",
+            "access.revoke",
+            "access.listSessions",
+            "app.callback",
+            "app.confirm",
+            "app.updateNote",
+            "attachment.status",
+            "attachment.release",
+            "attachment.download",
+            "checkpoint.previewRollback",
+            "checkpoint.readRollbackPart",
+            "checkpoint.retryDialogue",
+            "checkpoint.retryFiles",
+            "checkpoint.diff",
+            "checkpoint.rollbackDialogue",
+            "checkpoint.restoreFiles",
+            "checkpoint.rollback",
+            "device.pairing.listInvites",
+            "device.pairing.listApplications",
+            "device.pairing.cancel",
+            "device.pairing.invite",
+            "device.pairing.approve",
+            "device.revoke",
+            "device.list",
+            "device.rename",
+            "device.pairing.reject",
+            "device.pairing.listPending",
+            "device.invite",
+            "device.forget",
+            "reach.read",
+            "reach.setTailscale",
+            "host.readLifecycle",
+            "host.setLifecycle",
+            "executor.readQuota",
+            "executor.refreshQuota",
+            "usage.readHistory",
+            "executor.list",
+            "executor.startLogin",
+            "executor.readLogin",
+            "executor.cancelLogin",
+            "executor.recheck",
+            "executor.register",
+            "executor.forget",
+            "host.recentFolders",
+            "executor.setEnabled",
+            "executor.change",
+            "executor.addable",
+            "executor.configure",
+            "executor.refresh",
+            "executor.listNativeSessions",
+            "executor.importNativeSession",
+            "executor.warm",
+            "forge.account",
+            "forge.issues.search",
+            "forge.issue.read",
+            "forge.issue.link",
+            "forge.issue.unlink",
+            "forge.threadIssues",
+            "forge.issueThreads",
+            "forge.publish",
+            "forge.operation",
+            "forge.editPull",
+            "forge.editOperation",
+            "forge.fileReading",
+            "forge.markFile",
+            "forge.reviewWrite",
+            "forge.history",
+            "forge.linkPulls",
+            "forge.unlinkPulls",
+            "forge.links",
+            "forge.checkLookup",
+            "forge.failedLog",
+            "forge.watch",
+            "forge.stopWatch",
+            "forge.watchStatus",
+            "forge.pulls",
+            "forge.pull",
+            "forge.pullChecks",
+            "forge.pullPage",
+            "forge.pullFile",
+            "forge.checkoutPull",
+            "git.readStatus",
+            "git.subscribeStatus",
+            "git.listBranches",
+            "git.createBranch",
+            "git.checkoutBranch",
+            "git.pullFastForward",
+            "input.cancelQueued",
+            "input.reorderQueue",
+            "input.sendQueuedNow",
+            "input.steer",
+            "input.releaseQueue",
+            "input.resendUnknown",
+            "input.dropUnknown",
+            "port.observe",
+            "preview.list",
+            "preview.open",
+            "preview.navigate",
+            "preview.resize",
+            "preview.takeControl",
+            "preview.releaseControl",
+            "preview.watch",
+            "preview.ackFrame",
+            "preview.read",
+            "preview.act",
+            "preview.wait",
+            "project.repositorySource",
+            "project.register",
+            "project.initialize",
+            "project.create",
+            "project.clone",
+            "project.creation",
+            "project.cancelCreation",
+            "project.list",
+            "project.scratch",
+            "project.access",
+            "project.add",
+            "project.creations",
+            "project.rename",
+            "project.remove",
+            "project.lookupRepository",
+            "project.accountRepositories",
+            "host.places",
+            "round.readStop",
+            "round.stop",
+            "round.forceStop",
+            "round.forceStopStatus",
+            "schedule.create",
+            "schedule.edit",
+            "schedule.list",
+            "schedule.subscribe",
+            "schedule.readTrigger",
+            "schedule.pause",
+            "schedule.resume",
+            "schedule.runNow",
+            "schedule.delete",
+            "environment.upgrade",
+            "settings.read",
+            "settings.write",
+            "history.pageSaved",
+            "terminal.list",
+            "terminal.open",
+            "terminal.attach",
+            "terminal.control",
+            "terminal.write",
+            "terminal.resize",
+            "terminal.ack",
+            "terminal.detach",
+            "terminal.close",
+            "thread.readEarlierSettled",
+            "thread.readPage",
+            "thread.search",
+            "thread.locateHit",
+            "thread.changeLifecycle",
+            "thread.previewSession",
+            "thread.switchSession",
+            "thread.readSessionTransition",
+            "thread.fork",
+            "thread.readRelationships",
+            "thread.compact",
+            "thread.clear",
+            "thread.inspectCheckout",
+            "thread.moveCheckout",
+            "thread.readCheckoutMove",
+            "thread.launchChildren",
+            "thread.readChild",
+            "thread.cancelChild",
+            "thread.stopChildren",
+            "thread.stopWorkflow",
+            "thread.readWorkflows",
+            "attention.read",
+            "thread.readUsage",
+            "writing.generate",
+            "thread.delete",
+            "thread.setMode",
+            "thread.rename",
+            "thread.start",
+            "thread.readHistory",
+            "todo.readSecretReceipt",
+            "todo.readAnswer",
+            "todo.answer",
+            "todo.decide",
+            "workspace.list",
+            "workspace.readFile",
+            "workspace.writeFile",
+            "workspace.search",
+            "host.listDirectory",
+            "workspace.openEditor",
+            "worktree.prepare",
+            "worktree.prepareFromCheckout",
+            "worktree.retrySetup",
+            "worktree.clean",
+            "worktree.cancelSetup",
+            "worktree.inspect"
+          ],
+          "type": "string"
+        },
+        "payload": {}
+      },
+      "required": [
+        "kind",
+        "method",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "list.open"
+        },
+        "projectId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "thread.open"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        }
+      },
+      "required": [
+        "kind",
+        "threadId"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "feed.close"
+        },
+        "feed": {
+          "type": "string",
+          "pattern": "^f[1-9][0-9]{0,11}$"
+        }
+      },
+      "required": [
+        "kind",
+        "feed"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "list.earlier"
+        },
+        "feed": {
+          "type": "string",
+          "pattern": "^f[1-9][0-9]{0,11}$"
+        }
+      },
+      "required": [
+        "kind",
+        "feed"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "thread.older"
+        },
+        "feed": {
+          "type": "string",
+          "pattern": "^f[1-9][0-9]{0,11}$"
+        }
+      },
+      "required": [
+        "kind",
+        "feed"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "thread.markRead"
+        },
+        "feed": {
+          "type": "string",
+          "pattern": "^f[1-9][0-9]{0,11}$"
+        }
+      },
+      "required": [
+        "kind",
+        "feed"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "activity.read"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "itemId": {
+          "$ref": "#/$defs/TimelineItemId"
+        }
+      },
+      "required": [
+        "kind",
+        "threadId",
+        "itemId"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "input.send"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "content": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "references": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/MessageReference"
+              }
+            },
+            "attachments": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AttachmentReference"
+              }
+            }
+          },
+          "required": [
+            "text",
+            "references",
+            "attachments"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "threadId",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "input.recover"
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "kind",
+        "threadId",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "queue.edit"
+        },
+        "edit": {
+          "type": "object",
+          "properties": {
+            "threadId": {
+              "$ref": "#/$defs/ThreadId"
+            },
+            "roundId": {
+              "$ref": "#/$defs/RoundId"
+            },
+            "baseVersion": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "content": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "references": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/MessageReference"
+                  }
+                },
+                "attachments": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/AttachmentReference"
+                  }
+                }
+              },
+              "required": [
+                "text",
+                "references",
+                "attachments"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "threadId",
+            "roundId",
+            "baseVersion",
+            "content"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "edit"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "secret.submit"
+        },
+        "target": {
+          "$ref": "#/$defs/SecretTarget"
+        },
+        "secret": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 65536
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "target",
+        "secret"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "upload.begin"
+        },
+        "attachmentId": {
+          "$ref": "#/$defs/AttachmentId"
+        },
+        "target": {
+          "$ref": "#/$defs/AttachmentTarget"
+        },
+        "mediaType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000000
+        }
+      },
+      "required": [
+        "kind",
+        "attachmentId",
+        "target",
+        "mediaType",
+        "byteLength"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "upload.chunk"
+        },
+        "upload": {
+          "type": "string",
+          "pattern": "^u[1-9][0-9]{0,11}$"
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        }
+      },
+      "required": [
+        "kind",
+        "upload",
+        "byteLength"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "upload.finish"
+        },
+        "upload": {
+          "type": "string",
+          "pattern": "^u[1-9][0-9]{0,11}$"
+        }
+      },
+      "required": [
+        "kind",
+        "upload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "upload.cancel"
+        },
+        "upload": {
+          "type": "string",
+          "pattern": "^u[1-9][0-9]{0,11}$"
+        }
+      },
+      "required": [
+        "kind",
+        "upload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "git.watch"
+        },
+        "watch": {
+          "$ref": "#/$defs/GitStatusRequest"
+        }
+      },
+      "required": [
+        "kind",
+        "watch"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "git.unwatch"
+        },
+        "watch": {
+          "type": "string",
+          "pattern": "^w[1-9][0-9]{0,11}$"
+        }
+      },
+      "required": [
+        "kind",
+        "watch"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## DeviceBrowser
+
+```json
+{
+  "enum": [
+    "safari",
+    "chrome",
+    "firefox",
+    "edge",
+    "desktopApp",
+    "commandLine",
+    "unknown"
+  ],
+  "type": "string"
+}
+```
+
 ## DeviceId
 
 ```json
 {
   "type": "string",
   "minLength": 1
+}
+```
+
+## DeviceInvitation
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "inviteId": {
+      "$ref": "#/$defs/PairingInviteId"
+    },
+    "target": {
+      "$ref": "#/$defs/AuthorizationTarget"
+    },
+    "expiresAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "identity": {
+      "$ref": "#/$defs/EnvironmentIdentity"
+    },
+    "origins": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReachOrigin"
+      }
+    }
+  },
+  "required": [
+    "inviteId",
+    "target",
+    "expiresAt",
+    "identity",
+    "origins"
+  ],
+  "additionalProperties": false,
+  "description": "Everything a client needs to show a pairing code. Build the address with pairingLink for one of origins, Tailscale first when it is published. The invite admits one device, lasts ten minutes and may be cancelled."
 }
 ```
 
@@ -10043,6 +14813,81 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## DeviceLabel
+
+```json
+{
+  "type": "string",
+  "minLength": 1,
+  "maxLength": 64,
+  "pattern": "^(?=\\S)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff]*$",
+  "description": "A device label has no control, direction or invisible characters and no surrounding space."
+}
+```
+
+## DeviceListChanged
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "device.listChanged"
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "additionalProperties": false,
+  "description": "Sent from protocol minor 16 to owner sessions after a device was added, renamed, revoked, renewed its key or was seen for the first time. Read device.list again."
+}
+```
+
+## DevicePairingChanged
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "device.pairingChanged"
+    },
+    "inviteId": {
+      "$ref": "#/$defs/PairingInviteId"
+    },
+    "requestId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PairingRequestId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "change": {
+      "enum": [
+        "applied",
+        "approved",
+        "rejected",
+        "completed",
+        "cancelled",
+        "invited"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "inviteId",
+    "requestId",
+    "change"
+  ],
+  "additionalProperties": false,
+  "description": "Sent from protocol minor 16 to owner sessions when an application arrives, is approved or rejected, completes, or an invite is created or cancelled. Read device.pairing.listPending again; the notice carries no confirmation code."
+}
+```
+
 ## DevicePairingResult
 
 ```json
@@ -10107,6 +14952,23 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## DevicePlatform
+
+```json
+{
+  "enum": [
+    "macos",
+    "windows",
+    "linux",
+    "ios",
+    "android",
+    "chromeos",
+    "unknown"
+  ],
+  "type": "string"
+}
+```
+
 ## DevicePrincipal
 
 ```json
@@ -10157,20 +15019,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
           "$ref": "#/$defs/P256PublicKey"
         },
         "target": {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "const": "project"
-            },
-            "projectId": {
-              "$ref": "#/$defs/ProjectId"
-            }
-          },
-          "required": [
-            "kind",
-            "projectId"
-          ],
-          "additionalProperties": false
+          "$ref": "#/$defs/RegistrationTarget"
         },
         "kind": {
           "const": "pendingExchange"
@@ -10225,20 +15074,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
           "$ref": "#/$defs/P256PublicKey"
         },
         "target": {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "const": "project"
-            },
-            "projectId": {
-              "$ref": "#/$defs/ProjectId"
-            }
-          },
-          "required": [
-            "kind",
-            "projectId"
-          ],
-          "additionalProperties": false
+          "$ref": "#/$defs/RegistrationTarget"
         },
         "kind": {
           "const": "registered"
@@ -10421,6 +15257,140 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "additionalProperties": false
     }
   ]
+}
+```
+
+## DeviceSummary
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "deviceId": {
+      "$ref": "#/$defs/DeviceId"
+    },
+    "label": {
+      "$ref": "#/$defs/DeviceLabel"
+    },
+    "role": {
+      "enum": [
+        "owner",
+        "paired"
+      ],
+      "type": "string"
+    },
+    "platform": {
+      "$ref": "#/$defs/DevicePlatform"
+    },
+    "browser": {
+      "$ref": "#/$defs/DeviceBrowser"
+    },
+    "createdAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "lastSeenAt": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "keyId": {
+      "$ref": "#/$defs/DeviceKeyId"
+    },
+    "keyState": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "usable"
+            },
+            "expiresAt": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "kind",
+            "expiresAt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "revoked"
+            },
+            "revokedAt": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "kind",
+            "revokedAt"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "renewalPending": {
+      "type": "boolean"
+    },
+    "online": {
+      "type": "boolean"
+    },
+    "current": {
+      "type": "boolean"
+    },
+    "pairedThrough": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^https?:\\/\\/[^/?#\\s]+$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "addressRetired": {
+      "type": "boolean"
+    },
+    "pageOrigin": {
+      "$ref": "#/$defs/LinkedOrigin"
+    }
+  },
+  "required": [
+    "deviceId",
+    "label",
+    "role",
+    "platform",
+    "browser",
+    "createdAt",
+    "lastSeenAt",
+    "keyId",
+    "keyState",
+    "renewalPending",
+    "online",
+    "current",
+    "pairedThrough",
+    "addressRetired"
+  ],
+  "additionalProperties": false,
+  "description": "Owner devices were registered at the host; paired devices were approved by an owner. addressRetired marks a device paired through a Tailscale address this environment no longer publishes: it must pair again at a current address, and the owner may revoke the old entry. From protocol minor 23, pageOrigin names the page of another environment the device was paired from; the device is usable only from that page."
 }
 ```
 
@@ -11178,6 +16148,65 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
           },
           "version": {
             "$ref": "#/$defs/ObjectVersion"
+          },
+          "threadVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "description": "The thread object's own version: the baseVersion of thread.changeLifecycle and thread.delete. Sent from protocol minor 4, in list window shape 3."
+          },
+          "lineage": {
+            "enum": [
+              "root",
+              "child",
+              "fork",
+              "sideChat"
+            ],
+            "type": "string",
+            "description": "How the thread came to be: started directly, launched by its parent as a child, forked, or forked as a side chat. Sent from protocol minor 4, in list window shape 3."
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The branch of the managed worktree the thread works in, kept while that worktree is cleaned up and can be rebuilt. Null when the thread works in the project root or a temporary directory. Sent from protocol minor 6, in list window shape 4."
+          },
+          "executor": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "instanceId": {
+                    "$ref": "#/$defs/ExecutorInstanceId"
+                  },
+                  "model": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "instanceId",
+                  "model"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The executor instance the thread runs on and the id of the model selected for it, as chosen at its start or by its latest session switch. The model is null when no model id is recorded. Null when the thread has never selected an executor. Sent from protocol minor 6, in list window shape 4."
           },
           "title": {
             "type": "string"
@@ -12303,6 +17332,97 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "additionalProperties": false
     }
   ]
+}
+```
+
+## ExecutorWarmRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": {
+      "$ref": "#/$defs/ProjectId"
+    },
+    "instanceId": {
+      "$ref": "#/$defs/ExecutorInstanceId"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "options": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "options"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The model thread.start would name, or null for the instance's own choice."
+    },
+    "mode": {
+      "enum": [
+        "ask",
+        "edits",
+        "open"
+      ],
+      "type": "string",
+      "description": "The permission mode thread.start would request."
+    }
+  },
+  "required": [
+    "projectId",
+    "instanceId",
+    "model",
+    "mode"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ExecutorWarmed
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "executorWarmed"
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "additionalProperties": false,
+  "description": "The environment took note of the hint. It says nothing about whether a process was started."
 }
 ```
 
@@ -20056,8 +25176,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 "behind"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "local"
+                },
+                "upstream": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "ahead": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "behind": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "kind",
+                "upstream",
+                "ahead",
+                "behind"
+              ],
+              "additionalProperties": false
             }
-          ]
+          ],
+          "description": "How the branch compares with its upstream. verified counts commits against the tip the remote reported. local, from protocol minor 11, counts commits against the remote-tracking ref already in the checkout, without asking the remote, so it is only as fresh as the last fetch. unverified means there is no upstream, HEAD is detached, or the counts are not known; clients below minor 11 receive unverified in place of local."
         }
       },
       "required": [
@@ -20076,6 +25226,42 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## GitStatusChanged
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "git.statusChanged"
+    },
+    "target": {
+      "$ref": "#/$defs/WorkspaceTarget"
+    },
+    "granularity": {
+      "enum": [
+        "branch",
+        "detailed"
+      ],
+      "type": "string"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "kind",
+    "target",
+    "granularity",
+    "sequence"
+  ],
+  "additionalProperties": false,
+  "description": "Sent from protocol minor 11 on a connection that started a watch with git.readStatus and watch true, after the status of the target at that granularity changed. sequence is the status sequence now current. Read git.readStatus again when it differs from the one last read. The watch ends without notice when the connection loses read access to the target."
+}
+```
+
 ## GitStatusRequest
 
 ```json
@@ -20091,6 +25277,10 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "detailed"
       ],
       "type": "string"
+    },
+    "watch": {
+      "type": "boolean",
+      "description": "From protocol minor 11. true also starts a watch: while it holds, the connection sends git.statusChanged after the status of this target and granularity changes. false stops that watch. Omitted reads without changing watches. A connection holds at most 16 watches."
     }
   },
   "required": [
@@ -20403,12 +25593,221 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## HostDirectory
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "listed"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projectId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "enum": [
+                  "file",
+                  "directory"
+                ],
+                "type": "string"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "projectId": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ProjectId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "git": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "hidden",
+              "projectId",
+              "git"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "path",
+        "parent",
+        "projectId",
+        "entries",
+        "next"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "missing"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nearest": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remainder": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "creatable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "path",
+        "nearest",
+        "remainder",
+        "creatable"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
 ## HostInstanceId
 
 ```json
 {
   "type": "string",
   "minLength": 1
+}
+```
+
+## HostPlaces
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "platform": {
+      "enum": [
+        "darwin",
+        "linux",
+        "win32",
+        "other"
+      ],
+      "type": "string"
+    },
+    "separator": {
+      "enum": [
+        "/",
+        "\\"
+      ],
+      "type": "string"
+    },
+    "home": {
+      "type": "string",
+      "minLength": 1
+    },
+    "places": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "home",
+              "project",
+              "projectParent",
+              "root"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "kind",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "platform",
+    "separator",
+    "home",
+    "places"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -20641,6 +26040,91 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## KeyRenewalProof
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "device.renewKey"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "deviceId": {
+      "$ref": "#/$defs/DeviceId"
+    },
+    "oldKeyId": {
+      "$ref": "#/$defs/DeviceKeyId"
+    },
+    "keyId": {
+      "$ref": "#/$defs/DeviceKeyId"
+    },
+    "publicKey": {
+      "$ref": "#/$defs/P256PublicKey"
+    }
+  },
+  "required": [
+    "kind",
+    "environmentId",
+    "deviceId",
+    "oldKeyId",
+    "keyId",
+    "publicKey"
+  ],
+  "additionalProperties": false
+}
+```
+
+## LifecycleSettings
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "runsAs": {
+      "enum": [
+        "service",
+        "background",
+        "foreground",
+        "desktop"
+      ],
+      "type": "string"
+    },
+    "idleExitMinutes": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "runsAs",
+    "idleExitMinutes"
+  ],
+  "additionalProperties": false,
+  "description": "idleExitMinutes applies to a daemon started on demand (runsAs background). It exits after that many minutes with no client, no running round, no scheduled task and Tailscale reach off. null keeps it running."
+}
+```
+
+## LinkedOrigin
+
+```json
+{
+  "type": "string",
+  "maxLength": 300,
+  "pattern": "^https:\\/\\/[^/?#\\s@]+$",
+  "description": "The HTTPS origin of a page served by another environment. A device paired from that page is bound to it: a browser session sent from that origin must authenticate as one of the devices bound to it."
+}
+```
+
 ## ListCounts
 
 ```json
@@ -20665,7 +26149,8 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "settled": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 9007199254740991
+      "maximum": 9007199254740991,
+      "description": "Unarchived settled root threads, the rows the recent and earlier settled groups can hold. Settled child threads are not counted."
     },
     "archived": {
       "type": "integer",
@@ -20681,6 +26166,18 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "archived"
   ],
   "additionalProperties": false
+}
+```
+
+## MachineLabel
+
+```json
+{
+  "type": "string",
+  "minLength": 1,
+  "maxLength": 64,
+  "pattern": "^(?=\\S)(?!.*\\s$)[^/\\\\\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff]*$",
+  "description": "The name the host's computer goes by, such as its macOS computer name. It has no path separators and is at most 64 characters."
 }
 ```
 
@@ -20723,6 +26220,14 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "items": {
         "$ref": "#/$defs/AttachmentReference"
       }
+    },
+    "createdAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "nativeItemId": {
+      "$ref": "#/$defs/NativeItemId"
     },
     "version": {
       "$ref": "#/$defs/ObjectVersion"
@@ -20861,6 +26366,49 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "additionalProperties": false
     }
   ]
+}
+```
+
+## ModeLimited
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "modeLimited"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "requestedMode": {
+      "$ref": "#/$defs/PermissionMode"
+    },
+    "allowedModes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PermissionMode"
+      }
+    },
+    "limitedBy": {
+      "enum": [
+        "grant",
+        "executor",
+        "session",
+        "delegation"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "threadId",
+    "requestedMode",
+    "allowedModes",
+    "limitedBy"
+  ],
+  "additionalProperties": false,
+  "description": "From protocol minor 20. The mode is above what the thread may run in: the requester's grant ceiling, the executor instance's ceiling, the modes its session policy supports, or the rules a delegated child thread was given, which no request changes."
 }
 ```
 
@@ -21687,6 +27235,55 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "type": "object",
       "properties": {
         "kind": {
+          "const": "timeline.reasoning"
+        },
+        "item": {
+          "$ref": "#/$defs/ReasoningHistoryItem"
+        }
+      },
+      "required": [
+        "kind",
+        "item"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "timeline.plan"
+        },
+        "item": {
+          "$ref": "#/$defs/PlanHistoryItem"
+        }
+      },
+      "required": [
+        "kind",
+        "item"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "timeline.sessionSwitch"
+        },
+        "item": {
+          "$ref": "#/$defs/SessionSwitchHistoryItem"
+        }
+      },
+      "required": [
+        "kind",
+        "item"
+      ],
+      "additionalProperties": false,
+      "description": "Sent in a thread subscription from protocol minor 11."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
           "const": "child.resultTransfer"
         },
         "transfer": {
@@ -21698,6 +27295,74 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "transfer"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "child.overview"
+        },
+        "overview": {
+          "$ref": "#/$defs/ChildOverview"
+        }
+      },
+      "required": [
+        "kind",
+        "overview"
+      ],
+      "additionalProperties": false,
+      "description": "Sent in a thread subscription from protocol minor 9. A replacing pass carries every delegated child of the thread; a merging pass carries the ones that changed."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "descendant.request"
+        },
+        "request": {
+          "$ref": "#/$defs/DescendantRequest"
+        }
+      },
+      "required": [
+        "kind",
+        "request"
+      ],
+      "additionalProperties": false,
+      "description": "Sent in a thread subscription from protocol minor 9. A replacing pass carries every open request of the thread's delegated descendants; a merging pass carries each one that opened, changed or was settled."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "thread.context"
+        },
+        "context": {
+          "$ref": "#/$defs/ThreadContext"
+        }
+      },
+      "required": [
+        "kind",
+        "context"
+      ],
+      "additionalProperties": false,
+      "description": "Sent in a thread subscription from protocol minor 10. A replacing pass carries the thread's context state when one is known; a merging pass carries it when it changed."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "thread.session"
+        },
+        "session": {
+          "$ref": "#/$defs/ThreadSession"
+        }
+      },
+      "required": [
+        "kind",
+        "session"
+      ],
+      "additionalProperties": false,
+      "description": "Sent in a thread subscription from protocol minor 11. A replacing pass carries the thread's session binding when it has one; a merging pass carries it when it changed."
     },
     {
       "type": "object",
@@ -22370,6 +28035,10 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "access.give",
         "owner.decide"
       ]
+    },
+    "label": {
+      "type": "string",
+      "maxLength": 256
     }
   },
   "required": [
@@ -22382,7 +28051,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "target"
   ],
   "additionalProperties": false,
-  "description": "The default request asks for the nine default permissions. The owner reviews the target and permission list before approval."
+  "description": "The default request asks for the nine default permissions. The owner reviews the target and permission list before approval. label is the name the applicant proposes for itself; the environment trims it to a safe device label and the owner may rename it. An environment-wide invite grants only the working permissions it offers."
 }
 ```
 
@@ -22392,6 +28061,80 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 {
   "type": "string",
   "minLength": 1
+}
+```
+
+## PendingApplication
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "inviteId": {
+      "$ref": "#/$defs/PairingInviteId"
+    },
+    "requestId": {
+      "$ref": "#/$defs/PairingRequestId"
+    },
+    "deviceId": {
+      "$ref": "#/$defs/DeviceId"
+    },
+    "target": {
+      "$ref": "#/$defs/AuthorizationTarget"
+    },
+    "permissions": {
+      "$ref": "#/$defs/PermissionSet"
+    },
+    "confirmationCode": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+    },
+    "label": {
+      "$ref": "#/$defs/DeviceLabel"
+    },
+    "platform": {
+      "$ref": "#/$defs/DevicePlatform"
+    },
+    "browser": {
+      "$ref": "#/$defs/DeviceBrowser"
+    },
+    "appliedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "expiresAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "state": {
+      "enum": [
+        "waiting",
+        "approved"
+      ],
+      "type": "string"
+    },
+    "pageOrigin": {
+      "$ref": "#/$defs/LinkedOrigin"
+    }
+  },
+  "required": [
+    "inviteId",
+    "requestId",
+    "deviceId",
+    "target",
+    "permissions",
+    "confirmationCode",
+    "label",
+    "platform",
+    "browser",
+    "appliedAt",
+    "expiresAt",
+    "state"
+  ],
+  "additionalProperties": false,
+  "description": "The applicant's screen shows the same confirmation code. The owner compares the two and types or picks the code; a client never fills it in from this listing on the owner's behalf without showing it. From protocol minor 23, pageOrigin names the page of another environment the application came from; show it to the owner before approval."
 }
 ```
 
@@ -22521,6 +28264,88 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   "minItems": 1,
   "maxItems": 10,
   "description": "Device pairing defaults to the nine ordinary permissions. Environment upgrades require an explicit grant."
+}
+```
+
+## PlanHistoryItem
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "plan"
+    },
+    "id": {
+      "$ref": "#/$defs/TimelineItemId"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "roundId": {
+      "$ref": "#/$defs/RoundId"
+    },
+    "attemptId": {
+      "$ref": "#/$defs/AttemptId"
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "active",
+              "complete"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "state"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "createdAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "updatedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "createdPosition": {
+      "$ref": "#/$defs/SyncPosition"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    }
+  },
+  "required": [
+    "kind",
+    "id",
+    "threadId",
+    "roundId",
+    "attemptId",
+    "steps",
+    "createdAt",
+    "updatedAt",
+    "createdPosition",
+    "version"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -24954,6 +30779,13 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         }
       ]
     },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^(?!\\s)[^\\x00-\\x1f\\x7f]*(?<!\\s)$",
+      "description": "Display name set by project.rename. Absent: show the folder name. From protocol minor 13."
+    },
     "id": {
       "$ref": "#/$defs/ProjectId"
     },
@@ -24968,6 +30800,55 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "id",
     "environmentId",
     "version"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ProjectAccess
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "scope": {
+      "enum": [
+        "environment",
+        "project"
+      ],
+      "type": "string",
+      "description": "environment: every project and thread, the environment-wide thread list and usage. project: only the projects this device was granted; use per-project reads."
+    },
+    "pairedDevicesFullAccess": {
+      "type": "boolean",
+      "description": "The owner's switch. When false, paired devices fall back to project scope."
+    },
+    "addProjects": {
+      "type": "boolean"
+    },
+    "browseHost": {
+      "type": "boolean"
+    },
+    "manageProjects": {
+      "type": "boolean",
+      "description": "May rename and remove any project except the scratch project."
+    },
+    "refreshQuota": {
+      "type": "boolean"
+    },
+    "administerAccess": {
+      "type": "boolean",
+      "description": "May create invites, approve pairing requests, grant and revoke access."
+    }
+  },
+  "required": [
+    "scope",
+    "pairedDevicesFullAccess",
+    "addProjects",
+    "browseHost",
+    "manageProjects",
+    "refreshQuota",
+    "administerAccess"
   ],
   "additionalProperties": false
 }
@@ -24996,6 +30877,63 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "id",
     "label",
     "command"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ProjectAdded
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "project": {
+      "$ref": "#/$defs/Project"
+    },
+    "existing": {
+      "type": "boolean"
+    },
+    "createdDirectories": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "inside",
+              "contains"
+            ],
+            "type": "string"
+          },
+          "projectId": {
+            "$ref": "#/$defs/ProjectId"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "kind",
+          "projectId",
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Registered projects whose folder holds this one (inside) or lies within it (contains). Adding is allowed; show a warning."
+    }
+  },
+  "required": [
+    "project",
+    "existing",
+    "createdDirectories",
+    "relations"
   ],
   "additionalProperties": false
 }
@@ -25122,6 +31060,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             "validating",
             "writing",
             "cloning",
+            "initializing",
             "verifying",
             "registering"
           ],
@@ -25172,6 +31111,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             "validating",
             "writing",
             "cloning",
+            "initializing",
             "verifying",
             "registering"
           ],
@@ -25191,7 +31131,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             "gitFailed",
             "verificationFailed",
             "ownershipUnconfirmed",
-            "interrupted"
+            "interrupted",
+            "unsupportedSource",
+            "authenticationRequired",
+            "authenticationFailed",
+            "repositoryNotFound",
+            "hostUnreachable"
           ],
           "type": "string"
         },
@@ -25218,6 +31163,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             "validating",
             "writing",
             "cloning",
+            "initializing",
             "verifying",
             "registering"
           ],
@@ -25240,6 +31186,56 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 {
   "type": "string",
   "minLength": 1
+}
+```
+
+## ProjectRefusal
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "projectRefused"
+    },
+    "operation": {
+      "enum": [
+        "add",
+        "rename",
+        "remove"
+      ],
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "missing",
+        "notDirectory",
+        "unreadable",
+        "privatePath",
+        "notCreatable",
+        "replacedDirectory",
+        "scratch",
+        "versionConflict",
+        "threadCountChanged",
+        "roundRunning"
+      ],
+      "type": "string"
+    },
+    "currentVersion": {
+      "$ref": "#/$defs/ObjectVersion"
+    },
+    "threadCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "kind",
+    "operation",
+    "reason"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -25322,11 +31318,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "attachmentTransfers",
       "startFromCheckout",
       "forgeConflictHistory",
-      "scheduledTasks"
+      "scheduledTasks",
+      "liveContent"
     ],
     "type": "string"
   },
-  "maxItems": 13
+  "maxItems": 14
 }
 ```
 
@@ -25566,6 +31563,254 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## ReachChanged
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "reach.changed"
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "additionalProperties": false,
+  "description": "Sent from protocol minor 16 to owner sessions when the reachable origins or the Tailscale state changed. Read reach.read again."
+}
+```
+
+## ReachOrigin
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "origin": {
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "^https?:\\/\\/[^/?#\\s]+$"
+    },
+    "via": {
+      "enum": [
+        "tailscale",
+        "loopback",
+        "configured"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "origin",
+    "via"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ReachState
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "origins": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReachOrigin"
+      }
+    },
+    "tailscale": {
+      "$ref": "#/$defs/TailscaleState"
+    }
+  },
+  "required": [
+    "origins",
+    "tailscale"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ReasoningHistoryItem
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "reasoning"
+    },
+    "id": {
+      "$ref": "#/$defs/TimelineItemId"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "nativeSessionId": {
+          "$ref": "#/$defs/NativeSessionId"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "itemId": {
+          "$ref": "#/$defs/NativeItemId"
+        }
+      },
+      "required": [
+        "instanceId",
+        "nativeSessionId",
+        "epoch",
+        "eventId",
+        "sourceId",
+        "itemId"
+      ],
+      "additionalProperties": false
+    },
+    "assignment": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "session"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "attempt"
+            },
+            "attemptId": {
+              "$ref": "#/$defs/AttemptId"
+            },
+            "relationship": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "root"
+                    },
+                    "nativeRootTurnId": {
+                      "$ref": "#/$defs/NativeRootTurnId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "nativeRootTurnId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "item"
+                    },
+                    "nativeItemId": {
+                      "$ref": "#/$defs/NativeItemId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "nativeItemId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "request"
+                    },
+                    "nativeRequestId": {
+                      "$ref": "#/$defs/NativeRequestId"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "nativeRequestId"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "attemptId",
+            "relationship"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "text": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "streaming",
+        "final"
+      ],
+      "type": "string"
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "createdAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "createdPosition": {
+      "$ref": "#/$defs/SyncPosition"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    }
+  },
+  "required": [
+    "kind",
+    "id",
+    "threadId",
+    "source",
+    "assignment",
+    "text",
+    "state",
+    "truncated",
+    "createdAt",
+    "createdPosition",
+    "version"
+  ],
+  "additionalProperties": false
+}
+```
+
 ## ReceiptProof
 
 ```json
@@ -25584,6 +31829,48 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "itemId"
   ],
   "additionalProperties": false
+}
+```
+
+## RegistrationTarget
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "environment"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/EnvironmentId"
+        }
+      },
+      "required": [
+        "kind",
+        "environmentId"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "project"
+        },
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        }
+      },
+      "required": [
+        "kind",
+        "projectId"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "description": "The scope the device was invited to: one project, or the whole environment for an environment-wide invite. Registrations stored before environment-wide invites name a project."
 }
 ```
 
@@ -26130,6 +32417,66 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## RepositoryLookup
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "found"
+        },
+        "repository": {
+          "$ref": "#/$defs/RepositorySummary"
+        }
+      },
+      "required": [
+        "kind",
+        "repository"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "unavailable"
+        },
+        "reason": {
+          "enum": [
+            "hostNotConfigured",
+            "toolMissing",
+            "notLoggedIn",
+            "loginExpired",
+            "forbidden",
+            "rateLimited",
+            "notVisible",
+            "unreachable",
+            "unexpectedResponse",
+            "rootUnavailable",
+            "noRemote",
+            "unsupportedRemote"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "reason",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
 ## RepositorySource
 
 ```json
@@ -26213,6 +32560,110 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "root",
     "remote",
     "status"
+  ],
+  "additionalProperties": false
+}
+```
+
+## RepositorySummary
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "host": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-z0-9.-]+$"
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "httpsUrl": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sshUrl": {
+      "type": "string",
+      "minLength": 1
+    },
+    "defaultBranch": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "visibility": {
+      "enum": [
+        "public",
+        "private",
+        "internal"
+      ],
+      "type": "string"
+    },
+    "fork": {
+      "type": "boolean"
+    },
+    "archived": {
+      "type": "boolean"
+    },
+    "sizeKb": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pushedAt": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "host",
+    "owner",
+    "name",
+    "httpsUrl",
+    "sshUrl",
+    "defaultBranch",
+    "description",
+    "visibility",
+    "fork",
+    "archived",
+    "sizeKb",
+    "pushedAt"
   ],
   "additionalProperties": false
 }
@@ -26882,6 +33333,65 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 {
   "type": "string",
   "minLength": 1
+}
+```
+
+## RoundLiveFrame
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "round.live"
+    },
+    "subscriptionId": {
+      "$ref": "#/$defs/SubscriptionId"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "roundId": {
+      "$ref": "#/$defs/RoundId"
+    },
+    "attemptId": {
+      "$ref": "#/$defs/AttemptId"
+    },
+    "itemId": {
+      "$ref": "#/$defs/NativeItemId"
+    },
+    "role": {
+      "enum": [
+        "assistant",
+        "reasoning"
+      ],
+      "type": "string"
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "text": {
+      "type": "string"
+    },
+    "final": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "kind",
+    "subscriptionId",
+    "threadId",
+    "roundId",
+    "attemptId",
+    "itemId",
+    "role",
+    "offset",
+    "text",
+    "final"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -29725,7 +36235,20 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "type": "array",
       "items": {
         "$ref": "#/$defs/ExecutorCapabilities"
-      }
+      },
+      "description": "Empty: a capability snapshot does not fit the control frame limit. From protocol minor 12 read executor.list and read it again after executor.listChanged."
+    },
+    "daemonVersion": {
+      "type": "string",
+      "pattern": "^[0-9A-Za-z][0-9A-Za-z._+-]*$",
+      "description": "From protocol minor 11. The release version of the daemon serving the session."
+    },
+    "machineLabel": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^(?=\\S)(?!.*\\s$)[^/\\\\\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff]*$",
+      "description": "From protocol minor 22. The name of the computer the environment runs on, for telling machines apart. A client may show its own name for the machine instead."
     }
   },
   "required": [
@@ -29765,6 +36288,167 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   "required": [
     "kind",
     "reason"
+  ],
+  "additionalProperties": false
+}
+```
+
+## SessionSwitchHistoryItem
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "sessionSwitch"
+    },
+    "id": {
+      "$ref": "#/$defs/TimelineItemId"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "roundId": {
+      "$ref": "#/$defs/RoundId"
+    },
+    "operationId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "from": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "instanceId": {
+              "$ref": "#/$defs/ExecutorInstanceId"
+            },
+            "model": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "options": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "options"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "instanceId",
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "to": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "model": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "options": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "options"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "instanceId",
+        "model"
+      ],
+      "additionalProperties": false
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "instance",
+          "model",
+          "options"
+        ],
+        "type": "string"
+      },
+      "description": "What differs between from and to, where options are the model options such as effort. The item records a switch of the thread's executor session that took effect, written when thread.switchSession committed the new binding: from is the executor and model of the thread's latest round before the switch, or null when it had none, to is the switch target, roundId the round the switch filed and operationId the switch command. The item is sent only from protocol minor 11."
+    },
+    "at": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "createdPosition": {
+      "$ref": "#/$defs/SyncPosition"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    }
+  },
+  "required": [
+    "kind",
+    "id",
+    "threadId",
+    "roundId",
+    "operationId",
+    "from",
+    "to",
+    "changes",
+    "at",
+    "createdPosition",
+    "version"
   ],
   "additionalProperties": false
 }
@@ -31933,6 +38617,31 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "type": "object",
       "properties": {
         "field": {
+          "const": "pairedDevicesFullAccess"
+        },
+        "source": {
+          "not": {}
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "value": {
+          "type": "boolean",
+          "description": "When true, every paired device holds the working permissions it was paired with (view, send, reply, terminal, workspace change, approvals) on the whole environment, like the owner. Administering access, environment settings and upgrades stay with the owner. When false, paired devices keep only their pairing project."
+        }
+      },
+      "required": [
+        "field",
+        "source",
+        "version",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
           "const": "worktreeLocation"
         },
         "source": {
@@ -32544,6 +39253,72 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       ],
       "additionalProperties": false,
       "description": "Built-in value null. Writable at environment, project, checkout. Repository declarations: false. Administrator lock: true."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "pairedDevicesFullAccess"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "environment"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout"
+      ],
+      "additionalProperties": false,
+      "description": "Built-in value true. Writable at environment. Repository declarations: false. Administrator lock: false."
     },
     {
       "type": "object",
@@ -34442,6 +41217,186 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                         "kind",
                         "environmentId",
                         "policyId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "sourceVersion": {
+                  "$ref": "#/$defs/ObjectVersion"
+                }
+              },
+              "required": [
+                "value",
+                "source",
+                "sourceVersion"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "readVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout",
+        "atLayer",
+        "fieldVersion",
+        "effective",
+        "readVersion"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
+          "const": "pairedDevicesFullAccess"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "environment"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "atLayer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "type": "boolean",
+                  "description": "When true, every paired device holds the working permissions it was paired with (view, send, reply, terminal, workspace change, approvals) on the whole environment, like the owner. Administering access, environment settings and upgrades stay with the owner. When false, paired devices keep only their pairing project."
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "fieldVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "effective": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "boolean",
+                  "description": "When true, every paired device holds the working permissions it was paired with (view, send, reply, terminal, workspace change, approvals) on the whole environment, like the owner. Administering access, environment settings and upgrades stay with the owner. When false, paired devices keep only their pairing project."
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "builtin"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                "sourceVersion": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "value",
+                "source",
+                "sourceVersion"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "boolean",
+                  "description": "When true, every paired device holds the working permissions it was paired with (view, send, reply, terminal, workspace change, approvals) on the whole environment, like the owner. Administering access, environment settings and upgrades stay with the owner. When false, paired devices keep only their pairing project."
+                },
+                "source": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "environment"
+                        },
+                        "environmentId": {
+                          "$ref": "#/$defs/EnvironmentId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "environmentId"
                       ],
                       "additionalProperties": false
                     }
@@ -37298,6 +44253,77 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "type": "object",
       "properties": {
         "field": {
+          "const": "pairedDevicesFullAccess"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "environment"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "version": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "explicit": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "type": "boolean",
+                  "description": "When true, every paired device holds the working permissions it was paired with (view, send, reply, terminal, workspace change, approvals) on the whole environment, like the owner. Administering access, environment settings and upgrades stay with the owner. When false, paired devices keep only their pairing project."
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "version",
+        "explicit"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
           "const": "worktreeLocation"
         },
         "target": {
@@ -38963,6 +45989,109 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "type": "object",
       "properties": {
         "field": {
+          "const": "pairedDevicesFullAccess"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "environment"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "checkout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "checkout"
+                },
+                "environmentId": {
+                  "$ref": "#/$defs/EnvironmentId"
+                },
+                "projectId": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "worktreeId": {
+                  "$ref": "#/$defs/WorktreeId"
+                }
+              },
+              "required": [
+                "kind",
+                "environmentId",
+                "projectId",
+                "worktreeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "change": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "set"
+                },
+                "value": {
+                  "type": "boolean",
+                  "description": "When true, every paired device holds the working permissions it was paired with (view, send, reply, terminal, workspace change, approvals) on the whole environment, like the owner. Administering access, environment settings and upgrades stay with the owner. When false, paired devices keep only their pairing project."
+                }
+              },
+              "required": [
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "target",
+        "checkout",
+        "baseVersion",
+        "change"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "field": {
           "const": "worktreeLocation"
         },
         "target": {
@@ -40506,10 +47635,49 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/device.revoke"
     },
     {
+      "$ref": "#/$defs/device.list"
+    },
+    {
+      "$ref": "#/$defs/device.rename"
+    },
+    {
+      "$ref": "#/$defs/device.pairing.reject"
+    },
+    {
+      "$ref": "#/$defs/device.pairing.listPending"
+    },
+    {
+      "$ref": "#/$defs/device.invite"
+    },
+    {
+      "$ref": "#/$defs/device.renewKey"
+    },
+    {
+      "$ref": "#/$defs/device.forget"
+    },
+    {
+      "$ref": "#/$defs/reach.read"
+    },
+    {
+      "$ref": "#/$defs/reach.setTailscale"
+    },
+    {
+      "$ref": "#/$defs/host.readLifecycle"
+    },
+    {
+      "$ref": "#/$defs/host.setLifecycle"
+    },
+    {
       "$ref": "#/$defs/executor.readQuota"
     },
     {
       "$ref": "#/$defs/executor.refreshQuota"
+    },
+    {
+      "$ref": "#/$defs/usage.readHistory"
+    },
+    {
+      "$ref": "#/$defs/executor.list"
     },
     {
       "$ref": "#/$defs/executor.startLogin"
@@ -40519,6 +47687,27 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/executor.cancelLogin"
+    },
+    {
+      "$ref": "#/$defs/executor.recheck"
+    },
+    {
+      "$ref": "#/$defs/executor.register"
+    },
+    {
+      "$ref": "#/$defs/executor.forget"
+    },
+    {
+      "$ref": "#/$defs/host.recentFolders"
+    },
+    {
+      "$ref": "#/$defs/executor.setEnabled"
+    },
+    {
+      "$ref": "#/$defs/executor.change"
+    },
+    {
+      "$ref": "#/$defs/executor.addable"
     },
     {
       "$ref": "#/$defs/executor.configure"
@@ -40531,6 +47720,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/executor.importNativeSession"
+    },
+    {
+      "$ref": "#/$defs/executor.warm"
     },
     {
       "$ref": "#/$defs/forge.account"
@@ -40647,6 +47839,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/input.reorderQueue"
     },
     {
+      "$ref": "#/$defs/input.sendQueuedNow"
+    },
+    {
       "$ref": "#/$defs/input.send"
     },
     {
@@ -40723,6 +47918,30 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/project.scratch"
+    },
+    {
+      "$ref": "#/$defs/project.access"
+    },
+    {
+      "$ref": "#/$defs/project.add"
+    },
+    {
+      "$ref": "#/$defs/project.creations"
+    },
+    {
+      "$ref": "#/$defs/project.rename"
+    },
+    {
+      "$ref": "#/$defs/project.remove"
+    },
+    {
+      "$ref": "#/$defs/project.lookupRepository"
+    },
+    {
+      "$ref": "#/$defs/project.accountRepositories"
+    },
+    {
+      "$ref": "#/$defs/host.places"
     },
     {
       "$ref": "#/$defs/round.readStop"
@@ -40878,6 +48097,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "$ref": "#/$defs/thread.cancelChild"
     },
     {
+      "$ref": "#/$defs/thread.stopChildren"
+    },
+    {
       "$ref": "#/$defs/thread.stopWorkflow"
     },
     {
@@ -40894,6 +48116,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/thread.delete"
+    },
+    {
+      "$ref": "#/$defs/thread.setMode"
     },
     {
       "$ref": "#/$defs/thread.rename"
@@ -40977,6 +48202,15 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$"
     },
     "remotePort": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "user": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$"
+    },
+    "port": {
       "type": "integer",
       "minimum": 1,
       "maximum": 65535
@@ -41119,7 +48353,12 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "additionalProperties": false
             },
             "shapeVersion": {
-              "const": 2
+              "enum": [
+                2,
+                3,
+                4
+              ],
+              "type": "number"
             },
             "through": {
               "$ref": "#/$defs/SyncPosition"
@@ -41179,6 +48418,65 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                           },
                           "version": {
                             "$ref": "#/$defs/ObjectVersion"
+                          },
+                          "threadVersion": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9][0-9]*)$",
+                            "description": "The thread object's own version: the baseVersion of thread.changeLifecycle and thread.delete. Sent from protocol minor 4, in list window shape 3."
+                          },
+                          "lineage": {
+                            "enum": [
+                              "root",
+                              "child",
+                              "fork",
+                              "sideChat"
+                            ],
+                            "type": "string",
+                            "description": "How the thread came to be: started directly, launched by its parent as a child, forked, or forked as a side chat. Sent from protocol minor 4, in list window shape 3."
+                          },
+                          "branch": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The branch of the managed worktree the thread works in, kept while that worktree is cleaned up and can be rebuilt. Null when the thread works in the project root or a temporary directory. Sent from protocol minor 6, in list window shape 4."
+                          },
+                          "executor": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "instanceId": {
+                                    "$ref": "#/$defs/ExecutorInstanceId"
+                                  },
+                                  "model": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "instanceId",
+                                  "model"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The executor instance the thread runs on and the id of the model selected for it, as chosen at its start or by its latest session switch. The model is null when no model id is recorded. Null when the thread has never selected an executor. Sent from protocol minor 6, in list window shape 4."
                           },
                           "title": {
                             "type": "string"
@@ -41374,6 +48672,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991,
+                            "description": "Unarchived settled root threads, the rows the recent and earlier settled groups can hold. Settled child threads are not counted.",
                             "default": 0
                           },
                           "archived": {
@@ -41545,6 +48844,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                   ],
                                                   "additionalProperties": false
                                                 },
+                                                "detail": {
+                                                  "$ref": "#/$defs/ApprovalDetail"
+                                                },
                                                 "choices": {
                                                   "type": "array",
                                                   "items": {
@@ -41607,6 +48909,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                           "items": {
                                                             "type": "string"
                                                           }
+                                                        },
+                                                        "header": {
+                                                          "type": "string"
+                                                        },
+                                                        "multiple": {
+                                                          "type": "boolean"
+                                                        },
+                                                        "options": {
+                                                          "type": "array",
+                                                          "items": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                              "label": {
+                                                                "type": "string"
+                                                              },
+                                                              "description": {
+                                                                "anyOf": [
+                                                                  {
+                                                                    "type": "string"
+                                                                  },
+                                                                  {
+                                                                    "type": "null"
+                                                                  }
+                                                                ]
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "label",
+                                                              "description"
+                                                            ],
+                                                            "additionalProperties": false
+                                                          }
                                                         }
                                                       },
                                                       "required": [
@@ -41632,6 +48966,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                         "type": "array",
                                                         "items": {
                                                           "type": "string"
+                                                        }
+                                                      },
+                                                      "header": {
+                                                        "type": "string"
+                                                      },
+                                                      "multiple": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "options": {
+                                                        "type": "array",
+                                                        "items": {
+                                                          "type": "object",
+                                                          "properties": {
+                                                            "label": {
+                                                              "type": "string"
+                                                            },
+                                                            "description": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "type": "string"
+                                                                },
+                                                                {
+                                                                  "type": "null"
+                                                                }
+                                                              ]
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "label",
+                                                            "description"
+                                                          ],
+                                                          "additionalProperties": false
                                                         }
                                                       }
                                                     },
@@ -42746,6 +50112,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                     ],
                                                     "additionalProperties": false
                                                   },
+                                                  "detail": {
+                                                    "$ref": "#/$defs/ApprovalDetail"
+                                                  },
                                                   "choices": {
                                                     "type": "array",
                                                     "items": {
@@ -42808,6 +50177,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                             "items": {
                                                               "type": "string"
                                                             }
+                                                          },
+                                                          "header": {
+                                                            "type": "string"
+                                                          },
+                                                          "multiple": {
+                                                            "type": "boolean"
+                                                          },
+                                                          "options": {
+                                                            "type": "array",
+                                                            "items": {
+                                                              "type": "object",
+                                                              "properties": {
+                                                                "label": {
+                                                                  "type": "string"
+                                                                },
+                                                                "description": {
+                                                                  "anyOf": [
+                                                                    {
+                                                                      "type": "string"
+                                                                    },
+                                                                    {
+                                                                      "type": "null"
+                                                                    }
+                                                                  ]
+                                                                }
+                                                              },
+                                                              "required": [
+                                                                "label",
+                                                                "description"
+                                                              ],
+                                                              "additionalProperties": false
+                                                            }
                                                           }
                                                         },
                                                         "required": [
@@ -42833,6 +50234,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                                                           "type": "array",
                                                           "items": {
                                                             "type": "string"
+                                                          }
+                                                        },
+                                                        "header": {
+                                                          "type": "string"
+                                                        },
+                                                        "multiple": {
+                                                          "type": "boolean"
+                                                        },
+                                                        "options": {
+                                                          "type": "array",
+                                                          "items": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                              "label": {
+                                                                "type": "string"
+                                                              },
+                                                              "description": {
+                                                                "anyOf": [
+                                                                  {
+                                                                    "type": "string"
+                                                                  },
+                                                                  {
+                                                                    "type": "null"
+                                                                  }
+                                                                ]
+                                                              }
+                                                            },
+                                                            "required": [
+                                                              "label",
+                                                              "description"
+                                                            ],
+                                                            "additionalProperties": false
                                                           }
                                                         }
                                                       },
@@ -44195,6 +51628,138 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## TailscaleMissing
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "prerequisite": {
+      "$ref": "#/$defs/TailscalePrerequisite"
+    },
+    "detail": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "nextStep": {
+      "type": "string",
+      "maxLength": 300
+    }
+  },
+  "required": [
+    "prerequisite",
+    "detail",
+    "nextStep"
+  ],
+  "additionalProperties": false
+}
+```
+
+## TailscalePrerequisite
+
+```json
+{
+  "enum": [
+    "binary",
+    "daemon",
+    "login",
+    "magicDns",
+    "https",
+    "servePermission",
+    "freePort",
+    "noFunnel"
+  ],
+  "type": "string"
+}
+```
+
+## TailscaleState
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "enabled": {
+      "type": "boolean"
+    },
+    "phase": {
+      "enum": [
+        "off",
+        "unavailable",
+        "ready",
+        "serving",
+        "refused",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "version": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 64
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "dnsName": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 253
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "origin": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^https?:\\/\\/[^/?#\\s]+$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TailscaleMissing"
+      }
+    },
+    "checkedAt": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "enabled",
+    "phase",
+    "version",
+    "dnsName",
+    "origin",
+    "missing",
+    "checkedAt"
+  ],
+  "additionalProperties": false,
+  "description": "enabled is the owner's switch. ready means every prerequisite is met and nothing is published; serving means Tailscale Serve publishes origin to this tailnet only. Each missing item names the prerequisite, what was found and what the person can do."
+}
+```
+
 ## TerminalAddress
 
 ```json
@@ -45096,6 +52661,91 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## ThreadContext
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "instanceId": {
+      "$ref": "#/$defs/ExecutorInstanceId"
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "usedTokens": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "windowTokens": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "windowSource": {
+      "enum": [
+        "reported",
+        "catalog",
+        "estimated"
+      ],
+      "type": "string"
+    },
+    "autoCompactAt": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "observedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    }
+  },
+  "required": [
+    "threadId",
+    "instanceId",
+    "model",
+    "usedTokens",
+    "windowTokens",
+    "windowSource",
+    "autoCompactAt",
+    "observedAt",
+    "version"
+  ],
+  "additionalProperties": false,
+  "description": "How full the context window of a thread's executor session is. usedTokens is what the executor last reported as occupying the window, after the latest model request or compaction, and is null when the size is not known, as right after a compaction that reports no size. windowTokens is reported when the executor named the window of the running session, catalog when it comes from the executor's model catalog, and estimated when neither is known and the environment assumes 128000. autoCompactAt is where the executor compacts on its own and is null when it does not say."
+}
+```
+
 ## ThreadId
 
 ```json
@@ -45533,6 +53183,25 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         },
         "parentThreadId": {
           "$ref": "#/$defs/ThreadId"
+        },
+        "taskId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The delegated task this thread carries out for its parent. Sent from protocol minor 9, in the thread's own subscription and in thread page rows."
+        },
+        "parentRoundId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The round of the parent thread that delegated the task. Sent from protocol minor 9, in the thread's own subscription and in thread page rows."
+        },
+        "effectiveMode": {
+          "enum": [
+            "ask",
+            "edits",
+            "open"
+          ],
+          "type": "string",
+          "description": "The permission mode the task was delegated with. No round of this thread runs above it. Sent from protocol minor 9, in the thread's own subscription and in thread page rows."
         }
       },
       "required": [
@@ -45566,6 +53235,72 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "additionalProperties": false
     }
   ]
+}
+```
+
+## ThreadModeRequest
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "mode": {
+      "$ref": "#/$defs/PermissionMode"
+    },
+    "baseVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "description": "The thread object's version the change is based on."
+    }
+  },
+  "required": [
+    "threadId",
+    "mode",
+    "baseVersion"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ThreadModeSet
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "threadModeSet"
+    },
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "mode": {
+      "$ref": "#/$defs/PermissionMode"
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    },
+    "effectiveAt": {
+      "enum": [
+        "now",
+        "nextTool",
+        "nextTurn"
+      ],
+      "type": "string",
+      "description": "When the running round takes the new mode: now, at its next tool call, or not at all, the next round starting in it."
+    }
+  },
+  "required": [
+    "kind",
+    "threadId",
+    "mode",
+    "version",
+    "effectiveAt"
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -45971,6 +53706,70 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## ThreadSession
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "$ref": "#/$defs/ThreadId"
+    },
+    "binding": {
+      "type": "object",
+      "properties": {
+        "family": {
+          "$ref": "#/$defs/AdapterFamily"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "nativeSessionId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NativeSessionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/AttemptId"
+        }
+      },
+      "required": [
+        "family",
+        "instanceId",
+        "nativeSessionId",
+        "epoch",
+        "threadId",
+        "attemptId"
+      ],
+      "additionalProperties": false
+    },
+    "version": {
+      "$ref": "#/$defs/ObjectVersion"
+    }
+  },
+  "required": [
+    "threadId",
+    "binding",
+    "version"
+  ],
+  "additionalProperties": false,
+  "description": "The thread's current executor session binding, exactly as thread.previewSession expects it in expectedBinding. version grows each time the binding changes. A thread that has never bound a session has none, and a preview for it sends a null expectedBinding."
+}
+```
+
 ## ThreadSummary
 
 ```json
@@ -45995,6 +53794,65 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     "version": {
       "$ref": "#/$defs/ObjectVersion"
+    },
+    "threadVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "description": "The thread object's own version: the baseVersion of thread.changeLifecycle and thread.delete. Sent from protocol minor 4, in list window shape 3."
+    },
+    "lineage": {
+      "enum": [
+        "root",
+        "child",
+        "fork",
+        "sideChat"
+      ],
+      "type": "string",
+      "description": "How the thread came to be: started directly, launched by its parent as a child, forked, or forked as a side chat. Sent from protocol minor 4, in list window shape 3."
+    },
+    "branch": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The branch of the managed worktree the thread works in, kept while that worktree is cleaned up and can be rebuilt. Null when the thread works in the project root or a temporary directory. Sent from protocol minor 6, in list window shape 4."
+    },
+    "executor": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "instanceId": {
+              "$ref": "#/$defs/ExecutorInstanceId"
+            },
+            "model": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "instanceId",
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The executor instance the thread runs on and the id of the model selected for it, as chosen at its start or by its latest session switch. The model is null when no model id is recorded. Null when the thread has never selected an executor. Sent from protocol minor 6, in list window shape 4."
     },
     "title": {
       "type": "string"
@@ -46049,6 +53907,15 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     },
     {
       "$ref": "#/$defs/ToolActivityHistoryItem"
+    },
+    {
+      "$ref": "#/$defs/ReasoningHistoryItem"
+    },
+    {
+      "$ref": "#/$defs/PlanHistoryItem"
+    },
+    {
+      "$ref": "#/$defs/SessionSwitchHistoryItem"
     }
   ]
 }
@@ -46181,6 +54048,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               ],
               "additionalProperties": false
             },
+            "detail": {
+              "$ref": "#/$defs/ApprovalDetail"
+            },
             "choices": {
               "type": "array",
               "items": {
@@ -46243,6 +54113,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "header": {
+                      "type": "string"
+                    },
+                    "multiple": {
+                      "type": "boolean"
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "label",
+                          "description"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -46268,6 +54170,38 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                     "type": "array",
                     "items": {
                       "type": "string"
+                    }
+                  },
+                  "header": {
+                    "type": "string"
+                  },
+                  "multiple": {
+                    "type": "boolean"
+                  },
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "description"
+                      ],
+                      "additionalProperties": false
                     }
                   }
                 },
@@ -46728,6 +54662,24 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "items": {
         "$ref": "#/$defs/ToolActivityFileChange"
       }
+    },
+    "streams": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ToolActivityStreams"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A command's standard output and standard error kept apart, when the executor reports them apart; output still holds the text the executor showed the model. Absent or null when they are not known apart. Sent from protocol minor 8."
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ToolActivitySource"
+      },
+      "description": "The pages a web search returned, in the order the executor listed them, at most 50. Absent when they could not be read from the result. Sent from protocol minor 8."
     }
   },
   "required": [
@@ -47008,6 +54960,343 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         }
       ]
     },
+    "tool": {
+      "$ref": "#/$defs/ToolIdentity"
+    },
+    "status": {
+      "enum": [
+        "running",
+        "completed",
+        "failed",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "exitCode": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "changedFiles": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "endedAt": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "facts": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "cwd": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "background": {
+              "type": "boolean"
+            },
+            "durationMs": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "cwd",
+            "background",
+            "durationMs"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "edit"
+            },
+            "insertions": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "deletions": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "insertions",
+            "deletions"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "read"
+            },
+            "path": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "startLine": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lineCount": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "startLine",
+            "lineCount"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "search"
+            },
+            "pattern": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "scope": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "matches": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "pattern",
+            "scope",
+            "matches"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "webSearch"
+            },
+            "query": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sources": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "query",
+            "sources"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "fetch"
+            },
+            "url": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "url",
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "agent"
+            },
+            "childThreadId": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ThreadId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "taskId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "childThreadId",
+            "taskId"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "What is known about the call beyond its subject, in the variant of the tool's kind; a plan or other tool has none. Each text is at most 240 characters. A count is null until the call ends and stays null when it cannot be read from the call's result. durationMs is the time the executor reports, never a measured one. Sent from protocol minor 8."
+    },
+    "parentItemId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TimelineItemId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Present only on a call a sub-agent made: the timeline item of the agent call that started the sub-agent, or null when that call was never recorded. An item that has it is sent only from protocol minor 8."
+    },
     "createdAt": {
       "type": "integer",
       "minimum": 0,
@@ -47129,6 +55418,397 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "sha256"
   ],
   "additionalProperties": false
+}
+```
+
+## ToolActivitySource
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "url": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "url",
+    "title"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ToolActivityStreams
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "stdout": {
+      "type": "string"
+    },
+    "stderr": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "stdout",
+    "stderr"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ToolFacts
+
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "command"
+        },
+        "cwd": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "background": {
+          "type": "boolean"
+        },
+        "durationMs": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "cwd",
+        "background",
+        "durationMs"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "edit"
+        },
+        "insertions": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deletions": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "insertions",
+        "deletions"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "read"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startLine": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lineCount": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "path",
+        "startLine",
+        "lineCount"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "search"
+        },
+        "pattern": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "matches": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "pattern",
+        "scope",
+        "matches"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "webSearch"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sources": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "query",
+        "sources"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "fetch"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "url",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "agent"
+        },
+        "childThreadId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThreadId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "taskId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "childThreadId",
+        "taskId"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+
+## ToolIdentity
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "$ref": "#/$defs/ToolKind"
+    },
+    "subject": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "name",
+    "kind",
+    "subject"
+  ],
+  "additionalProperties": false
+}
+```
+
+## ToolKind
+
+```json
+{
+  "enum": [
+    "read",
+    "search",
+    "edit",
+    "command",
+    "fetch",
+    "webSearch",
+    "agent",
+    "plan",
+    "other"
+  ],
+  "type": "string"
 }
 ```
 
@@ -51769,7 +60449,177 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "const": "attention.read"
     },
     "payload": {
-      "$ref": "#/$defs/AttentionRead"
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "selection": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "current"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "object"
+                },
+                "databaseGeneration": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "object": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "request"
+                        },
+                        "requestId": {
+                          "$ref": "#/$defs/TodoRequestId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "round"
+                        },
+                        "roundId": {
+                          "$ref": "#/$defs/RoundId"
+                        },
+                        "attemptId": {
+                          "$ref": "#/$defs/AttemptId"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "roundId",
+                        "attemptId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "databaseGeneration",
+                "object"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "since"
+                },
+                "installed": {
+                  "$ref": "#/$defs/SyncCursor"
+                },
+                "through": {
+                  "$ref": "#/$defs/SyncCursor"
+                },
+                "after": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "position": {
+                          "$ref": "#/$defs/SyncPosition"
+                        },
+                        "threadId": {
+                          "$ref": "#/$defs/ThreadId"
+                        },
+                        "object": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "const": "request"
+                                },
+                                "requestId": {
+                                  "$ref": "#/$defs/TodoRequestId"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "requestId"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "const": "round"
+                                },
+                                "roundId": {
+                                  "$ref": "#/$defs/RoundId"
+                                },
+                                "attemptId": {
+                                  "$ref": "#/$defs/AttemptId"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "roundId",
+                                "attemptId"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "position",
+                        "threadId",
+                        "object"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "installed",
+                "through",
+                "after"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "threadId",
+        "selection"
+      ],
+      "additionalProperties": false,
+      "description": "Answers the current selection with the thread's attentionFacts as the list subscription would carry them for this reader: the thread as root and its descendants the reader may view. The object and since selections are rejected with unsupported."
     },
     "signature": {
       "$ref": "#/$defs/P256Signature"
@@ -52731,6 +61581,337 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## device.forget
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "device.forget"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "$ref": "#/$defs/DeviceId"
+        }
+      },
+      "required": [
+        "deviceId"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 17. A device removes itself: deviceId must be the signing device, any other id is refused with missingPermission. The environment revokes the device's key and any successor, removes its grants, closes its sessions after this receipt and tells owner devices through device.listChanged. The last owner device is refused with invalidState so the environment always keeps an owner."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## device.invite
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "device.invite"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires access.give on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## device.list
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "device.list"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires access.give on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## device.pairing.approve
 
 ```json
@@ -53338,6 +62519,469 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## device.pairing.listPending
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "device.pairing.listPending"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires access.give on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## device.pairing.reject
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "device.pairing.reject"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "$ref": "#/$defs/PairingRequestId"
+        }
+      },
+      "required": [
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires access.give on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## device.rename
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "device.rename"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "label": {
+          "$ref": "#/$defs/DeviceLabel"
+        }
+      },
+      "required": [
+        "deviceId",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires access.give on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## device.renewKey
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "device.renewKey"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "keyId": {
+          "$ref": "#/$defs/DeviceKeyId"
+        },
+        "publicKey": {
+          "$ref": "#/$defs/P256PublicKey"
+        },
+        "proof": {
+          "$ref": "#/$defs/P256Signature"
+        }
+      },
+      "required": [
+        "keyId",
+        "publicKey",
+        "proof"
+      ],
+      "additionalProperties": false,
+      "description": "Signed by the device's current key; proof is the new key's signature over keyRenewalProofText. Any device may renew its own usable key within the last seven days of its life. The old key keeps working until the new key first signs a session."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## device.revoke
 
 ```json
@@ -53428,10 +63072,10 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         }
       },
       "required": [
-        "deviceId",
-        "deviceKeyId"
+        "deviceId"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "From protocol minor 16 deviceKeyId may be left out: the environment revokes the device's current key and any successor."
     },
     "signature": {
       "$ref": "#/$defs/P256Signature"
@@ -53561,6 +63205,115 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## executor.addable
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "executor.addable"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false,
+      "description": "From protocol minor 19. What can be added: every executor family this environment supports and every ACP agent profile it knows. Needs thread.view on the environment or on at least one project."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## executor.cancelLogin
 
 ```json
@@ -53655,6 +63408,307 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "flowId"
       ],
       "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires settings.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## executor.change
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "executor.change"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "expectedVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "executable": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096,
+                  "pattern": "^(?:\\/|~(?:[\\\\/]|$)|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)",
+                  "description": "An absolute path on the host, or one starting with ~ for the host user's home."
+                },
+                {
+                  "type": "string",
+                  "maxLength": 255,
+                  "pattern": "^(?!\\.+$)[A-Za-z0-9._+-]+$",
+                  "description": "A command name the host looks up on its PATH."
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "configurationRoot": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "^(?:\\/|~(?:[\\\\/]|$)|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)",
+              "description": "An absolute path on the host, or one starting with ~ for the host user's home."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "maxItems": 64
+        },
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 2048,
+              "format": "uri",
+              "pattern": "^(?:https?|wss?):\\/\\/"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "variables": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "literal"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  },
+                  "value": {
+                    "type": "string",
+                    "maxLength": 65536
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "secret"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 65536,
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "maxItems": 64
+        },
+        "defaultModel": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "options": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "options"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ceiling": {
+          "$ref": "#/$defs/PermissionMode"
+        },
+        "mode": {
+          "$ref": "#/$defs/PermissionMode"
+        },
+        "hiddenModels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 512
+        }
+      },
+      "required": [
+        "instanceId",
+        "expectedVersion"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 19. Changes only the fields present and answers executorConfigured with the new configuration version. executable null finds the program again; configurationRoot null returns to the family default; endpoint only for families that take one. variables replaces the whole list: a secret with a value stores it, a secret without one keeps the stored value. The starting mode is clamped to the ceiling. A change to the program, its configuration root, arguments, server address or variables is refused with executorRefused roundRunning while the instance runs a round, and starts a fresh check. Needs settings.change on the environment; expectedVersion is the listing's configurationVersion and a stale one is refused with idConflict."
     },
     "signature": {
       "$ref": "#/$defs/P256Signature"
@@ -53990,6 +64044,14 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                 }
               ]
             },
+            "hiddenModels": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "From protocol minor 19. Model ids the person hid from model choices."
+            },
             "permission": {
               "$ref": "#/$defs/InstancePermission"
             }
@@ -54012,6 +64074,125 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "registration"
       ],
       "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires settings.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## executor.forget
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "executor.forget"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "expectedVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        }
+      },
+      "required": [
+        "instanceId",
+        "expectedVersion"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 15. Removes the instance and remembers its family and configuration root so discovery does not register it again; executor.register of the same family and root clears that memory. Refused with invalidState while the instance has an unfinished turn. Needs settings.change on the environment."
     },
     "signature": {
       "$ref": "#/$defs/P256Signature"
@@ -54203,6 +64384,115 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.send on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## executor.list
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "executor.list"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false,
+      "description": "From protocol minor 12. Needs thread.view on the environment or on at least one project; a reader with neither is rejected with missingPermission."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -54547,7 +64837,130 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "required": [
         "instanceId"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "Needs thread.view on the environment, or thread.send on at least one project while the instance is enabled."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## executor.recheck
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "executor.recheck"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutorInstanceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "instanceId"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 15. Runs the cheap readiness check of one instance, or of every instance and the program discovery when null, and the full probe only for instances whose program, sign-in files or configuration changed, or that are not ready. Needs thread.view on the environment or on at least one project. A connection may ask about once every 5 seconds; a faster request is answered with started false and retryAfter."
     },
     "signature": {
       "$ref": "#/$defs/P256Signature"
@@ -54655,7 +65068,15 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "type": "object",
       "properties": {
         "projectId": {
-          "$ref": "#/$defs/ProjectId"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "From protocol minor 11 null refreshes the instance without a project: it probes in a private empty directory, needs thread.view on the environment and does not make the instance a project default."
         },
         "instanceId": {
           "$ref": "#/$defs/ExecutorInstanceId"
@@ -54807,6 +65228,326 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## executor.register
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "executor.register"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "family": {
+          "$ref": "#/$defs/AdapterFamily"
+        },
+        "executable": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096,
+                  "pattern": "^(?:\\/|~(?:[\\\\/]|$)|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)",
+                  "description": "An absolute path on the host, or one starting with ~ for the host user's home."
+                },
+                {
+                  "type": "string",
+                  "maxLength": 255,
+                  "pattern": "^(?!\\.+$)[A-Za-z0-9._+-]+$",
+                  "description": "A command name the host looks up on its PATH."
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "configurationRoot": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "^(?:\\/|~(?:[\\\\/]|$)|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)",
+              "description": "An absolute path on the host, or one starting with ~ for the host user's home."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "displayName": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ceiling": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ownAccount": {
+          "type": "boolean",
+          "description": "From protocol minor 19. true gives the instance a fresh configuration root the environment allocates in its own state directory, so it signs in to an account of its own. Not combined with configurationRoot."
+        },
+        "agentId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "From protocol minor 19. For family acp: the agent profile whose launch command is resolved on this host. Not combined with executable or args."
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "maxItems": 64,
+          "description": "From protocol minor 19. Launch arguments, passed as argv and never through a shell. For family acp with an explicit executable."
+        }
+      },
+      "required": [
+        "family",
+        "executable",
+        "configurationRoot",
+        "displayName",
+        "ceiling"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 15. Registers an executor with the environment's defaults: the program found on the host PATH or in the family's install locations unless executable names one, the family's configuration root and history root, ceiling edits and enabled. An existing instance of the same program and configuration root is returned with created false instead of a second one. Needs settings.change on the environment."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires settings.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## executor.setEnabled
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "executor.setEnabled"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "expectedVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        }
+      },
+      "required": [
+        "instanceId",
+        "enabled",
+        "expectedVersion"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 17. Turns an instance on or off and answers executorConfigured with the new configuration version; an unchanged value is accepted without a new version. Needs settings.change on the environment, so a paired device is refused. A disabled instance refuses thread.start with executorDisabled while the rounds it is running finish; discovery and executor.register leave it disabled. expectedVersion is the listing's configurationVersion; a stale one is refused with idConflict."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires settings.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## executor.startLogin
 
 ```json
@@ -54902,13 +65643,13 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         },
         "expectedAccount": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "The account the sign-in must end in. From protocol minor 15 it may be left out for a first sign-in, which accepts whichever account the person signs in to."
         }
       },
       "required": [
         "instanceId",
-        "interaction",
-        "expectedAccount"
+        "interaction"
       ],
       "additionalProperties": false
     },
@@ -54932,6 +65673,177 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires settings.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## executor.warm
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "executor.warm"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/ExecutorInstanceId"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "options": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "options"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The model thread.start would name, or null for the instance's own choice."
+        },
+        "mode": {
+          "enum": [
+            "ask",
+            "edits",
+            "open"
+          ],
+          "type": "string",
+          "description": "The permission mode thread.start would request."
+        }
+      },
+      "required": [
+        "projectId",
+        "instanceId",
+        "model",
+        "mode"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 21. A hint that a new conversation in the project is about to start with this executor instance, model and mode, sent while a person writes its first message. The environment may prepare the executor so the first message does not wait for it to start; it never delays the answer, never starts a conversation and repeating it is harmless. Answers executorWarmed. An instance the requester cannot see is refused with notFound, a disabled one with executorDisabled, and a project without a directory, an instance that is not ready or that cannot use the model or mode with unsupported."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.send on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -58908,12 +69820,128 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "type": "null"
             }
           ]
+        },
+        "directoriesOnly": {
+          "type": "boolean"
+        },
+        "prefix": {
+          "type": "string",
+          "maxLength": 255
         }
       },
       "required": [
         "directory",
         "after"
       ],
+      "additionalProperties": false,
+      "description": "Before protocol minor 13 the answer is directoryListed. From minor 13 it is hostDirectoryListed, which takes ~, directoriesOnly and prefix."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## host.places
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "host.places"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {},
+      "required": [],
       "additionalProperties": false
     },
     "signature": {
@@ -58936,6 +69964,352 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## host.readLifecycle
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "host.readLifecycle"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires access.give on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## host.recentFolders
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "host.recentFolders"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "From protocol minor 15. Needs thread.view on the environment, like host.places. limit defaults to 20."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## host.setLifecycle
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "host.setLifecycle"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "idleExitMinutes": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1440
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "idleExitMinutes"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires access.give on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -59765,6 +71139,129 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "content"
       ],
       "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## input.sendQueuedNow
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "input.sendQueuedNow"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "roundId": {
+          "$ref": "#/$defs/RoundId"
+        },
+        "baseVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        }
+      },
+      "required": [
+        "threadId",
+        "roundId",
+        "baseVersion"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 18. Sends a waiting input next in one step: the round moves ahead of every other waiting round it may pass and a held queue is released. baseVersion is the round's version; a round that changed or left the queue is refused with queueConflict, a queue whose head is uncertain with queueHeld. The receipt is queueUpdated with the new positions. An executor that can take input into its running round is asked with input.steer instead."
     },
     "signature": {
       "$ref": "#/$defs/P256Signature"
@@ -61212,6 +72709,366 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## project.access
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "project.access"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## project.accountRepositories
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "project.accountRepositories"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z0-9.-]+$"
+        },
+        "filter": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "after": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "after"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## project.add
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "project.add"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "An absolute host path, or ~ or ~/... for the host user's home directory."
+        },
+        "createMissing": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "createMissing"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires workspace.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## project.cancelCreation
 
 ```json
@@ -61410,7 +73267,9 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       "properties": {
         "source": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "A host path or file: URL of a repository on the host. From protocol minor 13 also an https:// or ssh:// URL, git@host:owner/repo, owner/repo on github.com, or a repository web page URL on github.com, gitlab.com, bitbucket.org or codeberg.org. Never include credentials: the host's own git credentials are used."
         },
         "destination": {
           "type": "string",
@@ -61542,6 +73401,19 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
             "$ref": "#/$defs/StarterFile"
           },
           "maxItems": 256
+        },
+        "git": {
+          "type": "object",
+          "properties": {
+            "commit": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "commit"
+          ],
+          "additionalProperties": false,
+          "description": "From protocol minor 13: run git init in the new folder, and with commit true record the starter files as the first commit."
         }
       },
       "required": [
@@ -61682,6 +73554,114 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
         "after",
         "waitMs"
       ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## project.creations
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "project.creations"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {},
+      "required": [],
       "additionalProperties": false
     },
     "signature": {
@@ -61938,6 +73918,166 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## project.lookupRepository
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "project.lookupRepository"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "name"
+                },
+                "host": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[a-z0-9.-]+$"
+                },
+                "owner": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "owner",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "url"
+                },
+                "url": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2048
+                }
+              },
+              "required": [
+                "kind",
+                "url"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "reference"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## project.register
 
 ```json
@@ -62027,6 +74167,258 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
       },
       "required": [
         "realPath"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires workspace.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## project.remove
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "project.remove"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "expectedThreadCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "projectId",
+        "expectedThreadCount"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires workspace.change on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## project.rename
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "project.rename"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "baseVersion": {
+          "$ref": "#/$defs/ObjectVersion"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^(?!\\s)[^\\x00-\\x1f\\x7f]*(?<!\\s)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "projectId",
+        "baseVersion",
+        "name"
       ],
       "additionalProperties": false
     },
@@ -62272,6 +74664,228 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.send on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## reach.read
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "reach.read"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires access.give on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## reach.setTailscale
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "reach.setTailscale"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires access.give on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -66419,7 +79033,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "signature"
   ],
   "additionalProperties": false,
-  "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+  "description": "Requires thread.send and thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -66894,7 +79508,7 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
     "signature"
   ],
   "additionalProperties": false,
-  "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+  "description": "Requires thread.send and thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -68963,6 +81577,131 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
 }
 ```
 
+## thread.setMode
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.setMode"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        },
+        "mode": {
+          "$ref": "#/$defs/PermissionMode"
+        },
+        "baseVersion": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "description": "The thread object's version the change is based on."
+        }
+      },
+      "required": [
+        "threadId",
+        "mode",
+        "baseVersion"
+      ],
+      "additionalProperties": false,
+      "description": "From protocol minor 20. Changes the permission mode the thread's rounds start in: the thread object's requestedMode, which every later round, every scheduled run of the thread and every device reading the thread sees. baseVersion is the thread object's version; a stale one is refused with threadVersionConflict. A mode above the lowest of the requester's grant ceiling, the bound executor instance's ceiling and the modes its session policy supports is refused with modeLimited; a lower mode than the current one is always accepted. A delegated child thread keeps the mode it was given. A running round whose executor can change permission during a run is asked to take the new mode as the executor declares and effectiveAt says when; otherwise, or while an approval of the round waits for an answer, the round keeps its mode and effectiveAt is nextTurn. Answers threadModeSet."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.send and thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
 ## thread.start
 
 ```json
@@ -69154,6 +81893,121 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.send on project. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## thread.stopChildren
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "thread.stopChildren"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "$ref": "#/$defs/ThreadId"
+        }
+      },
+      "required": [
+        "threadId"
+      ],
+      "additionalProperties": false,
+      "description": "Stops every unfinished delegated child of the thread, and their own children, and leaves the thread's own round running. Accepted from protocol minor 9."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.send on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 
@@ -69480,6 +82334,17 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
                   "type": "string",
                   "maxLength": 8192
                 },
+                "selected": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                  },
+                  "minItems": 1,
+                  "maxItems": 64,
+                  "description": "The chosen choices of a question that offers some, in the order chosen. The answer text is these joined by a comma and a space. More than one is accepted only when the question allows multiple."
+                },
                 "attachments": {
                   "type": "array",
                   "items": {
@@ -69506,6 +82371,17 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
               "answer": {
                 "type": "string",
                 "maxLength": 8192
+              },
+              "selected": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8192
+                },
+                "minItems": 1,
+                "maxItems": 64,
+                "description": "The chosen choices of a question that offers some, in the order chosen. The answer text is these joined by a comma and a space. More than one is accepted only when the question allows multiple."
               },
               "attachments": {
                 "type": "array",
@@ -70104,6 +82980,142 @@ A binary content message contains a four-byte unsigned big-endian JSON-header le
   ],
   "additionalProperties": false,
   "description": "Requires thread.view on thread. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
+}
+```
+
+## usage.readHistory
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "signedRequest"
+    },
+    "protocolVersion": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "environmentId": {
+      "$ref": "#/$defs/EnvironmentId"
+    },
+    "connectionId": {
+      "$ref": "#/$defs/ConnectionId"
+    },
+    "challengeId": {
+      "$ref": "#/$defs/ConnectionChallengeId"
+    },
+    "challenge": {
+      "$ref": "#/$defs/ConnectionChallenge"
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "deviceId": {
+              "$ref": "#/$defs/DeviceId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/DeviceKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "deviceId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "executor"
+            },
+            "principalId": {
+              "$ref": "#/$defs/PrincipalId"
+            },
+            "keyId": {
+              "$ref": "#/$defs/ExecutorKeyId"
+            }
+          },
+          "required": [
+            "kind",
+            "principalId",
+            "keyId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "commandId": {
+      "$ref": "#/$defs/CommandId"
+    },
+    "method": {
+      "const": "usage.readHistory"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "grain": {
+          "enum": [
+            "hour",
+            "day"
+          ],
+          "type": "string"
+        },
+        "timeZone": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "grain",
+        "timeZone"
+      ],
+      "additionalProperties": false,
+      "description": "With thread.view on the environment the history covers every thread, deleted and project-less ones included. Otherwise it covers the threads the reader may view and is rejected with missingPermission only when the reader may view no project."
+    },
+    "signature": {
+      "$ref": "#/$defs/P256Signature"
+    }
+  },
+  "required": [
+    "kind",
+    "protocolVersion",
+    "environmentId",
+    "connectionId",
+    "challengeId",
+    "challenge",
+    "signer",
+    "sequence",
+    "commandId",
+    "method",
+    "payload",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "description": "Requires thread.view on environment. Sign the UTF-8 JCS canonical JSON of every field except signature with ECDSA P-256 and SHA-256. Reconnect with a fresh challenge and sequence and retain the command ID."
 }
 ```
 

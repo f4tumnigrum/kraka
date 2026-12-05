@@ -52,24 +52,19 @@ import {
   type ThreadRead,
 } from "./forge-pull-github";
 
-/** How long a successful view may be shown again without asking the platform. */
 export const PULL_CACHE_MS = {
   list: 30_000,
   detail: 60_000,
   page: 60_000,
   checks: 15_000,
-  /** A merged pull request and anything read by commit ID no longer change. */
   settled: 600_000,
 } as const;
 const CACHE_ENTRIES = 64;
-/** Views are weighed by their serialized size. The oldest leave first once the cache passes this. */
 const CACHE_BYTES = 16 * 1_048_576;
-/** Patch text one files page may carry. Further patches on that page are marked omitted. */
 export const PULL_PATCH_PAGE_BYTES = 524_288;
 
 export const forgeMarkTables =
   "CREATE TABLE IF NOT EXISTS forge_file_marks(owner TEXT NOT NULL, account TEXT NOT NULL, host TEXT NOT NULL, repository TEXT NOT NULL, pull INTEGER NOT NULL, path TEXT NOT NULL, head TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(owner, account, host, repository, pull, path, head)) WITHOUT ROWID;";
-/** Every stored row for this owner, account, pull request and path, whatever head it names. A legacy row has an empty head. */
 export function readForgeMarkRows(db: Database, owner: PrincipalId, file: ForgeFileKey) {
   const { repository, number } = file.pull;
   return db
@@ -87,7 +82,6 @@ type Scope = {
   part: string;
   headOid: string | null;
 };
-/** A continuation names everything it was issued for. Any difference makes it unusable. */
 export function encodePullCursor(scope: Scope, baseOid: string | null, position: unknown) {
   const { accountId, repository, number, part, headOid } = scope;
   return Buffer.from(
@@ -140,10 +134,6 @@ const threadPosition = v.strictObject({
   before: v.pipe(v.string(), v.minLength(1)),
 });
 
-/**
- * A verified generated-file marking wins. Mock directories come next, then test paths,
- * then documentation. Everything else is code.
- */
 export function classifyPullFile(path: string, generated: boolean): ForgePullFileCategory {
   if (generated) return "generated";
   const parts = path.split("/");
@@ -158,7 +148,6 @@ export function classifyPullFile(path: string, generated: boolean): ForgePullFil
     return "docs";
   return "code";
 }
-/** Reads `linguist-generated` from a root `.gitattributes`. A later matching line overrides an earlier one. */
 export function generatedPaths(attributes: string): (path: string) => boolean {
   const rules: { glob: Bun.Glob; generated: boolean }[] = [];
   for (const line of attributes.split(/\r?\n/)) {
@@ -214,7 +203,6 @@ function pullActions(facts: PullFacts, context: GitHubAccountContext): ForgePull
     },
   ];
 }
-/** An address is accepted only as https://HOST/OWNER/NAME/pull/NUMBER, with nothing that could carry a login. */
 export function parsePullAddress(text: string) {
   let url: URL;
   try {
@@ -243,14 +231,12 @@ const stale = (facts: { headOid: GitObjectId; baseOid: GitObjectId }): Stale => 
 const invalidCursor = { kind: "invalidCursor" } as const;
 type Options = {
   accounts: Pick<GitHubAccounts, "withGitHubAccount">;
-  /** Raw stored mark rows for the asker and this file, under any head. */
   marks(owner: PrincipalId, file: ForgeFileKey): readonly string[];
   now?: () => number;
 };
 type Asker = { actor: LocalActor };
 type Pinned = { kind: "pinned"; remote: ForgeRemote["name"]; baseOid: GitObjectId };
 
-/** Reads GitHub pull requests for a project under its verified account, pinned to the revision the device shows. */
 export class PullReads {
   private readonly cache = new Map<string, { expires: number; bytes: number; value: unknown }>();
   private readonly now: () => number;
@@ -258,7 +244,6 @@ export class PullReads {
     this.now = options.now ?? Date.now;
   }
 
-  /** Null means the asker may not see the project. */
   private async run<T>(
     scope: Asker & { projectId: ForgePullListRequest["projectId"]; repository?: ForgeRepository },
     read: (context: GitHubAccountContext) => Promise<T>,
@@ -282,7 +267,6 @@ export class PullReads {
         return forgeUnavailableView(result.reason);
     }
   }
-  /** Only a successful view is kept. A refusal or a stale answer is asked again next time. */
   private async cached<T extends { kind: string }>(
     context: GitHubAccountContext,
     key: readonly unknown[],
@@ -312,7 +296,6 @@ export class PullReads {
     }
     return value;
   }
-  /** The pull request must hold the same revision before and after the read, or the read is discarded. */
   private async pinned<T>(
     context: GitHubAccountContext,
     pull: ForgePull,
@@ -389,7 +372,6 @@ export class PullReads {
     const found = await this.run({ actor, projectId }, async (context) => {
       const { remote, repository } = context;
       if (address) {
-        // The address is compared with the project's own repository before anything is asked about it.
         if (address.host !== repository.host)
           return { kind: "foreignLocator", reason: "host" } as const;
         const sameName =
@@ -442,7 +424,6 @@ export class PullReads {
     return found;
   }
 
-  /** Confirms the pull request still holds this revision and names the remote that serves it. */
   async pinPull({
     actor,
     projectId,
@@ -590,7 +571,6 @@ export class PullReads {
                   return {
                     kind: "comments",
                     ...origin,
-                    // The marker line a review command ends its text with is not the user's text.
                     comments: comments.map((comment) => ({
                       ...comment,
                       body: readForgeReviewBody(comment.body).body,
@@ -668,7 +648,6 @@ export class PullReads {
       );
     });
   }
-  /** The head's own root `.gitattributes` is the only generated-file marking accepted as verified. */
   private async generated(context: GitHubAccountContext, headOid: GitObjectId) {
     const rules = await this.cached<{ kind: "rules"; text: string } | { kind: "unknown" }>(
       context,
@@ -688,7 +667,6 @@ export class PullReads {
     return rules.kind === "rules" ? generatedPaths(rules.text) : () => false;
   }
 
-  /** The driver every pinned file read goes through. It never substitutes the pull request's newest head. */
   driver(context: GitHubAccountContext): Pick<ForgeDriver, "readFile"> {
     return {
       readFile: async (file) => {
@@ -734,7 +712,6 @@ export class PullReads {
       },
     );
   }
-  /** Expands one listed file at the exact key the device shows, with the base side when asked. */
   async readPullFile({
     actor,
     owner = actor.id,
@@ -743,7 +720,6 @@ export class PullReads {
     left,
     refresh,
   }: Asker & {
-    /** Whose marks are shown. Marks belong to the person, whichever device saved them. */
     owner?: PrincipalId;
   } & ForgePullFileRequest): Promise<ForgePullFile | null> {
     return this.run({ actor, projectId, repository: file.pull.repository }, async (context) => {
@@ -772,10 +748,6 @@ function sameKey(a: ForgeFileKey, b: Omit<ForgeFileKey, "headOid"> & { headOid?:
     sameForgeRepository(a.pull.repository, b.pull.repository)
   );
 }
-/**
- * The mark shown for a key is the row saved under that exact key. A valid row without a head
- * only reports that older evidence exists. It is never attached to the head being shown.
- */
 export function storedMark(
   owner: PrincipalId,
   file: ForgeFileKey,

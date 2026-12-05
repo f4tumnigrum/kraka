@@ -14,7 +14,6 @@ type Reply = {
 };
 export class PiRpc {
   readonly child;
-  /** Taken before the child exists. Nothing this child does is older. */
   readonly startedAt: number;
   readonly exited;
   private readonly reader;
@@ -79,7 +78,6 @@ export class PiRpc {
       child.exitCode,
       child.signalCode,
     );
-    // EOF can precede both the exit callback and reaping. A zombie still answers kill(pid, 0).
     let gone = child.exitCode !== null || child.signalCode !== null;
     if (!gone && child.pid !== undefined) {
       const pid = String(child.pid);
@@ -163,11 +161,17 @@ export class PiRpc {
       this.onFrame({ event: frame, position, observedAt });
       return;
     }
-    const reply = this.pending.get(frame.id);
-    if (!reply || reply.command !== frame.command) return;
+    const reply = frame.id === undefined ? undefined : this.pending.get(frame.id);
+    if (!reply || frame.id === undefined || reply.command !== frame.command) return;
     this.pending.delete(frame.id);
     if (frame.success) reply.resolve(frame.data, position);
-    else reply.reject(new PiError("operationRejected", `Pi rejected ${reply.command}`));
+    else
+      reply.reject(
+        new PiError(
+          "operationRejected",
+          `Pi rejected ${reply.command}` + (frame.error ? `: ${frame.error.slice(0, 500)}` : ""),
+        ),
+      );
   }
   async write(frame: object) {
     if (this.failure || this.closing) throw new PiError("unsafeToRetry", "Pi RPC is closed");
@@ -205,7 +209,6 @@ export class PiRpc {
     });
     const timer = setTimeout(() => {
       timedOut = true;
-      // The command and its ID say which reply never came.
       wait.reject(new PiError("unsafeToRetry", `Pi RPC response timed out (${command} ${id})`));
     }, timeout);
     try {
@@ -216,10 +219,6 @@ export class PiRpc {
       if (!timedOut || !accepted) this.pending.delete(id);
     }
   }
-  /**
-   * Sends a command whose reply may outlive the caller's deadline. The observer hears the one
-   * matching reply whenever it arrives, or the loss of the connection. A repeated reply is dropped.
-   */
   track(
     command: string,
     params: object,

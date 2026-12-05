@@ -9,7 +9,6 @@ import {
 } from "@kraka/protocol";
 import { linkThreadPull, refreshThreadPullLink, type EnvironmentStore } from "@kraka/environment";
 
-/** Controls the coordinator sends over the writer's private channel. None is a signed request. */
 export const searchControl = v.variant("kind", [
   v.strictObject({
     kind: v.literal("plan"),
@@ -23,12 +22,9 @@ export const searchControl = v.variant("kind", [
       }),
     ),
   }),
-  // Holds the index reader at this committed position, or at the current head.
   v.strictObject({ kind: v.literal("hold"), position: v.optional(SyncPositionSchema) }),
-  // Releases the reader and answers with the coverage it then published.
   v.strictObject({ kind: v.literal("release") }),
   v.strictObject({ kind: v.literal("head") }),
-  // The pages completed since the last read of this list.
   v.strictObject({ kind: v.literal("pages") }),
   v.strictObject({
     kind: v.literal("link"),
@@ -56,7 +52,6 @@ export type CompletedSearchPage = {
 };
 export type IndexCoverage = { covered: string; head: string; hold: string | null };
 
-/** Registers the page listener when the store opens, before any seeded mutation. */
 export function serveSearchControls(store: EnvironmentStore) {
   const search = store.services.search;
   let pages: CompletedSearchPage[] = [];

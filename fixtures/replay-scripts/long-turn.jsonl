@@ -1,0 +1,5 @@
+{"kind":"header","family":"replay","protocol":"Kraka replay script v1","sourceRevision":"bb5b9c6","scenario":"long-turn","description":"Start describing and keep the turn running until it is stopped or released.","model":{"id":"replay-long","displayName":"Replay: long-running turn"},"derivedFrom":["fixtures/executors/codex/interrupt.jsonl"]}
+{"kind":"turn","seq":1,"prompt":"Describe three shades of blue."}
+{"kind":"text","seq":2,"id":"sample-progress","deltas":["Navy is the darkest."]}
+{"kind":"hold","seq":3}
+{"kind":"text","seq":4,"id":"sample-answer","deltas":["Cobalt and sky follow."]}

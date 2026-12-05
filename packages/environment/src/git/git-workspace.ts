@@ -13,7 +13,6 @@ export type ResolvedWorkspaceTarget = {
   directory: string;
 };
 
-/** Resolve the signed project or thread address against its current directory binding. */
 export function resolveWorkspaceTarget(
   store: EnvironmentStore,
   target: WorkspaceTarget,
@@ -49,7 +48,6 @@ export function resolveWorkspaceTarget(
   return directory ? { directory } : null;
 }
 
-/** Resolve a local diff query without ever substituting a project path for a stale thread binding. */
 export function resolveDiffDirectory(
   store: EnvironmentStore,
   query: import("@kraka/protocol").DiffRequest,

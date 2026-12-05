@@ -33,18 +33,12 @@ type Permit<C extends AdapterCommand> = Pick<
 >;
 type SessionView = {
   processId?(): number | null;
-  /** The still-open native child of this session. Absent when the provider cannot end one child safely. */
   childIdentity?(): import("./executor-child").ChildIdentity | null;
   pendingRoot?(): import("@kraka/protocol").NativeRootTurnId | null;
-  /** How this session will carry one claimed attachment. Absent when the family sends the stored path. */
   attachmentCarrier?(
     attachment: import("./adapter-types").AdapterAttachment,
   ): import("./executor-records").FrozenDelivery["parts"][number]["carrier"];
   requestOpen?(id: NativeRequestId): boolean;
-  /**
-   * Identity of an external service that keeps running, with its waiting requests, across a
-   * restart of this environment. Null or absent when requests end with this process.
-   */
   service?(): string | null;
   update?(payload: AdapterEventPayload, target: Target): ExecutorTurnUpdate | null;
   interrupted?(): { reason: string; message: string };
@@ -77,7 +71,6 @@ export interface ExecutorDriver {
   ): Promise<AdapterCallResult<InstanceServiceResult<C>>>;
 }
 
-/** Bind the family and its private handle once. Callers cannot mix handles from different drivers. */
 export function bindExecutorAdapter<F extends AdapterFamily, H extends object>(
   instance: { family: F; instanceId: ExecutorInstanceId },
   adapter: ProviderAdapter<F, H>,
@@ -143,9 +136,8 @@ export interface FamilyProbe
   canStartWithUnknownAccountAndModel?: boolean;
   declaration: CapabilityDeclaration;
   retryAt: number;
-  /** Redacted metering identity verified by this family. */
   quotaAccount?: string | null;
-  /** Stable identity for a session resumed after a process restart. */
+  accountName?: string | null;
   bindingContext: string;
   sessionTransition?: {
     account: string;
@@ -163,6 +155,8 @@ export interface FamilyProbe
   selectModel(selection: Model | null): Model | null;
   driver(previousEpoch: number): ExecutorDriver;
   refresh(scope?: ProbeScope): Promise<FamilyProbe>;
+  at?(cwd: string): FamilyProbe;
+  warm?(setup: SessionSetup): Promise<void>;
 }
 export type ProbeScope = {
   onClose?: (cleanup: () => Promise<void>) => void;
@@ -171,27 +165,36 @@ export type ProbeScope = {
   expectedAccount?: string;
   verifiedCatalog?: ExecutorRefreshed["models"];
 };
+export type InstallMethod = "npm" | "homebrew" | "bun" | "standalone";
+export type ExecutorSetup = {
+  label: string;
+  command: string;
+  installLocations(home: string): readonly string[];
+  configurationRoot: {
+    variable: string;
+    fallback(home: string): string;
+    stored: "whenNamed" | "always";
+  };
+  historyRoot: { variable: string | null; fallback(configurationRoot: string): string } | null;
+  markers(configurationRoot: string, named: boolean, home: string): readonly string[];
+  history: {
+    layout: "folderPerProject" | "dated";
+    directory(configurationRoot: string, historyRoot: string | null): string;
+  } | null;
+  install: string | null;
+  signIn: { command: string; inProgram: string | null } | null;
+  loginInteractions: readonly ("browser" | "deviceCode")[];
+  update: string | Readonly<Partial<Record<InstallMethod, string>>> | null;
+  supportedVersion: string | null;
+  recommendedVersion: string | null;
+};
 export interface ExecutorFamily {
   family: AdapterFamily;
-  /** How the environment treats every session of this family. Each says what is done, never who does it. */
+  setup?: ExecutorSetup;
   traits: {
-    /**
-     * "declared": a session runs under the permission modes and enforcement its declaration
-     * states. They are recorded on the round before its input is delivered, and published with
-     * the instance. "reported": the executor reports them while the round runs.
-     */
     sessionPolicy: "declared" | "reported";
-    /**
-     * "streamed": assistant text is stored as each part of it arrives. "final": only the final
-     * text of an item is stored, and the parts before it only reach the connection.
-     */
     storedText: "streamed" | "final";
-    /**
-     * "message": the message a failure carries is kept with the round's end and shown as the
-     * reason. "nativeReason": the native reason is shown and no message is kept.
-     */
     failureText: "message" | "nativeReason";
-    /** The instance's refresh result says when a changed permission mode takes effect. */
     publishesPermissionChange: boolean;
   };
   supports(registration: Omit<ExecutorRegistration, "version">): boolean;

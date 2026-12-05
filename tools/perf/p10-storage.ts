@@ -18,8 +18,6 @@ export function p10DatabaseBytes(db: Database) {
         "SELECT name,sum(pgsize) AS bytes,sum(payload) AS payload,sum(ncell) AS cells FROM dbstat GROUP BY name ORDER BY name",
       )
       .all();
-    // Rebuild only the two mixed tables in RAM to compare their original business rows
-    // at the same packing density. The reported on-disk totals above include every row.
     db.run("ATTACH ':memory:' AS old_work");
     try {
       db.run("PRAGMA old_work.page_size=" + pageSize);

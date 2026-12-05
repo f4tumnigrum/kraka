@@ -1,8 +1,6 @@
 import { appendFileSync } from "node:fs";
 import * as v from "valibot";
 
-// A native peer owned by the test. It outlives the daemon, keeps its own delivery ledger and
-// holds every root at its start and at its end until the test releases it.
 const [ledger] = process.argv.slice(2);
 if (!ledger || !process.send) throw Error("Expected a ledger path and a private channel");
 const send = process.send.bind(process);
@@ -64,7 +62,6 @@ const server = Bun.serve({
     if (url.pathname === "/deliver") {
       const input = v.parse(delivery, await request.json());
       let root = roots.get(input.deliveryId);
-      // The same delivery written again is the same root. The ledger shows the repeat.
       record({ step: root ? "duplicate" : "delivered", ...input });
       if (!root) {
         root = {

@@ -24,7 +24,6 @@ const held = { kind: "filed", gate: "held" } as const,
 
 test("1. S-STATE-024 / S-CLIENT-016 a signed release dispatches a held human queue once, in order", async () => {
   await withQueueDaemon(archive, peer, async (f) => {
-    // A is accepted and its session stops before the daemon can claim it, so A is still filed.
     f.hold("get_state");
     const a = await f.start("A");
     const first = await f.open(a.threadId);
@@ -42,7 +41,6 @@ test("1. S-STATE-024 / S-CLIENT-016 a signed release dispatches a held human que
       [b.roundId, "2"],
     ]);
     expect(second.phases()).toEqual([held, held]);
-    // An input accepted behind a held head is held with it.
     const c = await second.send("C");
     expect(second.phases()).toEqual([held, held, held]);
     await f.crash([]);
@@ -68,7 +66,6 @@ test("1. S-STATE-024 / S-CLIENT-016 a signed release dispatches a held human que
       () => third.phases().every((phase) => phase.kind === "finished"),
       "A, B and C finished after the release",
     );
-    // The same numbered release returns its first receipt and dispatches nothing more.
     expect(await third.signed("input.releaseQueue", {}, release)).toEqual(receipt);
     expect(
       third.rounds().map((round) => [round.id, round.messageId, round.attempt.attemptId]),
@@ -79,13 +76,11 @@ test("1. S-STATE-024 / S-CLIENT-016 a signed release dispatches a held human que
 
 test("2. a signed drop or resend decides an unknown head that a release cannot pass", async () => {
   await withQueueDaemon(archive, peer, async (f) => {
-    // One finished turn per thread leaves a native session that later deliveries resume.
     const one = await f.start("one"),
       two = await f.start("two");
     const first = [await f.open(one.threadId), await f.open(two.threadId)] as const;
     for (const thread of first)
       await thread.until(() => thread.phases()[0]?.kind === "finished", "the opening turn");
-    // Both prompts are written to their peers and stop before any native receipt.
     f.hold("prompt");
     const dropped = await first[0].send("drop"),
       resent = await first[1].send("resend");
@@ -139,8 +134,6 @@ test("2. a signed drop or resend decides an unknown head that a release cannot p
       [resent.attemptId, "initial"],
       [next.attemptId, "userResend"],
     ]);
-    // The dropped prompt was written once before the crash and never again. The resent one
-    // reaches a new peer exactly once more.
     expect(texts()).toEqual(["after", "drop", "one", "resend", "resend", "two"]);
   });
 }, 180_000);

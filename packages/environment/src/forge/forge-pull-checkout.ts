@@ -23,10 +23,6 @@ type StatusMutation = {
 type Refusal = Extract<ForgePullCheckout, { kind: "refused" }>["reason"];
 const refused = (reason: Refusal): ForgePullCheckout => ({ kind: "refused", reason });
 
-/**
- * Fetches the pull request's own ref into this writer's private namespace, confirms it is the
- * pinned commit, and only then moves the checkout to that commit with a detached HEAD.
- */
 export async function checkoutPinnedPull(
   checkout: CheckoutLease,
   environmentId: string,
@@ -73,11 +69,6 @@ export async function checkoutPinnedPull(
   return { kind: "checkedOut", pull, headOid, path: checkout.directory, head: actual.output };
 }
 
-/**
- * Viewing the project lets the device read the pull request. Moving the thread's checkout also
- * needs workspace change on the thread. Only an outcome reached inside the directory lease is
- * recorded, so a read that never touched the checkout can be asked again under the same ID.
- */
 export async function checkoutPull({
   store,
   actor,

@@ -23,6 +23,7 @@ export type CodexProbe = {
   declaration: CapabilityDeclaration<"codex">;
   accountContext: string | null;
   quotaAccount?: string | null;
+  accountName?: string | null;
   authenticationReason: string | null;
   attemptedAt: number;
   nativeHome: string | null;
@@ -33,11 +34,9 @@ export type CodexProbe = {
   versionAdvisory: string | null;
   retryAt: number;
   transient: boolean;
-  /** Client requests this app-server lists in its own schema. Optional actions are sent only when listed. */
   nativeMethods?: readonly string[];
 };
 const missing = (method: string) => `This Codex version does not advertise ${method}`;
-/** Why each row is unavailable once the instance itself is ready. */
 export const CODEX_UNAVAILABLE: Readonly<Record<CapabilityId, string>> = {
   startSession: "The basic turn protocol was not verified",
   resumeSessionAfterProcessExit: missing("thread/resume"),
@@ -53,8 +52,7 @@ export const CODEX_UNAVAILABLE: Readonly<Record<CapabilityId, string>> = {
   updatePlan: missing("turn/plan/updated"),
   stopRound: missing("turn/interrupt"),
   steerCurrentRound: missing("turn/steer with text input"),
-  queueNextInput:
-    "The environment's own queue holds the next input. No sample of the experimental thread/queue/add exists to bind a second queue to it",
+  queueNextInput: "The basic turn protocol was not verified",
   steerCurrentWithAttachments: missing("localImage input on turn/steer"),
   requestCommandApproval: missing("item/commandExecution/requestApproval"),
   requestFileApproval: missing("item/fileChange/requestApproval"),
@@ -108,6 +106,8 @@ const basic: CapabilityId[] = [
   "selectPermissionMode",
   "declareSandboxEnforcement",
 ];
+const queueSubstitute =
+  "The environment holds the next input and starts it as a new Codex turn when the current one ends. Codex's own thread queue is experimental and not used";
 function declaration(
   version: number,
   checkedAt: number,
@@ -120,7 +120,6 @@ function declaration(
 ): CapabilityDeclaration<"codex"> {
   const layers = ["configured", "installed", "authenticated", "model", "operation"] as const;
   const blocked = layers.find((layer) => readiness[layer].state !== "yes");
-  // A row is judged on its own only after the checks it depends on have passed.
   const unavailable = (id: CapabilityId) =>
     ({
       kind: "unsupported",
@@ -130,9 +129,15 @@ function declaration(
           ? `Not verified because the ${blocked} check has not passed`
           : CODEX_UNAVAILABLE[id],
     }) as const;
-  const unsupported = unavailable("queueNextInput");
   const none = { receipt: "none", deduplicate: "none", query: "none" } as const;
-  const steer = { support: unsupported, readReceipt: "no", accepts: [] } as const;
+  const steer = {
+    support: {
+      kind: "unsupported",
+      reason: "Codex cannot restart a running turn with new input",
+    },
+    readReceipt: "no",
+    accepts: [],
+  } as const;
   const request = { afterSessionLoss: "notResumable" } as const;
   return {
     family: "codex",
@@ -146,11 +151,13 @@ function declaration(
           const loss = substitutes.get(id);
           return [
             id,
-            supported.has(id)
-              ? { kind: "native" }
-              : loss !== undefined && !blocked
-                ? { kind: "substitute", reason: loss }
-                : unavailable(id),
+            id === "queueNextInput" && supported.has("startSession") && !blocked
+              ? { kind: "substitute", reason: queueSubstitute }
+              : supported.has(id)
+                ? { kind: "native" }
+                : loss !== undefined && !blocked
+                  ? { kind: "substitute", reason: loss }
+                  : unavailable(id),
           ];
         }),
       ),
@@ -158,7 +165,17 @@ function declaration(
     input: { ...none, receipt: "proof" },
     answer: none,
     steering: {
-      queueNext: steer,
+      queueNext: supported.has("startSession")
+        ? {
+            support: { kind: "substitute", reason: queueSubstitute },
+            readReceipt: "no",
+            accepts: [
+              "text",
+              ...(supported.has("submitImageInput") ? (["image"] as const) : []),
+              "file",
+            ],
+          }
+        : { ...steer, support: unavailable("queueNextInput") },
       insertCurrent: supported.has("steerCurrentRound")
         ? { support: { kind: "native" }, readReceipt: "no", accepts: steerAccepts }
         : steer,
@@ -174,8 +191,9 @@ function declaration(
     childWork,
   };
 }
-const pageSchema = v.object({
-  nextCursor: v.nullable(v.string()),
+const tierSchema = v.optional(v.array(v.union([v.string(), v.object({ id: v.string() })])));
+export const modelPageSchema = v.object({
+  nextCursor: v.nullish(v.string(), null),
   data: v.array(
     v.object({
       id: v.string(),
@@ -183,9 +201,8 @@ const pageSchema = v.object({
       displayName: v.string(),
       isDefault: v.boolean(),
       supportedReasoningEfforts: v.array(v.object({ reasoningEffort: v.string() })),
-      supportedServiceTiers: v.optional(
-        v.array(v.union([v.string(), v.object({ id: v.string() })])),
-      ),
+      serviceTiers: tierSchema,
+      supportedServiceTiers: tierSchema,
       unavailableReason: v.optional(v.nullable(v.string())),
     }),
   ),
@@ -200,8 +217,8 @@ export async function listModels(
   let cursor: string | null = null;
   do {
     beforePage();
-    const page: v.InferOutput<typeof pageSchema> = v.parse(
-      pageSchema,
+    const page: v.InferOutput<typeof modelPageSchema> = v.parse(
+      modelPageSchema,
       await rpc.request("model/list", { cursor, limit: 100 }),
     );
     for (const m of page.data) {
@@ -211,10 +228,11 @@ export async function listModels(
           kind: "enum",
           values: m.supportedReasoningEfforts.map((r) => r.reasoningEffort),
         };
-      if (m.supportedServiceTiers?.length)
+      const tiers = m.serviceTiers?.length ? m.serviceTiers : m.supportedServiceTiers;
+      if (tiers?.length)
         options.serviceTier = {
           kind: "enum",
-          values: m.supportedServiceTiers.map((t) => (typeof t === "string" ? t : t.id)),
+          values: tiers.map((t) => (typeof t === "string" ? t : t.id)),
         };
       models.push({
         id: m.id,
@@ -259,7 +277,6 @@ export async function openThread(
   mode: PermissionMode = "ask",
   resume: NativeSessionId | null = null,
   historyRoot: string | null = null,
-  /** Declared only on a new thread, and only after the experimental API was opted into. */
   dynamicTools: readonly object[] | null = null,
 ) {
   const { effort, serviceTier } = model.options;
@@ -363,9 +380,7 @@ async function basicMethods(launch: Launch) {
     async function methods(file: string) {
       const schema = object(JSON.parse(await readFile(join(dir, file), "utf8")));
       const names = new Set<string>();
-      /** Every `type` tag a variant in this file declares, such as an item or input kind. */
       const tags = new Set<string>();
-      /** The input kinds each request accepts in `params.input`. */
       const inputs = new Map<string, Set<string>>();
       function resolveRef(raw: unknown): Record<string, unknown> {
         let node = object(raw);
@@ -486,8 +501,11 @@ async function version(launch: Launch) {
     timeout: 10000,
   });
   const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
-  return code === 0 ? (/\b(\d+\.\d+\.\d+)\b/.exec(out)?.[1] ?? null) : null;
+  return code === 0 ? codexVersionOf(out) : null;
 }
+export const codexVersionOf = (out: string) =>
+  /(?<![\w.])(\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)(?![\w.-])/.exec(out)?.[1] ??
+  null;
 export function accountFingerprint(result: Record<string, unknown>) {
   return new Bun.CryptoHasher("sha256").update(canonicalJson(result.account)).digest("hex");
 }
@@ -512,6 +530,7 @@ export async function probeCodex(
     operation: unknown,
   };
   let quotaAccount: string | null = null;
+  let accountName: string | null = null;
   let accountContext: string | null = null,
     nativeHome: string | null = null;
   let binaryVersion: string | null = null,
@@ -528,6 +547,7 @@ export async function probeCodex(
     binaryVersion,
     accountContext,
     quotaAccount,
+    accountName,
     attemptedAt,
     authenticationReason,
     nativeHome,
@@ -554,13 +574,16 @@ export async function probeCodex(
     binaryVersion = await version(launch);
     if (authorize() && binaryVersion && Bun.semver.order(binaryVersion, "0.149.0") < 0)
       binaryVersion = await version(launch);
-    readiness.installed = verified("yes");
-  } catch {
+  } catch {}
+  if (!binaryVersion) {
     readiness.installed = verified("no");
     return result();
   }
+  readiness.installed = verified("yes");
   if (binaryVersion && Bun.semver.order(binaryVersion, "0.159.0") < 0)
     versionAdvisory = "Recommended Codex version is 0.159.0 or newer";
+  else if (binaryVersion?.includes("-"))
+    versionAdvisory = `Codex ${binaryVersion} is a pre-release build, not a release`;
   if (binaryVersion && Bun.semver.order(binaryVersion, "0.149.0") < 0) {
     compatibilityAdvisory = "broken";
     readiness.operation = verified("no");
@@ -595,6 +618,8 @@ export async function probeCodex(
       throw new Error("Invalid Codex account");
     accountContext = accountFingerprint(a);
     quotaAccount = verifiedQuotaAccount(a);
+    const email = a.account === null ? undefined : object(a.account).email;
+    accountName = typeof email === "string" && email !== "" ? email : null;
     readiness.authenticated = verified(
       a.account === null ? (a.requiresOpenaiAuth === false ? "yes" : "no") : "yes",
     );
@@ -634,14 +659,10 @@ export async function probeCodex(
       supported.add("rollbackRounds");
     if (methods.requests.has("thread/fork")) supported.add("forkAtRound");
     if (methods.requests.has("thread/compact/start")) supported.add("compactContext");
-    // A clear is the verified `thread/start` this probe has just exercised.
     supported.add("clearSession");
-    // The directory and the variables the probe itself ran with are the ones a session gets.
     supported.add("configureWorkspace");
     supported.add("configureEnvironment");
-    // Failures are classed from `codexErrorInfo` on the turn end and on a refused request.
     supported.add("classifyErrors");
-    // `turn/start` carries the model and its options, so a change applies from the next turn.
     supported.add("changeModel");
     supported.add("setModelOptions");
     if (reg.driver.configurationRoot && nativeHome === reg.driver.configurationRoot)
@@ -668,7 +689,6 @@ export async function probeCodex(
     if (methods.notices.has("turn/plan/updated")) supported.add("updatePlan");
     if (items.has("collabAgentToolCall") || items.has("subAgentActivity"))
       supported.add("reportChildWork");
-    // Dynamic tools are experimental: declared on `thread/start` and called back as `item/tool/call`.
     if (methods.server.has("item/tool/call")) supported.add("provideTools");
     if (methods.server.has("item/tool/requestUserInput"))
       substitutes.set(

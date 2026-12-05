@@ -12,10 +12,11 @@ export function fixtureSession(
   epoch: string,
   key = `fake-key-${device}`,
   detail = false,
+  minor = detail ? 2 : 0,
 ) {
   const principal = { kind: "device", id: "person-lee", ownerId: "person-lee", deviceId: device };
   const signer = { kind: "device", deviceId: device, keyId: key };
-  const version = { major: 1, minor: detail ? 2 : 0 },
+  const version = { major: 1, minor },
     features = [
       "perStreamFlowControl",
       "binaryContentChunks",

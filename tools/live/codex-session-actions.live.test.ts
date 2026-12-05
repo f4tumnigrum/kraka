@@ -30,7 +30,6 @@ test(
         permissionChange: "nextTurn",
         snapshot: { permission: { selected: "ask" } },
       });
-      // A peer without the optional methods still publishes all 46 rows, each with its own reason.
       const rows = Object.entries(instance.refreshed.snapshot?.matrix ?? {});
       expect(rows).toHaveLength(46);
       for (const [, row] of rows)
@@ -49,7 +48,6 @@ test(
         s.action(first.turn.handle, "callback");
         const opened = await s.event("callback-opened");
         const todo = await device.todos.until((t) => t.state.kind === "open");
-        // The steer names the turn that is actually running the tool.
         accepted(
           (
             await s.client.send("input.steer", {
@@ -75,7 +73,6 @@ test(
             )
           ).steering,
         ).toMatchObject([{ state: "pending", submission: "submitted" }]);
-        // The model and policy change while the approval is still open.
         const model = { id: "other", options: { effort: "medium", serviceTier: "default" } };
         await instance.configure("2", {
           model,
@@ -86,7 +83,6 @@ test(
           permissionChange: "nextTurn",
           snapshot: { permission: { ceiling: "edits", selected: "edits" } },
         });
-        // The request issued earlier is answered on its own callback, under its own reviewer.
         expect(todo.state).toMatchObject({ route: { kind: "live", subject: "approval" } });
         accepted(
           await device.rpc("todo.decide", {
@@ -110,7 +106,6 @@ test(
         expect(s.events.items.filter((e) => e.event === "opened")).toMatchObject([
           { model: "gpt-5.4", approvalPolicy: "untrusted", effort: "medium", serviceTier: null },
         ]);
-        // The next turn opens with the new model, options and policy, as the boundary said.
         const since = s.events.items.length;
         const next = accepted(
           (await s.client.send("thread.start", { ...s.f.payload, content: text("command") }))
@@ -184,8 +179,6 @@ test(
       }
       expect(nativeHistory(s, source).turns).toEqual(roots);
 
-      // Fork the middle turn. The child keeps the first two turns and names its source.
-      // A paired device sends the child's first input: the fork checks that author's access.
       const parent = await s.rollbackReader(first.threadId);
       const fork = accepted(
         await parent.rpc("thread.fork", {
@@ -224,7 +217,6 @@ test(
       const done = await finished(childReader, input.roundId);
       expect(nativeHistory(s, turn.session).turns).toEqual([...roots.slice(0, 2), turn.root]);
 
-      // The source binding is still usable after the fork.
       since = s.events.items.length;
       const again = accepted(
         (await s.input(first.threadId, "fourth turn")).receipt,
@@ -235,7 +227,6 @@ test(
       s.action(fourth.handle, "finish");
       await finished(reader, again.roundId);
 
-      // A conversation-only rewind of the child. Without native support it is refused unsent.
       const sentinel = join(s.f.cwd, "sentinel.txt");
       writeFileSync(sentinel, "kept bytes");
       const target = {
@@ -314,7 +305,6 @@ test(
           version: "1",
           state: { kind: "accepted" },
         });
-        // The empty reply has arrived. The item completion and the maintenance turn end are held.
         expect(await s.event("compact-started")).toMatchObject({
           session: first.turn.session,
           root: first.turn.root,
@@ -322,10 +312,8 @@ test(
         const seen = (deliveryId: string, kind: string) =>
           second.operations.until((o) => o.deliveryId === deliveryId && o.state.kind === kind);
         expect(await seen(compact.deliveryId, "accepted")).toMatchObject({ version: "1" });
-        // The turn ends without its item proof, so this delivery's outcome is unknown.
         s.action(first.turn.handle, "compact-turn-end");
         expect(await seen(compact.deliveryId, "unknown")).toMatchObject({ version: "2" });
-        // Both terminal facts arrive late, then once more.
         s.action(first.turn.handle, "compact-proof");
         s.action(first.turn.handle, "compact-proof");
         const completed = await seen(compact.deliveryId, "completed");
@@ -333,7 +321,6 @@ test(
           version: "3",
           state: { acceptedAt: compact.state.acceptedAt, summary: null, firstKeptEntryId: null },
         });
-        // A repeated snapshot replaces the last one. Counters are never summed.
         for (const action of ["usage-first", "usage-first", "usage-second"])
           s.action(first.turn.handle, action);
         s.action(first.turn.handle, "finish");
@@ -365,7 +352,6 @@ test(
         expect(
           second.operations.items.filter((o) => o.deliveryId === compact.deliveryId).at(-1),
         ).toEqual(completed);
-        // The compact kept its session. Instructions Codex cannot honor never reach the peer.
         let since = s.events.items.length;
         const kept = accepted((await s.input(first.threadId, "command")).receipt, "inputScheduled");
         const sameSession = await s.event("turn", since);
@@ -387,7 +373,6 @@ test(
         );
         expect(nativeCalls(s, "thread/compact/start")).toHaveLength(1);
 
-        // Clear under a new command. Its fresh binding is held before the conditional write.
         writeFileSync(join(s.state, "hold-binding-commit"), "");
         since = s.events.items.length;
         const clear = accepted(
@@ -412,7 +397,6 @@ test(
         });
         expect(nativeHistory(s, fresh.session).turns).toEqual([]);
 
-        // The next input is a fresh-context round on that thread, in the original directory.
         since = s.events.items.length;
         const next = accepted((await s.input(first.threadId, "command")).receipt, "inputScheduled");
         const turn = await s.event("turn", since);
@@ -427,7 +411,6 @@ test(
           (r) => r.id === next.roundId && r.attempt.phase.kind === "finished",
         );
         expect(nativeHistory(s, fresh.session).turns).toEqual([turn.root]);
-        // Earlier host rounds and the old native history are still there.
         expect((await s.client.readInputHistory(first.threadId)).rounds.map((r) => r.id)).toEqual(
           expect.arrayContaining([first.roundId, kept.roundId, next.roundId]),
         );

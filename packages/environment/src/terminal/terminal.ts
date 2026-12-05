@@ -15,7 +15,6 @@ import {
 } from "@kraka/protocol";
 import { ok, reject, unexpected, type TransitionResult } from "../store/result";
 
-/** Retain the most recent 8 MiB or 5,000 newline-delimited spans, whichever fits less. Replay begins at a safe sequence boundary. */
 export const TERMINAL_HISTORY_LIMITS = { bytes: 8 * 1024 * 1024, lines: 5000 } as const;
 const zero = v.parse(TerminalOffsetSchema, "0");
 const offset = (value: bigint) => v.parse(TerminalOffsetSchema, String(value));
@@ -35,7 +34,6 @@ export function effectiveTerminalSize(
   );
 }
 
-/** One table belongs to one authorized terminal generation. Detach removes exactly that viewer's grid. */
 export function updateTerminalViewers(
   viewers: ReadonlyMap<SubscriptionId, TerminalGrid>,
   fallback: TerminalGrid,
@@ -50,7 +48,6 @@ export function updateTerminalViewers(
   return { viewers: next, grid: effectiveTerminalSize([...next.values()], fallback) };
 }
 
-/** Only this viewer skips [sent, resume). The durable shell head can be further ahead. */
 export function terminalGap(
   viewer: Pick<TerminalGap, "terminalId" | "generation" | "threadId" | "subscriptionId">,
   sent: TerminalOffset,
@@ -75,7 +72,6 @@ export function terminalGap(
   };
 }
 
-/** The environment process owns the Bun.Terminal handle; each new shell gets a fresh generation. */
 export function startTerminal(address: TerminalAddress, grid: TerminalGrid): TerminalSession {
   return {
     threadId: address.threadId,
@@ -156,13 +152,11 @@ export function transitionTerminal(
   }
 }
 
-/** Only an in-process environment session retains this handle. Journal generations outlive it. */
 export type LiveTerminal = {
   session: Extract<TerminalSession, { kind: "running" }>;
   pty: Bun.Terminal;
 };
 
-/** Evaluate after resolving effective object rights. A read-only viewer cannot reuse another session's grant. */
 export function acceptsTerminalInput(
   session: TerminalSession,
   owner: EnvironmentSessionId,

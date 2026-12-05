@@ -7,8 +7,14 @@ import {
   type NativeItemId,
 } from "@kraka/protocol";
 import type { EnvironmentStore } from "../store/store";
-export function turnContent(store: EnvironmentStore, round: Round, instanceId: ExecutorInstanceId) {
+export function turnContent(
+  store: Pick<EnvironmentStore, "db" | "sync">,
+  round: Pick<Round, "id" | "threadId">,
+  instanceId: ExecutorInstanceId,
+  now: () => number = Date.now,
+) {
   const items = new Map<NativeItemId, Message>();
+  let floor = Number.NEGATIVE_INFINITY;
   const append = (item: NativeItemId, text: string, final: string | null) => {
     const previous = items.get(item);
     const message = v.parse(MessageSchema, {
@@ -19,6 +25,8 @@ export function turnContent(store: EnvironmentStore, round: Round, instanceId: E
       text: final ?? (previous?.text ?? "") + text,
       references: [],
       attachments: [],
+      createdAt: previous ? previous.createdAt : Math.max(now(), floor + 1),
+      nativeItemId: item,
       version: String(BigInt(previous?.version ?? 0) + 1n),
     });
     store.db.transaction(() => {
@@ -33,5 +41,8 @@ export function turnContent(store: EnvironmentStore, round: Round, instanceId: E
   };
   return Object.assign(append, {
     text: () => Array.from(items.values(), (message) => message.text).join("\n"),
+    after: (at: number) => {
+      floor = Math.max(floor, at);
+    },
   });
 }

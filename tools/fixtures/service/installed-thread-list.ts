@@ -5,10 +5,6 @@ import { openAccessHost } from "@kraka/daemon/testing";
 import { disposableRelease, type hostRelease, startInstalled } from "../common/installed";
 import { seed } from "./service-client";
 
-/**
- * One installed release whose foreground daemon serves a seeded project: the owner device of the
- * installed CLI is registered on that project, which holds one thread and `extra` more.
- */
 export async function withInstalledThreads(
   artifact: Awaited<ReturnType<typeof hostRelease>>,
   extra: number,
@@ -18,9 +14,7 @@ export async function withInstalledThreads(
     threadId: string;
     endpoint: string;
     deviceDirectory: string;
-    /** The end of what the daemon wrote to stderr so far. */
     daemonLog(): string;
-    /** Runs the installed program as the registered CLI device and returns what it printed. */
     cli(...args: string[]): Promise<{ code: number; stdout: string; stderr: string }>;
   }) => Promise<void>,
 ) {

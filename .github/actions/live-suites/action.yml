@@ -7,7 +7,6 @@ runs:
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash -e {0}' }}
       run: bun tools/live/run-live.ts default
     - name: Live suites using Bash
-      # Runs after a failure in the step above, so one run reports every failing suite.
       if: ${{ !cancelled() }}
       shell: bash
       run: bun tools/live/run-live.ts bash

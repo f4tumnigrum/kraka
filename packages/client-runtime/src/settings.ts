@@ -14,7 +14,6 @@ import {
   type SettingWrite,
 } from "@kraka/protocol";
 
-/** Device preferences use their local field version. They are never input to checkout resolution. */
 export function readDeviceSetting(row: DeviceSettingRow) {
   const definition = deviceSettings.find((d) => d.name === row.field);
   if (!definition) throw new Error("Missing device setting definition");
@@ -34,7 +33,6 @@ export function readDeviceSetting(row: DeviceSettingRow) {
   };
 }
 
-/** The device store retains reset versions, including when the field has no explicit choice. */
 export interface DeviceSettingsStore {
   read(field: DeviceSettingRow["field"]): Promise<DeviceSettingRow>;
   write(
@@ -54,7 +52,6 @@ export type SettingWriteMember = { commandId: CommandId; edit: SettingWrite } & 
   | { kind: "failed"; receipt: Exclude<CommandReceipt, { kind: "accepted" }> }
 );
 export type SettingWriteBatch = ReadonlyMap<EnvironmentId, readonly SettingWriteMember[]>;
-/** Freeze every selected member, including disconnected environments, before dispatch starts. */
 export function prepareSettingWrites(
   writes: readonly { commandId: CommandId; edit: SettingWrite }[],
 ): SettingWriteBatch {
@@ -86,7 +83,6 @@ export function matchesSettingRead(
   );
 }
 
-/** Persist checking before sending. An interrupted send stays checking against the original command ID. */
 export function advanceSettingWrite(
   member: SettingWriteMember,
   event: SettingWriteObservation,

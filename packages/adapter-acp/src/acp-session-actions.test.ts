@@ -65,7 +65,6 @@ const update = (sessionId: string, body: object) => ({
   params: { sessionId, update: body },
 });
 
-/** An in-memory agent. `answer` returns the frames it writes for one line it read. */
 function agent(
   capabilities: object,
   answer: (frame: Frame, push: (frame: unknown) => void) => unknown[] | null = () => null,
@@ -118,9 +117,7 @@ function agent(
     async close(connection) {
       try {
         connections.get(connection)?.close();
-      } catch {
-        /* Already closed. */
-      }
+      } catch {}
       return { kind: "ok", value: undefined };
     },
   };
@@ -132,8 +129,8 @@ function agent(
     methods: () => sent.flatMap((f) => (f.method ? [f.method] : [])),
   };
 }
-function negotiated(capabilities: Parameters<typeof negotiate>[0]["agentCapabilities"]) {
-  return negotiate({ agentCapabilities: capabilities, authMethods: [] });
+function negotiated(capabilities: object) {
+  return negotiate({ protocolVersion: 1, agentCapabilities: capabilities, authMethods: [] });
 }
 const baseline = negotiated({ loadSession: false });
 const capable = negotiated({
@@ -211,13 +208,17 @@ test("A missing optional boolean is false and an empty object enables its capabi
     manualCompact: null,
   });
   const peer = v.parse(
-    v.object({ agentCapabilities: v.any(), authMethods: v.optional(v.array(v.any()), []) }),
+    v.object({
+      protocolVersion: v.number(),
+      agentCapabilities: v.any(),
+      authMethods: v.optional(v.array(v.any()), []),
+    }),
     {
+      protocolVersion: 1,
       agentCapabilities: {
         loadSession: false,
         sessionCapabilities: { resume: {}, list: {} },
         promptCapabilities: { image: false, embeddedContext: true },
-        // An unregistered vendor entry and a malformed registered one raise nothing.
         _meta: { "other.vendor": { manualCompact: {} }, "kraka.dev": { manualCompact: true } },
       },
     },
@@ -286,7 +287,6 @@ test("Every one of the 46 rows carries a loss or a reason for each profile", () 
   ];
   expect<string[]>(kinds(capable, shared)).toEqual(expected);
   expect<string[]>(kinds(baseline, shared)).toEqual(expected);
-  // A resume-only peer cannot supply history: listing and loading are separate promises.
   const resumeOnly = acpDeclaration(
     negotiated({ loadSession: false, sessionCapabilities: { resume: {} } }),
     1,
@@ -300,7 +300,6 @@ test("Every one of the 46 rows carries a loss or a reason for each profile", () 
 }, 30000);
 
 test("A listed command needs a completion condition.", async () => {
-  // The peer names a compact command and compacts on its own, but offers no manual operation.
   const peer = agent({});
   const s = await session(peer, baseline);
   const sessionId = String(s.session.nativeSessionId);
@@ -326,7 +325,6 @@ test("A listed command needs a completion condition.", async () => {
     const prompt = peer.sent.find((f) => f.method === "session/prompt");
     peer.push({ jsonrpc: "2.0", id: prompt?.id, result: { stopReason: "end_turn" } });
     const payloads = [await s.next(), await s.next(), await s.next(), await s.next()];
-    // The automatic compaction is session activity. The prompt's own result ends only the round.
     expect(payloads.map((p) => p.kind)).toEqual([
       "sessionObservation",
       "sessionObservation",
@@ -368,13 +366,11 @@ test("A listed command needs a completion condition.", async () => {
       },
     );
     expect(refused).toMatchObject({ kind: "rejected", reason: "unsupported" });
-    // Nothing manual was written, and no update was published as a manual result.
     expect(peer.methods()).toEqual(["initialize", "session/new", "session/prompt"]);
     expect(s.seen.some((e) => e.payload.kind === "contextOperation")).toBe(false);
   } finally {
     await s.close();
   }
-  // A summary handoff is a substitute only when the user enabled it, and it names its loss.
   const permit = { instanceId: instance.instanceId, capability: "compactContext" as const };
   const binding = { ...instance, nativeSessionId: id(NativeSessionIdSchema, "s"), epoch: 1 };
   expect(
@@ -387,7 +383,6 @@ test("A listed command needs a completion condition.", async () => {
       selectedFallback: "summaryHandoff",
     }),
   ).toMatchObject({ kind: "substitute", loss: expect.stringContaining("hidden context") });
-  // Instructions the extension does not take are refused before any write.
   expect(
     planManualCompact({
       binding,
@@ -398,7 +393,6 @@ test("A listed command needs a completion condition.", async () => {
       selectedFallback: null,
     }),
   ).toMatchObject({ kind: "refused", reason: "unsupported" });
-  // An automatic summary cannot be assigned to a pending manual operation of another ID.
   const pending = translateAcpCompaction(
     {
       kind: "requested",
@@ -443,7 +437,6 @@ test("A missing image capability does not discard an attachment.", async () => {
       version: id(ObjectVersionSchema, "1"),
     };
     const carrier = { reference, path, mediaType: "image/png", byteLength: bytes.length, digest };
-    // The text-only peer has no accessible link for an image, so the input is refused whole.
     const text = agent({});
     const refusedSession = await session(text, baseline);
     try {
@@ -470,12 +463,10 @@ test("A missing image capability does not discard an attachment.", async () => {
           message: expect.stringMatching(/image|carrier/i),
         });
       }
-      // No truncated prompt reached the peer.
       expect(text.methods()).toEqual(["initialize", "session/new"]);
     } finally {
       await refusedSession.close();
     }
-    // The capable peer receives the stored bytes, unchanged.
     const image = agent({ promptCapabilities: { image: true } });
     const sent = await session(image, capable);
     try {
@@ -502,7 +493,6 @@ test("A missing image capability does not discard an attachment.", async () => {
     } finally {
       await sent.close();
     }
-    // A file travels as a resource link on any peer, with the limitation recorded as a path.
     const file = {
       ...carrier,
       reference: { ...reference, kind: "file" as const },
@@ -514,7 +504,6 @@ test("A missing image capability does not discard an attachment.", async () => {
       kind: "ok",
       blocks: [{ type: "resource_link", mimeType: "application/pdf", size: bytes.length }],
     });
-    // Embedded context carries the bytes themselves.
     const embedding = { image: false, embeddedContext: true };
     expect(
       await acpAttachmentBlocks({ attachments: [file.reference] }, [file], embedding),
@@ -522,7 +511,6 @@ test("A missing image capability does not discard an attachment.", async () => {
       kind: "ok",
       blocks: [{ type: "resource", resource: { blob: bytes.toString("base64") } }],
     });
-    // Bytes that no longer match the upload are never sent.
     writeFileSync(path, Buffer.from(bytes).fill(0));
     expect(
       await acpAttachmentBlocks({ attachments: [reference] }, [carrier], capable),
@@ -580,10 +568,8 @@ test("Loading history cannot reopen an approval.", async () => {
   const loaded = negotiated({ loadSession: true, sessionCapabilities: { list: {} } });
   const s = await session(peer, loaded, { resume: saved });
   try {
-    // History loading is tracked apart from live prompts and approvals.
     expect(s.handle.history).toEqual({ replayed: 4, cursor: expect.any(String) });
     expect(s.handle.operations).toEqual({ prompt: null, compact: [], clear: null });
-    // The replayed permission request was answered as not supported, never opened and never run.
     expect(peer.sent.find((f) => f.id === 91 && !f.method)).toMatchObject({
       error: { code: -32601 },
     });
@@ -603,7 +589,6 @@ test("Loading history cannot reopen an approval.", async () => {
     });
     expect(answer).toMatchObject({ kind: "rejected", reason: "requestExpired" });
     await s.close();
-    // The closed stream held no live request, tool or content event from the replay.
     const rest: string[] = [];
     for await (const event of s.adapter.events(s.session, null)) rest.push(event.payload.kind);
     expect(rest).toEqual([]);
@@ -611,7 +596,6 @@ test("Loading history cannot reopen an approval.", async () => {
   } finally {
     await s.close();
   }
-  // The device reads the same history as visible messages only.
   const page = await discoverAcpHistory(peer.transport, launch, {
     kind: "discover",
     instance,
@@ -683,7 +667,6 @@ test("Late evidence settles only the original operation.", async () => {
     };
     const unknown = step(accepted, observe({ kind: "unknown", observedAt: 20 }));
     expect(unknown).toMatchObject({ version: "2", state: { kind: "unknown", acceptedAt: 10 } });
-    // A transition time before acceptance is refused.
     expect(
       transitionContextOperation(accepted, observe({ kind: "unknown", observedAt: 9 })),
     ).toMatchObject({
@@ -700,7 +683,6 @@ test("Late evidence settles only the original operation.", async () => {
         version: "3",
         state: { ...terminal, acceptedAt: 10 },
       });
-      // An identical replay keeps the first result and its version.
       expect(step(settled, observe(terminal))).toBe(settled);
       const rejected = [
         [
@@ -723,12 +705,10 @@ test("Late evidence settles only the original operation.", async () => {
           kind: "rejected",
           reason,
         });
-      // One unchanged terminal result reads back after the rejected updates.
       expect(step(settled, observe(terminal))).toEqual(settled);
     }
   }
 
-  // The adapter keeps the proved condition with the pending delivery through a lost reply.
   const peer = agent({ _meta: { "kraka.dev": { manualCompact: {} } } }, (frame) =>
     frame.method === manualCompactMethod ? [] : null,
   );
@@ -750,7 +730,6 @@ test("Late evidence settles only the original operation.", async () => {
     const request = peer.sent.find((f) => f.method === manualCompactMethod);
     expect(request?.params).toEqual({ sessionId, compactionId: deliveryId, instructions: null });
     expect(s.handle.operations.compact).toEqual([deliveryId]);
-    // An unrelated automatic compaction leaves it open. A foreign session's proof does too.
     peer.push(
       update(sessionId, {
         sessionUpdate: "compaction_update",
@@ -767,7 +746,6 @@ test("Late evidence settles only the original operation.", async () => {
     );
     expect((await s.next()).kind).toBe("sessionObservation");
     expect(s.handle.operations.compact).toEqual([deliveryId]);
-    // The matching proof arrives twice. It settles the delivery once.
     const proof = update(sessionId, {
       sessionUpdate: "compaction_update",
       compactionId: deliveryId,
@@ -787,7 +765,6 @@ test("Late evidence settles only the original operation.", async () => {
       },
     });
     expect(s.handle.operations.compact).toEqual([]);
-    // A repeated delivery ID is never written a second time.
     expect(
       await s.invoke({
         kind: "service",
@@ -830,7 +807,6 @@ test("Clear asks the same connection for a different nonempty session", async ()
     kind: "failed",
     reason: "notAuthenticated",
   });
-  // The baseline peer cannot resume, and a clear does not need it to.
   let held: Frame | null = null;
   const peer = agent({}, (frame) => {
     if (frame.method !== "session/new") return null;
@@ -849,7 +825,6 @@ test("Clear asks the same connection for a different nonempty session", async ()
       threadId,
       deliveryId,
     });
-    // While the reply is held the operation is only accepted.
     expect(clear).toMatchObject({
       kind: "ok",
       value: {
@@ -871,7 +846,6 @@ test("Clear asks the same connection for a different nonempty session", async ()
       },
     });
     expect(peer.methods()).toEqual(["initialize", "session/new"]);
-    // A session opened only to clear accepts no prompt.
     expect(
       await s.invoke({
         kind: "deliverInput",
@@ -931,7 +905,6 @@ test("A handoff writes the visible history with the new session's first prompt",
         },
       },
     });
-    // Nothing is written until the first prompt carries it.
     expect(peer.methods()).toEqual(["initialize", "session/new"]);
     await s.invoke({
       kind: "deliverInput",
@@ -946,7 +919,6 @@ test("A handoff writes the visible history with the new session's first prompt",
       }),
       peer.sent.find((f) => f.method === "session/prompt")?.params,
     ).prompt;
-    // The substitute states exactly what was left out.
     expect(prompt[0].text).toContain("2 earlier items were left out.");
     expect(prompt[0].text).toContain("Tool state, reasoning and attachments were not carried.");
     expect(prompt[0].text).toContain("User: Name the moss.\n\nAssistant: Sphagnum.");
@@ -982,7 +954,6 @@ test("A peer that answers Method not found narrows only its own session", async 
       }),
     ).toMatchObject({ kind: "rejected", reason: "unsupported" });
     expect(peer.methods().filter((m) => m === manualCompactMethod)).toHaveLength(1);
-    // The basic turn still runs on the narrowed session.
     expect(
       await s.invoke({
         kind: "deliverInput",
@@ -1076,7 +1047,6 @@ test("The tool bridge signs each call with the attempt's key and admits only its
     const entry = bridge.server();
     expect(entry).toMatchObject({ name: "kraka", env: [{ name: acpToolRelayVariable }] });
     const token = (entry.env[0]?.value ?? "").split(":")[1];
-    // A connection without the session's token is closed and never answered.
     const stranger = await connect();
     const strangerClosed = Promise.withResolvers<void>();
     stranger.write(

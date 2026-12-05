@@ -21,7 +21,6 @@ import {
 } from "@kraka/protocol";
 import {
   firstPending,
-  promoteSessionObservation,
   recordAdapterActivity,
   transitionRound,
   type AdapterCommand,
@@ -30,6 +29,8 @@ import {
 import { ThreadJournal } from "@kraka/environment/testing";
 import { buildPiPeer, piFixture } from "../testing/pi-rpc";
 import { probePi } from "./discovery";
+import { parsePiLine } from "./native";
+import { piRequest } from "./translate";
 
 let dir: string, exe: string;
 beforeAll(async () => {
@@ -45,7 +46,6 @@ async function next(opened: Opened) {
   for (;;) {
     const ev = await opened.events.next();
     if (ev.done) throw Error("Pi stream ended early");
-    // The input receipt is read from the tree while the round runs. These cases follow the round.
     if (ev.value.payload.kind !== "deliveryReceived") return ev.value;
   }
 }
@@ -191,7 +191,7 @@ test("A dead callback cannot answer a new process", async () => {
     await f.close();
   }
 }, 30_000);
-test("Promotion preserves the observed timeline item", async () => {
+test("A Pi tool call inside a round becomes one tool activity in the thread journal", async () => {
   const f = await piFixture(exe, "beforeHistoryLink"),
     db = new Database(":memory:");
   try {
@@ -226,78 +226,30 @@ test("Promotion preserves the observed timeline item", async () => {
           },
           "owner",
         )
-        .rows.flatMap((r) =>
-          r.row.objectType === "timelineItem" && r.row.value.kind === "executorObservation"
-            ? [r.row.value]
-            : [],
-        );
+        .rows.flatMap((r) => (r.row.objectType === "timelineItem" ? [r.row.value.kind] : []));
     await h.prompt("observe");
-    expect((await next(h)).payload.kind).toBe("roundStarted");
-    const event = await next(h);
-    record(event);
-    const [original] = rows();
-    if (!original) throw Error("Missing persisted observation");
-    expect(original.assignment).toEqual({ kind: "session" });
-    expect(original.version).toBe(v.parse(ObjectVersionSchema, "1"));
-    f.release();
-    const proof = await next(h);
-    record(proof);
-    record(proof);
-    if (proof.payload.kind !== "sessionObservationLinked") throw Error("Expected history evidence");
-    const link = {
-      kind: "attempt" as const,
-      source: original.source,
-      attemptId: h.attemptId,
-      relationship: proof.payload.relationship,
-    };
-    const promoted = {
-      ...original,
-      version: v.parse(ObjectVersionSchema, "2"),
-      assignment: {
-        kind: "attempt",
-        attemptId: h.attemptId,
-        relationship: {
-          kind: "item",
-          nativeItemId: v.parse(NativeItemIdSchema, "assistant-native-8"),
-        },
+    const started = await next(h);
+    expect(started.payload.kind).toBe("roundStarted");
+    const tool = await next(h);
+    expect(tool.payload).toMatchObject({
+      kind: "toolActivity",
+      callId: "call-7",
+      phase: "started",
+      tool: { name: "read", hint: "read" },
+      input: { path: "private" },
+      relationship: {
+        kind: "root",
+        nativeRootTurnId:
+          started.payload.kind === "roundStarted" ? started.payload.nativeRootTurnId : null,
       },
-    } as const;
-    expect(rows()).toEqual([promoted]);
-    for (const change of [
-      { instanceId: v.parse(ExecutorInstanceIdSchema, "other") },
-      { nativeSessionId: v.parse(NativeSessionIdSchema, "other") },
-      { epoch: 99 },
-      { eventId: "other" },
-      { sourceId: "other" },
-    ]) {
-      expect(
-        promoteSessionObservation(original, { ...link, source: { ...original.source, ...change } }),
-      ).toEqual({ kind: "rejected", reason: "wrongAttempt" });
-    }
-    const linkedPayload = proof.payload;
-    const competing = v.parse(AttemptIdSchema, "foreign");
-    expect(
-      recordAdapterActivity(
-        journal,
-        { ...binding, attemptId: competing },
-        round,
-        { ...proof, payload: { ...linkedPayload, attemptId: competing } },
-        null,
-      ),
-    ).toBe("idConflict");
-    expect(rows()).toEqual([promoted]);
-    await f.adapter.close(h.session, "restart");
-    const reopened = await f.open(h.session.nativeSessionId);
+    });
+    expect(record(tool)).toBe("stored");
+    expect(record(tool)).toBe("unchanged");
+    expect(rows()).toEqual(["toolActivity"]);
     expect(() =>
-      recordAdapterActivity(
-        journal,
-        { ...reopened.session, attemptId: reopened.attemptId, threadId: thread.id },
-        round,
-        proof,
-        null,
-      ),
+      recordAdapterActivity(journal, { ...binding, epoch: 99 }, round, tool, null),
     ).toThrow("Foreign");
-    expect(rows()).toEqual([promoted]);
+    f.release();
   } finally {
     db.close(true);
     await f.close();
@@ -408,3 +360,49 @@ test("Probes and tool approval use the configured Pi process", async () => {
     await f.close();
   }
 }, 30_000);
+
+test("A Pi approval states the command or path it asks about, and a selection its options", () => {
+  const attemptId = v.parse(AttemptIdSchema, "attempt");
+  const ask = (fields: Record<string, unknown>) => {
+    const request = parsePiLine(
+      JSON.stringify({
+        type: "extension_ui_request",
+        id: "ui",
+        method: "confirm",
+        title: "Kraka mark command",
+        ...fields,
+      }),
+    );
+    if (request?.type !== "extension_ui_request") throw Error("Missing Pi request");
+    return piRequest(request, attemptId, "Kraka mark").body;
+  };
+  const unknown = { title: null, command: null, cwd: null, paths: [], reason: null };
+  expect(ask({ message: 'bash {"command":"bun test"}' })).toMatchObject({
+    kind: "approval",
+    tool: "command",
+    detail: { ...unknown, command: "bun test" },
+  });
+  expect(
+    ask({ title: "Kraka mark file", message: 'edit {"path":"notes/outline.md","edits":[]}' }),
+  ).toMatchObject({ tool: "file", detail: { ...unknown, paths: ["notes/outline.md"] } });
+  expect(ask({ message: "custom not-json" })).toMatchObject({ tool: "command", detail: unknown });
+  expect(ask({})).toMatchObject({ tool: "command", detail: unknown });
+  expect(ask({ method: "select", title: "Pick one", options: ["a", "b"] })).toEqual({
+    kind: "question",
+    questions: [
+      {
+        key: "ui",
+        text: "Pick one",
+        choices: ["a", "b"],
+        options: [
+          { label: "a", description: null },
+          { label: "b", description: null },
+        ],
+      },
+    ],
+  });
+  expect(ask({ title: "Proceed?" })).toEqual({
+    kind: "question",
+    questions: [{ key: "ui", text: "Proceed?", choices: ["yes", "no"] }],
+  });
+}, 30000);

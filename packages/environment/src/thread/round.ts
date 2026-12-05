@@ -49,7 +49,6 @@ function sameRoot(left: NativeRoot, right: NativeRoot) {
   return left.sessionId === right.sessionId && left.id === right.id;
 }
 
-/** Only a matching attempt and native root can close work. First observations retain their timestamps on replay. */
 export function transitionRound(
   attempt: RoundAttempt,
   event: RoundReport,
@@ -138,7 +137,6 @@ export function transitionRound(
         return reject("invalidState");
       return ok({ kind: "notDelivered", reason: event.reason, lateReceipt: null });
     case "absentAfterFence":
-      // The adapter must fence the old sender and cover all receipts before reporting absence.
       if (phase.kind !== "recovering" || phase.action !== "inspectInput")
         return reject("invalidState");
       return ok({ kind: "filed", gate: phase.gate });
@@ -209,7 +207,6 @@ export function transitionRound(
         phase.kind === "interrupted"
       )
         return reject("invalidState");
-      // A correlated native terminal response can be the first observation of this root.
       const seen = phase.kind === "unobserved" ? phase.seen : phase;
       const recorded = seen.kind === "working" || seen.kind === "root" ? seen : null;
       const root = recorded?.root.beganAt != null ? recorded.root : event.root;
@@ -254,7 +251,6 @@ export function transitionRound(
   }
 }
 
-/** The environment reuses the original ticket when recovery is safe. Query-only recovery waits for a receipt or fenced absence. */
 export function recoverInputDelivery(
   phase: RoundPhase,
   source: "person" | "automation",

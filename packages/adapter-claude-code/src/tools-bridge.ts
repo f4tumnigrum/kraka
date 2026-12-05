@@ -42,7 +42,6 @@ function known(name: string): name is keyof typeof EXECUTOR_TOOL_METHODS {
   return Object.hasOwn(EXECUTOR_TOOL_METHODS, name);
 }
 
-/** One signed connection to the environment's tool listener, under the grant of this attempt. */
 function signedClient(settings: v.InferOutput<typeof configuration>) {
   const key = createPrivateKey(settings.privateKey);
   const pending = new Map<string, ReturnType<typeof Promise.withResolvers<CommandReceipt>>>();
@@ -90,7 +89,6 @@ function signedClient(settings: v.InferOutput<typeof configuration>) {
     return opened.promise;
   }
   return {
-    /** Requests leave in sequence order. The receipt is the listener's own signed-path result. */
     send(method: string, payload: unknown, commandId: CommandReceipt["commandId"]) {
       const result = queue.then(async () => {
         const proof = await connect();
@@ -129,7 +127,6 @@ function signedClient(settings: v.InferOutput<typeof configuration>) {
   };
 }
 
-/** Serves the environment's tools to the CLI as one in-process MCP server over the SDK control channel. */
 export function claudeToolBridge(tools: readonly { name: string; configuration: unknown }[]) {
   const first = v.safeParse(configuration, tools[0]?.configuration);
   if (
@@ -179,7 +176,6 @@ export function claudeToolBridge(tools: readonly { name: string; configuration: 
         const request = v.safeParse(message, raw);
         if (!request.success || request.output.method === undefined) return;
         const { id, method, params } = request.output;
-        // A notification has no ID and takes no reply.
         if (id === undefined) return;
         const reply = (body: object) =>
           void transport.send(

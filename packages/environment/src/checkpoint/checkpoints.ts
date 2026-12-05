@@ -25,7 +25,6 @@ export type CaptureKey = Pick<CheckpointCapture, "id" | "roundId" | "attemptId">
 };
 export const CAPTURE_BOUNDARY_TIMEOUT_MS = 5000;
 export type Boundary = "before" | "after";
-/** Git writes this operation's private index and publishes its commit under the boundary ref. */
 export type CaptureWorkspace = {
   ref: string;
   privateIndexPath: string;
@@ -48,7 +47,6 @@ export function beginCapture(key: CaptureKey): CaptureState {
   return { key, kind: "before" };
 }
 
-/** A committed operation ID survives a restart. Removing a thread releases its refs; unreachable objects follow Git GC. */
 export function checkpointRef(
   key: Pick<CaptureKey, "environmentId" | "threadId" | "id" | "writer">,
   boundary: Boundary,
@@ -72,7 +70,6 @@ export function captureDirectory(
   boundary: Boundary,
   layout: CaptureLayout = "compact",
 ) {
-  // Scratch already lives under the writer state. Keep its address across ref-format upgrades.
   const { environmentId, threadId, id } = key;
   const ref = checkpointRef({ ...(environmentId && { environmentId }), threadId, id }, boundary);
   return layout === "legacy"
@@ -80,7 +77,6 @@ export function captureDirectory(
     : new Bun.CryptoHasher("sha256").update(ref).digest("hex");
 }
 
-/** Paths are relative to the environment's scratch root. Probe the published ref before repeating work on restart. */
 export function captureWorkspace(
   state: CaptureState,
   layout: CaptureLayout = "compact",
@@ -102,7 +98,6 @@ export function captureWorkspace(
 
 type Writer = Extract<FileOwnership, { kind: "observed" }>;
 export type PathObservation = Omit<Writer, "kind"> & { path: string };
-/** Observations cover this path in the same worktree between the two published boundaries. */
 export function attributeFile(
   path: string,
   observations: readonly PathObservation[],
@@ -140,7 +135,11 @@ export type CaptureEvent = { id: CaptureId; attemptId: AttemptId } & (
       point: PublishedBoundary;
       version: CheckpointCapture["version"];
       comparison:
-        | { kind: "compared"; files: readonly FileChange[] }
+        | {
+            kind: "compared";
+            files: readonly FileChange[];
+            lines?: { insertions: number; deletions: number } | null;
+          }
         | { kind: "unknown"; reason: string };
     }
   | {
@@ -151,7 +150,6 @@ export type CaptureEvent = { id: CaptureId; attemptId: AttemptId } & (
     }
 );
 
-/** Publishing and recording are separate. Recovery reads the same ref and feeds the same event back here. */
 export function transitionCapture(
   state: CaptureState,
   event: CaptureEvent,
@@ -179,7 +177,7 @@ export function transitionCapture(
         comparison.kind === "unknown"
           ? comparison
           : comparison.files.length
-            ? { kind: "changed" as const, fileCount: comparison.files.length }
+            ? { kind: "changed" as const, fileCount: comparison.files.length, ...comparison.lines }
             : { kind: "empty" as const };
       const result = {
         kind: "ready" as const,
@@ -268,7 +266,6 @@ export type RollbackEvent = {
   | Extract<RollbackPart, { kind: "succeeded" | "failed" | "unknown" }>
   | { kind: "verified"; finding: "applied" | "absentAfterFence" }
 );
-/** Each leg has its own effect identity (command ID, part). Reconcile an uncertain effect before another attempt. */
 export function transitionRollback(
   state: RollbackProgress,
   event: RollbackEvent,

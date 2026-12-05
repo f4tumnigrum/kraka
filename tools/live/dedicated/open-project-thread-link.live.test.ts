@@ -7,6 +7,7 @@
 //   "routed > 4. Follow-up (routed, J-3.5)",
 //   "routed > 5. Wrong identity (routed)"
 // ]
+import { openHostPage } from "../../fixtures/browser/host-page";
 import { describe, expect, test } from "bun:test";
 import { createHash, X509Certificate } from "node:crypto";
 import { realpathSync } from "node:fs";
@@ -59,13 +60,6 @@ import { approve } from "../../fixtures/common/paired-project";
 import { removeFixtureState } from "../../fixtures/shared/replay-process";
 import { remoteEnvironment } from "../../fixtures/ssh/ssh-route";
 
-// Five cases in two groups. The group defaults to native:
-//   bun test tools/live/dedicated/open-project-thread-link.live.test.ts
-//   KRAKA_LINK_CASES=routed bun test tools/live/dedicated/open-project-thread-link.live.test.ts   (Compose desktop peer)
-// The routed group always uses the installed Electron host of the Compose desktop peer. For the
-// native group KRAKA_LINK_DESKTOP=electron selects it, which only a CI job prepares. Without it the
-// native group drives the same main-process host without the Electron shell.
-// KRAKA_LINK_CASES=loopback rehearses the routed cases on loopback TLS with the installed Chrome.
 const selected = process.env.KRAKA_LINK_CASES ?? "native";
 if (selected !== "native" && selected !== "routed" && selected !== "loopback")
   throw Error("KRAKA_LINK_CASES must be native, routed or loopback");
@@ -76,11 +70,9 @@ const electron = routed || process.env.KRAKA_LINK_DESKTOP === "electron";
 if (electron && process.env.CI !== "true") throw Error("Electron runs only in CI");
 if (electron && selected === "loopback") throw Error("The loopback rehearsal has no Electron host");
 
-/** A new private directory under the system's temporary one, by its physical path. */
 const physicalTemp = async (prefix: string) =>
   realpathSync.native(await mkdtemp(join(tmpdir(), prefix)));
 
-/** Native turns the peer started, as its control channel reported them. */
 const nativeTurns = (host: LinkHost, text?: string) =>
   host.events.items.filter((e) => e.event === "turn" && (text === undefined || e.text === text))
     .length;
@@ -100,10 +92,6 @@ const linkRecord = v.object({
   threadId: v.optional(v.string()),
 });
 
-/**
- * Run a case body with its list of things to stop. Whatever happens, the clients stop first,
- * then the daemon and its children, and the case directory is removed last.
- */
 async function scoped(dir: string, body: (stops: Array<() => unknown>) => Promise<void>) {
   const stops: Array<() => unknown> = [];
   const failures: unknown[] = [];
@@ -130,19 +118,13 @@ async function scoped(dir: string, body: (stops: Array<() => unknown>) => Promis
 type NativeCase = {
   dir: string;
   host: LinkHost;
-  /** A short private directory per desktop profile, so its socket path fits the platform limit. */
   runtimeDir(name: string): Promise<string>;
-  /**
-   * Pair a new desktop profile on one project, optionally with a view of a second one, and
-   * launch it. No profile has a right at the environment.
-   */
   launch(
     profile: string,
     first: LinkDesktopInput["first"],
     access: { pairedOn: ProjectId; alsoViews?: ProjectId },
   ): Promise<LinkDesktop>;
 };
-/** One case: its own installation, state, clones, profiles and device registrations. */
 async function nativeCase(run: (f: NativeCase) => Promise<void>) {
   const dir = await physicalTemp("kraka-link-");
   await scoped(dir, async (stops) => {
@@ -168,7 +150,6 @@ async function nativeCase(run: (f: NativeCase) => Promise<void>) {
       },
       async launch(profile, first, access) {
         const profileDir = join(dir, profile);
-        // Each profile is its own device, paired through the product's pairing exchange.
         const registered = await host.pairProfileOn(profileDir, access.pairedOn);
         if (access.alsoViews)
           await host.grantProjectView(registered.principal.id, access.alsoViews);
@@ -190,7 +171,6 @@ async function nativeCase(run: (f: NativeCase) => Promise<void>) {
   });
 }
 
-/** Run the installed `kraka open` and read its one record, its diagnostics and its exit status. */
 async function kraka(host: LinkHost, runtimeDir: string, cwd: string, args: string[]) {
   const child = Bun.spawn([host.site.bin, "open", ...args], {
     cwd,
@@ -213,22 +193,18 @@ describe.skipIf(selected !== "native")("native", () => {
       const { host } = f;
       const E = host.identity.id,
         { A, B } = host.clones;
-      // J-1.1: the writable environment, B's record as registration returned it, and the instance.
       expect(host.projectB).toMatchObject({ environmentId: E, root: { realPath: B } });
       expect(host.projectA.root?.realPath).toBe(A);
-      // Both clones name the one origin they were cloned from, and so share a repository identity.
       expect(host.clones.origin(B)).toBe(host.clones.origin(A));
       expect(host.projectB.root?.repository).toEqual(host.projectA.root?.repository ?? null);
       expect(host.projectB.root?.origin).toEqual(host.projectA.root?.origin ?? null);
       expect(host.projectB.id).not.toBe(host.projectA.id);
-      // The enabled instance selected for B, by ID and label.
       expect(host.instance).toMatchObject({
         instanceId: "peer",
         displayName: "Peer",
         enabled: true,
       });
 
-      // The desktop is paired on project B alone: it reads B and B's thread, and nothing of A.
       const work = await host.threadInB();
       const desktop = await f.launch(
         "desktop-profile",
@@ -247,7 +223,6 @@ describe.skipIf(selected !== "native")("native", () => {
         hostEndpoint,
       );
       try {
-        // The acknowledgement is lost after the window accepted B. The command does not retry.
         relay.dropNextAcknowledgement();
         const lost = await kraka(host, relayDir, dirname(B), ["B"]);
         expect(lost.record.kind).toBe("unconfirmed");
@@ -261,7 +236,6 @@ describe.skipIf(selected !== "native")("native", () => {
           directory: B,
         });
         const accepted = await desktop.until({ kind: "projectOpened" });
-        // The exact request ID and bytes again, on the host's own endpoint.
         const replayed = await submitOpenBytes(hostEndpoint, exchange.request);
         expect(replayed).toEqual({
           kind: "opened",
@@ -269,7 +243,6 @@ describe.skipIf(selected !== "native")("native", () => {
           environmentId: E,
           projectId: host.projectB.id,
         });
-        // Counts are read after the final matching reply.
         const event = {
           requestId: lost.record.requestId,
           environmentId: E,
@@ -284,12 +257,10 @@ describe.skipIf(selected !== "native")("native", () => {
         const processes = await desktop.processes();
         expect(processes).toMatchObject({ starts: 1, browsers: 1, windows: 1 });
         expect(processes.pid).toBe(desktop.runtime.pid);
-        // A directory nobody registered is refused as unregistered.
         const outside = await kraka(host, relayDir, f.dir, ["."]);
         expect(outside.record).toMatchObject({ kind: "refused", reason: "unregistered" });
         expect(outside.exitCode).toBe(1);
-        // A is registered, but this desktop has no view of it. The answer is the same one, so
-        // the command cannot tell a hidden project from a directory without a project.
+        await host.fullAccess(false);
         const hidden = await kraka(host, relayDir, dirname(A), ["A"]);
         expect({ ...hidden.record, requestId: null }).toEqual({
           ...outside.record,
@@ -318,7 +289,6 @@ describe.skipIf(selected !== "native")("native", () => {
     await nativeCase(async (f) => {
       const { host } = f;
       const E = host.identity.id;
-      // A known active thread of project B, linked from another device's point of view.
       const linked = await host.threadInB();
       const link = formatThreadLink({ environmentId: E, threadId: linked.threadId });
       const resolved = async (desktop: LinkDesktop, source: "initial" | "running") => {
@@ -339,14 +309,11 @@ describe.skipIf(selected !== "native")("native", () => {
         return installed;
       };
 
-      // First launch: the link is the initial URL argument of a new process.
       const initial = await f.launch("initial-profile", { link }, { pairedOn: host.projectB.id });
       const first = await resolved(initial, "initial");
       expect(await initial.processes()).toMatchObject({ starts: 1, browsers: 1, windows: 1 });
       await initial.quit();
 
-      // Second launch: the host already runs on another thread when the link arrives.
-      // It is paired on A, where its own thread lives, and may also view B, where the link leads.
       const running = await f.launch(
         "running-profile",
         { environmentId: E, threadId: host.initial.threadId },
@@ -358,11 +325,9 @@ describe.skipIf(selected !== "native")("native", () => {
       expect(delivery.exitCode).toBe(0);
       const second = await resolved(running, "running");
       const after = await running.processes();
-      // The second launch ended. The one main process and its one window took the link.
       expect(after).toMatchObject({ pid: before.pid, browsers: 1, windows: 1 });
       expect(after.pid).toBe(running.runtime.pid);
       expect(second.deviceId).not.toBe(first.deviceId);
-      // A path or a damaged link is not a thread address and moves nothing.
       await running.deliver("kraka://thread/" + encodeURIComponent(E));
       await running.until({ kind: "threadLink", source: "running", outcome: "malformed" });
       expect((await running.installed(linked.threadId)).threadId).toBe(linked.threadId);
@@ -380,20 +345,16 @@ describe.skipIf(selected !== "native")("native", () => {
   }, 240000);
 });
 
-/** The phone's side of a case: its trusted origin, the counting route in front of the daemon, and its browser. */
 type PhoneNetwork = {
   kind: "routed" | "loopback";
   origin: string;
   route: LinkRoute;
   browser(): Promise<{ context: BrowserContext; close(): Promise<void> }>;
-  /** Take away, and give back, the phone's path to the trusted origin. */
   disconnect(): Promise<void>;
   restore(): Promise<void>;
-  /** Evidence of the path the phone's packets take. */
   evidence(): Promise<unknown>;
   close(): Promise<void>;
 };
-/** The inherited two-segment private network: the phone reaches the desktop peer through the router. */
 async function composeNetwork(dir: string): Promise<PhoneNetwork> {
   const route = linkRoute({
     hostname: "10.78.41.10",
@@ -428,7 +389,6 @@ async function composeNetwork(dir: string): Promise<PhoneNetwork> {
     throw error;
   }
 }
-/** A local rehearsal on loopback TLS with the installed Chrome. It is no evidence of a private route. */
 async function loopbackNetwork(dir: string): Promise<PhoneNetwork> {
   const skip = await nativeBrowserSkipReason();
   if (skip) throw Error(skip);
@@ -457,7 +417,6 @@ async function loopbackNetwork(dir: string): Promise<PhoneNetwork> {
 
 type PhoneCondition = {
   message?: string;
-  /** A round of the thread and the phase kinds that satisfy the wait. */
   round?: { id: string; phases: string[] };
   archived?: boolean;
 };
@@ -466,7 +425,6 @@ const phoneView = v.object({
   head: SyncCursorSchema,
   permissions: v.array(v.string()),
 });
-/** The phone's installed and acknowledged head of its open thread, once it meets the condition. */
 async function phoneHead(page: Page, condition: PhoneCondition = {}) {
   return v.parse(
     phoneView,
@@ -545,7 +503,6 @@ const linkOutcome = v.looseObject({
   environmentId: v.optional(v.string()),
   threadId: v.optional(v.string()),
 });
-/** Wait until the page shows a link outcome, then read the typed result it holds. */
 async function outcome(page: Page, kind: string, timeout = 60000) {
   await page.locator(`#link[data-outcome="${kind}"]`).waitFor({ timeout });
   return v.parse(
@@ -553,7 +510,6 @@ async function outcome(page: Page, kind: string, timeout = 60000) {
     await page.evaluate(async (path) => (await import(path)).pageLink, modulePath),
   );
 }
-/** Give the hosted link receiver an application link as data. */
 async function openLink(page: Page, link: string) {
   await page.getByLabel("Thread link").fill(link);
   await page.getByRole("button", { name: "Open link" }).click();
@@ -568,19 +524,15 @@ type PhoneCase = {
   host: LinkHost;
   net: PhoneNetwork;
   desktop: LinkDesktop;
-  /** The installed command-line client, following the thread from the desktop side. */
   cli: ReturnType<typeof installedFollow>;
   context: BrowserContext;
   phone: Page;
-  /** Run an installed `kraka threads` command as the owner and read its one JSON record. */
   threads(...args: string[]): Promise<unknown>;
   stops: Array<() => unknown>;
 };
-/** One case: its own installation, state, desktop profile, phone profile and device registrations. */
 async function phoneCase(run: (f: PhoneCase) => Promise<void>) {
   const dir = await physicalTemp("kraka-link-");
   await scoped(dir, async (stops) => {
-    // The phone's trusted origin exists before the daemon starts, because the daemon admits that one origin.
     const net = routed ? await composeNetwork(dir) : await loopbackNetwork(dir);
     stops.push(net.close);
     const host = await linkHost(dir, net.origin);
@@ -594,7 +546,6 @@ async function phoneCase(run: (f: PhoneCase) => Promise<void>) {
     const E = host.identity.id,
       T = host.initial.threadId;
     const profileDir = join(dir, "desktop-profile");
-    // The desktop is its own device, paired on project A alone.
     await host.pairProfileOn(profileDir, host.projectA.id);
     const runtimeDir = await physicalTemp("kl-");
     stops.push(() => removeFixtureState(runtimeDir));
@@ -615,8 +566,7 @@ async function phoneCase(run: (f: PhoneCase) => Promise<void>) {
     const browser = await net.browser();
     stops.push(browser.close);
     const phone = browser.context.pages()[0] ?? (await browser.context.newPage());
-    await phone.goto(net.origin);
-    // The phone pairs as its own device with the default rights on project A.
+    await openHostPage(phone, net.origin);
     await pin(phone, host.identity);
     await phone.getByLabel("Project ID").fill(host.projectId);
     await phone.getByLabel("Invite ID").fill(host.inviteId);
@@ -690,8 +640,6 @@ const historyPage = v.object({
   continuation: v.nullable(v.string()),
 });
 
-// The routed group needs the Compose peers. The same three cases rehearse on loopback with
-// KRAKA_LINK_CASES=loopback, under another group name that no required job accepts.
 describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal", () => {
   test("3. Archived history on the phone (routed, J-3.3)", async () => {
     await phoneCase(async (f) => {
@@ -699,10 +647,8 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
       const E = host.identity.id,
         T = host.initial.threadId,
         known = host.initial.messageId;
-      // The first round ends, so the thread has settled history to archive.
       host.control(host.turn, "finish");
       await host.event("root-ended");
-      // The phone primes its own cache by opening the thread while it is reachable.
       await phone.getByLabel("Thread ID").fill(T);
       await phone.getByRole("button", { name: "Open thread" }).click();
       await phone.getByLabel("Message", { exact: true }).waitFor();
@@ -710,8 +656,6 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
       const archived = await host.archive(T);
       expect(archived.summary.lifecycle.archivedAt).not.toBeNull();
       const primed = await phoneHead(phone, { message: known, archived: true });
-      // The archived list supplies the link. The direct reader and the history reader confirm
-      // the thread, the known message and the older anchor before another device opens it.
       const archivedRow = async () =>
         v
           .parse(
@@ -744,7 +688,6 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
       const before = { rounds: rounds(settled.rows).length, turns: nativeTurns(host) };
       const requestsBefore = net.route.received("E").requests.length;
 
-      // Offline: the application link resolves to the copy this phone saved, named as cached.
       await net.disconnect();
       await openLink(phone, link);
       const offline = await outcome(phone, "offline");
@@ -765,7 +708,6 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
         ),
       ).toBe(true);
 
-      // The trusted private route returns and the same link installs a fresh head.
       await net.restore();
       const opened = await outcome(phone, "opened");
       const fresh = await phoneHead(phone, { message: known, archived: true });
@@ -776,7 +718,6 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
       expect(rounds(afterFirst.rows)).toHaveLength(before.rounds);
       expect(nativeTurns(host)).toBe(before.turns);
 
-      // The HTTPS companion is ordinary navigation to the trusted origin.
       const companion = formatThreadCompanionLink({
         origin: net.origin,
         environmentId: E,
@@ -802,7 +743,6 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
       expect(messageIds([...viaCompanion.rows, ...authoritative.rows])).toEqual(
         expect.arrayContaining(messageIds(history.rows)),
       );
-      // Still archived, at the version the archive committed: no open restored or changed it.
       const relisted = await archivedRow();
       expect(relisted?.summary.version).toBe(listed?.summary.version);
       const afterSecond = await cli.at(
@@ -810,7 +750,6 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
       );
       expect(rounds(afterSecond.rows)).toHaveLength(before.rounds);
       expect(nativeTurns(host)).toBe(before.turns);
-      // Opening wrote nothing: no send, no lifecycle change and no new thread from the phone.
       const written = net.route
         .received("E")
         .requests.slice(requestsBefore)
@@ -841,7 +780,6 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
       expect(await outcome(phone, "opened")).toMatchObject({ threadId: T, canSend: true });
       const before = await phoneHead(phone);
       expect(before.permissions).toEqual(expect.arrayContaining(["thread.view", "thread.send"]));
-      // The separate user action: the text is saved and queued on the phone before any send.
       await phone.evaluate(
         async (path) => (await import(path)).pageThread.disconnect(),
         modulePath,
@@ -860,7 +798,6 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
       expect(net.route.inputs.items).toEqual([]);
       const since = net.route.inputs.items.length;
       await phone.evaluate(async (path) => (await import(path)).pageThread.connect(), modulePath);
-      // The environment accepts the original command once, with its message and round.
       const receipt = await net.route.inputs.until(
         (item) => item.kind === "receipt" && item.commandId === local.commandId,
         since,
@@ -868,7 +805,6 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
       );
       const message = v.parse(MessageIdSchema, receipt.messageId),
         round = v.parse(v.string(), receipt.roundId);
-      // The native root of the earlier round is still running, so the accepted round is held.
       const queued = await phoneHead(phone, { message, round: { id: round, phases: ["filed"] } });
       const held = rounds(queued.rows).find((row) => row.id === round);
       expect(held?.attempt.phase).toMatchObject({ kind: "filed" });
@@ -877,7 +813,6 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
       expect(messageIds(sealedOnDesktop.rows).filter((id) => id === message)).toHaveLength(1);
       expect(sealedOnDesktop.deviceId).not.toBe(undefined);
 
-      // Release the earlier root. The same round starts work, with the time it actually began.
       host.control(host.turn, "finish");
       await host.event("root-ended");
       await host.events.until((e) => e.event === "turn" && e.text === "question", 0, 40000);
@@ -888,7 +823,6 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
       const started = rounds(working.rows).find((row) => row.id === round)?.attempt.phase;
       if (!started || !("root" in started)) throw Error("The follow-up round has no native root");
       expect(typeof started.root.beganAt).toBe("number");
-      // One authoritative copy, matched to the local item by the original command.
       expect(messageIds(working.rows).filter((id) => id === message)).toHaveLength(1);
       expect(nativeTurns(host, "question")).toBe(1);
       expect(net.route.inputs.items.filter((item) => item.commandId === local.commandId)).toEqual([
@@ -923,11 +857,9 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
       const { host, phone, net } = f;
       const E = host.identity.id,
         T = host.initial.threadId;
-      // The phone knows T from the right environment first, and keeps its origin and credentials.
       await openLink(phone, formatThreadLink({ environmentId: E, threadId: T }));
       await outcome(phone, "opened");
       await phoneHead(phone);
-      // A second daemon with its own verified identity now answers on the same trusted origin.
       const F = await remoteEnvironment(join(f.dir, "F"), host.site.bin, net.origin);
       f.stops.push(F.close);
       expect(F.identity.id).not.toBe(E);
@@ -941,12 +873,10 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
         threadId: T,
         actualEnvironmentId: F.identity.id,
       });
-      // F's signed hello arrived. Nothing else was asked of it.
       const hello = await net.route.seen.until(
         (record) => record.target === "F" && record.hello?.environmentId === F.identity.id,
       );
       expect(hello.proofs).toBe(0);
-      // A follow-up typed now stays on the phone, whatever the outbox is asked to do.
       await phone.getByLabel("Message", { exact: true }).fill("question");
       await phone.getByRole("button", { name: "Send", exact: true }).click();
       await phone.getByRole("status").filter({ hasText: "Queued on this device" }).waitFor();
@@ -967,7 +897,6 @@ describe.skipIf(selected === "native")(routed ? "routed" : "loopback rehearsal",
         requests: [],
         clientFrames: 0,
       });
-      // The right environment received nothing after the route changed either.
       expect(net.route.received("E")).toEqual(atE);
       expect(nativeTurns(host, "question")).toBe(0);
       console.info(

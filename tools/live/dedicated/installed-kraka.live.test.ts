@@ -21,7 +21,7 @@ import {
   hostRelease,
   disposableRelease,
   pairingRecord,
-  ownerPrompt,
+  ownerStep,
   runIdentity,
   startInstalled,
 } from "../../fixtures/common/installed";
@@ -30,11 +30,7 @@ import { buildPeer } from "../../fixtures/codex/codex-turn";
 import { accepted } from "../../fixtures/common/writer-fixture";
 import { removeFixtureState } from "../../fixtures/shared/replay-process";
 let dir: string, opener: string, peer: string, artifact: Awaited<ReturnType<typeof hostRelease>>;
-// A refresh probes the executor: it runs the peer for its version, starts its app server and
-// has it write its schema. The environment allows each of those three starts 10 s, and the peer
-// was copied into place a moment earlier, so its first run is the slow one.
 const probeMs = 30000;
-// One slow start of up to 45 s, then the case itself, then removal of its directory.
 const caseTimeout = 120000;
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "kraka-release-test-"));
@@ -233,7 +229,7 @@ test(
             await daemon.register();
             expect(await readFile(log, "utf8")).toBe("");
           } else {
-            const prompt = await daemon.next(ownerPrompt);
+            const prompt = await daemon.next(ownerStep);
             await daemon.next(v.strictObject({ kind: v.literal("browser.opened") }));
             const calls = (await readFile(log, "utf8"))
               .trim()
@@ -248,7 +244,17 @@ test(
               publication.environmentId,
             );
             const page = await fetch(url, { headers: { connection: "close" } });
-            expect((await page.text()).includes("startBrowserPage")).toBe(true);
+            const html = await page.text();
+            expect(page.headers.get("content-security-policy")).toContain("script-src 'self'");
+            expect(html).toContain("<title>Kraka</title>");
+            expect(html).toContain('<div id="root"></div>');
+            expect(html.includes("startBrowserPage")).toBe(false);
+            const script = /<script type="module" crossorigin src="(\/[^"]+\.js)"/.exec(html)?.[1];
+            if (!script) throw Error("The installed interface page names no module script");
+            const bundle = await fetch(new URL(script, url), { headers: { connection: "close" } });
+            expect(bundle.ok).toBe(true);
+            expect(bundle.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+            await bundle.text();
             const asset = await fetch(new URL("/assets/browser-host.js", url), {
               headers: { connection: "close" },
             });

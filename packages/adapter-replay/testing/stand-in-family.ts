@@ -13,13 +13,6 @@ import type {
 import { ExecutorInstanceIdSchema, type AdapterFamily } from "@kraka/protocol";
 import { createReplayAdapter } from "../src/index";
 
-// Pieces that the stand-in executor families of the test fixtures share. A stand-in family is
-// an ExecutorFamily a fixture writes so that a case controls what the executor does.
-
-/**
- * The replay adapter's capability declaration. A stand-in family starts from it and changes the
- * entries its cases need.
- */
 export async function replayDeclaration(): Promise<CapabilityDeclaration<"replay">> {
   const sample = await createReplayAdapter().capabilities({
     family: "replay",
@@ -29,12 +22,6 @@ export async function replayDeclaration(): Promise<CapabilityDeclaration<"replay
   return sample.value;
 }
 
-/**
- * `ProviderAdapter.invoke` declares one signature for an instance service and one for a session
- * command. A stand-in answers both from one function that looks at what it was handed; this
- * gives that function the two signatures. The permit is not passed on: a stand-in admits whatever
- * the environment permitted.
- */
 export function adapterInvoke<F extends AdapterFamily, Handle extends object>(
   run: (
     target: AdapterSession<F, Handle> | AdapterInstance<F>,
@@ -49,11 +36,6 @@ export function adapterInvoke<F extends AdapterFamily, Handle extends object>(
   return invoke as ProviderAdapter<F, Handle>["invoke"];
 }
 
-/**
- * What a stand-in session has to report, in the order it was pushed. A reader gets every payload
- * from the first one, each with its position counted from 1, and is done after the payload that
- * ends the round or once the queue is closed and read to its end.
- */
 export function eventQueue<Payload extends { kind: string }>() {
   const pushed: Payload[] = [];
   let wake = Promise.withResolvers<void>();

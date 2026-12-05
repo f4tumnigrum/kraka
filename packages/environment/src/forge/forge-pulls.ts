@@ -12,7 +12,6 @@ import type { PublicationDispatch, PullLookup, PullMatch } from "./forge";
 import { splitPublishMarker, withPublishMarker } from "./forge-marker";
 
 type Failure = Extract<GitHubResponse, { kind: "failed" }>;
-/** Summary fields for the thread link. They are refreshed by later reads and never identify the pull. */
 export type PullDetail = { url: string; title: string; repositoryName: string };
 export type PullListing = {
   lookup: PullLookup;
@@ -21,9 +20,7 @@ export type PullListing = {
 };
 export type CreatedPull =
   | { kind: "created"; match: PullMatch; detail: PullDetail }
-  /** GitHub named this request as refused before anything was written. */
   | { kind: "refused"; reason: string }
-  /** The request may have reached GitHub. Only a later read can settle it. */
   | { kind: "unknown"; reason: string; failure: Failure | null };
 export type PullTextRead =
   | {
@@ -32,7 +29,6 @@ export type PullTextRead =
       title: string;
       rawBody: string;
       checkedAt: number;
-      /** GitHub offers no conditional update for pull requests, so this stays null. */
       condition: string | null;
       mayEdit: boolean;
     }
@@ -96,7 +92,6 @@ const refusals: Partial<Record<Failure["reason"], string>> = {
   forbidden: "forbidden",
 };
 
-/** Reads and writes one verified repository by its permanent ID for the lifetime of one borrowed login. */
 export function scopedPullDriver(
   context: { accountId: string; repository: ForgeRepository; request: GitHubRequest },
   clock: () => number = Date.now,
@@ -180,7 +175,6 @@ export function scopedPullDriver(
       for (const raw of listed.rows) {
         const row = v.safeParse(pullRow, raw);
         const decoded = row.success ? decode(row.output) : null;
-        // A row that cannot be decoded leaves the listing unproven.
         if (!decoded) {
           complete = false;
           continue;

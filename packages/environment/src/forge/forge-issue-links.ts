@@ -13,7 +13,6 @@ import {
 import type { LocalActor } from "../store/command-receipts";
 import { sameForgeRepository } from "./forge";
 
-/** One row is the link in both directions. The index serves the lookup from the issue. */
 export const issueLinkTables = `
 CREATE TABLE IF NOT EXISTS thread_issue_links (thread TEXT NOT NULL, host TEXT NOT NULL, repository TEXT NOT NULL, number INTEGER NOT NULL, linked_at INTEGER NOT NULL, link TEXT NOT NULL, PRIMARY KEY(thread,host,repository,number));
 CREATE INDEX IF NOT EXISTS issue_link_threads ON thread_issue_links(host,repository,number);
@@ -31,7 +30,6 @@ export function readThreadIssueLink(db: Database, threadId: ThreadId, issue: For
     .get(threadId, ...place(issue));
   return row ? decode(row) : null;
 }
-/** Keeps the first link for a thread and issue. A repeat returns that row unchanged. */
 export function linkThreadIssue(db: Database, link: ThreadIssueLink) {
   const existing = readThreadIssueLink(db, link.threadId, link.issue);
   if (existing) return existing;
@@ -46,7 +44,6 @@ export function unlinkThreadIssue(db: Database, threadId: ThreadId, issue: Forge
     "DELETE FROM thread_issue_links WHERE thread=? AND host=? AND repository=? AND number=?",
   ).run(threadId, ...place(issue));
 }
-/** Oldest link first, so a page boundary stays put while newer links arrive. */
 export function readThreadIssueLinks(db: Database, threadId: ThreadId) {
   return db
     .query<Row, [string]>(
@@ -74,18 +71,11 @@ const needed: Record<IssueWriteIntent, (typeof roles)[number]> = {
 export type IssueWriteCheck = {
   actor: Pick<LocalActor, "allows">;
   projectId: ProjectId;
-  /** The repository the project is bound to now. */
   bound: ForgeRepository;
-  /** The repository the issue lives in. */
   target: ForgeRepository;
-  /** What the current GitHub account may do in the bound repository. */
   role: ForgeRepositoryRole;
   intent: IssueWriteIntent;
 };
-/**
- * Whether a platform write to an issue may be sent for this project. The repository binding is checked
- * first: an issue in another repository is read-only whatever the account could do there.
- */
 export function issueWriteEligibility(
   check: IssueWriteCheck,
 ): { kind: "eligible" } | { kind: "refused"; reason: ForgeIssueWriteRefusal } {
@@ -97,7 +87,6 @@ export function issueWriteEligibility(
     return refused("accountForbidden");
   return { kind: "eligible" };
 }
-/** Runs the platform write only for an eligible target. A refusal never reaches `dispatch`. */
 export async function guardIssueWrite<T>(check: IssueWriteCheck, dispatch: () => Promise<T>) {
   const verdict = issueWriteEligibility(check);
   return verdict.kind === "eligible"

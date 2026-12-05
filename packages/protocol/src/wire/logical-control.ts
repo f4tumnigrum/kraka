@@ -7,7 +7,6 @@ import { ControlMessageSchema, type ControlMessage, type TransportFrame } from "
 import { TRANSPORT_LIMITS } from "./transport-limits";
 import type { FlowPeer } from "./flow-peer";
 
-/** A signed request or its receipt can exceed a single control frame. */
 export function sendLogicalControl(
   peer: FlowPeer,
   request:
@@ -33,15 +32,23 @@ export function sendLogicalContent(
   onSent: (id: number) => void = (id) => peer.send.finish(id),
 ) {
   const transferId = v.parse(ContentTransferIdSchema, key);
+  if (peer.isClosed && peer.port.fault) return;
   let pull: ReturnType<typeof binarySource>;
-  const id = peer.send.open(
-    v.parse(SubscriptionIdSchema, key),
-    (offset, capacity) => pull(offset, capacity),
-    (frame) => {
-      if ("payload" in frame && frame.message.offsetBytes + frame.payload.length === data.length)
-        onSent(id);
-    },
-  );
+  let id: number;
+  try {
+    id = peer.send.openOwn(
+      v.parse(SubscriptionIdSchema, key),
+      (offset, capacity) => pull(offset, capacity),
+      (frame) => {
+        if ("payload" in frame && frame.message.offsetBytes + frame.payload.length === data.length)
+          onSent(id);
+      },
+    );
+  } catch (error) {
+    if (!peer.port.fault) throw error;
+    peer.fail();
+    return;
+  }
   pull = binarySource({
     epoch: peer.epoch,
     streamId: id,

@@ -1,4 +1,5 @@
 import {
+  realpathSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -38,6 +39,8 @@ import { gitEnvironment, runGit, revParseLines } from "../git/git-process";
 import { nextVersion } from "../thread/input-store";
 import { privateHooks } from "../git/private-git";
 import { cloneExitSchema } from "./project-clone-worker";
+import { cloneArguments, cloneEnvironment, cloneFailure, parseCloneSource } from "./clone-source";
+import { allowedPath } from "./host-browse";
 import { physicalDirectory, projectRoot } from "./project-directory";
 import { installProject, scratchProject, projectDirectory } from "./project-registration";
 import { removeTree } from "../store/remove-tree";
@@ -50,7 +53,6 @@ export type ProjectCreationPoint =
   | "cancelAccepted"
   | "groupExited"
   | "registered";
-/** Private witness for tests. Each point reports the record committed at that moment. */
 export type ProjectCreationHook = (point: ProjectCreationPoint, creation: ProjectCreation) => void;
 
 export const projectCreationTables = `
@@ -64,17 +66,16 @@ const rowSchema = v.strictObject({
   creation: ProjectCreationSchema,
   clone: v.nullable(
     v.strictObject({
-      /** The canonical real path of the local remote, and the file URL handed to Git for it. */
       source: v.string(),
       url: v.string(),
       target: v.string(),
       parent: physical,
-      /** The destination as this operation prepared it. Only `created` directories are ever reused. */
       disk: v.nullable(physical),
       created: v.boolean(),
       child: v.nullable(ProcessIdentitySchema),
       token: v.nullable(v.string()),
       cancelRequested: v.boolean(),
+      transport: v.optional(v.picklist(["file", "https", "ssh"])),
     }),
   ),
 });
@@ -95,7 +96,6 @@ function present(path: string) {
 function unchanged(directory: v.InferOutput<typeof physical>) {
   return Bun.deepEquals(physicalDirectory(directory.realPath), directory);
 }
-/** Git prints `<phase>: <percent>% (<done>/<total>)` or `<phase>: <count>`, optionally relayed from the remote. */
 export function cloneProgress(text: string): ProjectCreationProgress | null {
   const m = /^(?:remote: )?([A-Za-z][A-Za-z ]*?):\s+(?:(\d+)% \((\d+)\/(\d+)\)|(\d+)\b)/.exec(text);
   if (!m?.[1]) return null;
@@ -112,10 +112,6 @@ type StarterRefusal = {
   reason: Extract<ProjectCreationFailure, "absolutePath" | "traversal" | "duplicatePath">;
   path: string;
 };
-/**
- * Classifies starter paths before anything touches the disk. A path names one file below the
- * project with `/` separators. Names are compared without case, since the host may not keep it.
- */
 export function classifyStarterFiles(
   files: readonly StarterFile[],
 ): { kind: "ok"; files: { path: string; segments: string[]; text: string }[] } | StarterRefusal {
@@ -153,7 +149,6 @@ function validName(name: string) {
     /^[^\\/\0:*?"<>|]+$/.test(name)
   );
 }
-/** A local path or file URL that names a Git repository on this host, as its real path. */
 function localRepository(source: string) {
   let path = source;
   if (/^file:/i.test(source)) {
@@ -170,10 +165,6 @@ function localRepository(source: string) {
     : null;
 }
 
-/**
- * Reads a child's pipe as text until it ends or the child has exited. A process the child started
- * can inherit the pipe and hold it open, and must not be able to keep its owner waiting.
- */
 async function untilExit(
   stream: ReadableStream<Uint8Array>,
   exited: Promise<unknown>,
@@ -198,7 +189,6 @@ async function untilExit(
 
 export class ProjectCreations {
   hook: ProjectCreationHook | undefined;
-  /** Test seams: the command that starts the clone helper, and extra `git clone` options. */
   helper: string[] | undefined;
   cloneOptions: string[] = [];
   private readonly live = new Map<string, Row>();
@@ -242,7 +232,6 @@ export class ProjectCreations {
     this.wake(row.creation.operationId);
     if (point) this.hook?.(point, row.creation);
   }
-  /** Sync operations commit their only record inside the command's receipt transaction. */
   private record(
     ctx: CommandContext,
     operation: ProjectCreation["operation"],
@@ -258,24 +247,33 @@ export class ProjectCreations {
     this.wake(ctx.commandId);
     return { kind: "projectCreation", creation: row.creation };
   }
+  excluded() {
+    try {
+      return [realpathSync.native(this.store.writer.stateDirectory)];
+    } catch {
+      return [this.store.writer.stateDirectory];
+    }
+  }
+  unfinished(actor: LocalActor) {
+    return this.store.db
+      .query<{ id: string }, [string]>(
+        "SELECT id FROM project_creations WHERE actor=? AND unfinished=1 ORDER BY rowid",
+      )
+      .all(actor.id)
+      .flatMap(({ id }) => this.load(id)?.creation ?? []);
+  }
   private registered(path: string) {
     return !!this.store.db
       .query("SELECT 1 FROM projects WHERE environment=? AND path=?")
       .get(this.store.writer.environmentId, path);
   }
 
-  /** The environment's single Scratch project. Starting a thread in it allocates that thread's own directory. */
   scratch(ctx: CommandContext) {
     return recordCommand(ctx, REQUEST_METHODS.openScratchProject, {}, this.target, () => ({
       kind: "projectRegistered",
       project: scratchProject(this.store.db, this.store.writer),
     }));
   }
-  /**
-   * The projects this reader may view, by a grant on the project or one it inherits. Pairing on a
-   * project grants nothing at the environment, so no environment right is asked for. A reader
-   * without any visible project gets an empty list, the same answer as an empty environment.
-   */
   list(actor: LocalActor, commandId: CommandId): CommandReceipt {
     if (actor.environmentId !== this.store.writer.environmentId)
       return reject(commandId, "notFound");
@@ -286,10 +284,22 @@ export class ProjectCreations {
       .all(this.store.writer.environmentId)
       .map((row) => v.parse(ProjectSchema, JSON.parse(row.data)))
       .filter((p) => actor.allows("thread.view", { kind: "project", projectId: p.id }));
-    return { kind: "accepted", commandId, result: { kind: "projectList", projects } };
+    const counted = new Map(
+      this.store.db
+        .query<{ project: string; n: number }, []>(
+          "SELECT json_extract(data,'$.projectId') project, count(*) n FROM threads WHERE json_extract(data,'$.deletedAt') IS NULL GROUP BY project",
+        )
+        .all()
+        .map((row) => [row.project, row.n]),
+    );
+    const threadCounts = Object.fromEntries(projects.map((p) => [p.id, counted.get(p.id) ?? 0]));
+    return {
+      kind: "accepted",
+      commandId,
+      result: { kind: "projectList", projects, threadCounts },
+    };
   }
 
-  /** Runs `git init` only where no repository contains the root. An existing repository is left as it is. */
   initialize(ctx: CommandContext, p: Payload<"project.initialize">) {
     return recordCommand(ctx, REQUEST_METHODS.initializeProject, p, this.target, () => {
       const { db, writer } = this.store;
@@ -314,7 +324,6 @@ export class ProjectCreations {
         top.exitCode === 0 ? physicalDirectory(revParseLines(top.stdout)[0] ?? "") : null;
       if (checkout?.realPath !== path || projectDirectory(this.store, project.id) !== path)
         return fail("verifying", "verificationFailed");
-      // The root keeps its directory identity. Only what Git now reports about it changes.
       const { repository, origin, relativeToCheckout } = projectRoot(path);
       const next = v.parse(ProjectSchema, {
         ...project,
@@ -326,7 +335,6 @@ export class ProjectCreations {
     });
   }
 
-  /** Creates `<parent>/<name>` with the starter files and registers it, or refuses before writing anything. */
   create(ctx: CommandContext, p: Payload<"project.create">) {
     return recordCommand(ctx, REQUEST_METHODS.createProject, p, this.target, () => {
       if (this.load(ctx.commandId)) return reject(ctx.commandId, "idConflict");
@@ -339,10 +347,11 @@ export class ProjectCreations {
       if (!validName(p.name)) return fail("validating", "invalidName");
       const starter = classifyStarterFiles(p.files);
       if (!("kind" in starter)) return fail("validating", starter.reason, starter.path);
-      // A signed payload is well-formed Unicode, so these are exactly the bytes the client named.
       const files = starter.files.map((f) => ({ ...f, bytes: Buffer.from(f.text, "utf8") }));
       const parent = physicalDirectory(p.parentPath);
       if (!parent) return fail("validating", "parentUnavailable");
+      if (!allowedPath(parent.realPath, this.excluded()))
+        return fail("validating", "parentUnavailable");
       const root = join(parent.realPath, p.name);
       const existing = present(root);
       if (existing) {
@@ -375,6 +384,28 @@ export class ProjectCreations {
           return fail("writing", taken ? "existingFile" : "writeFailed", f.path);
         }
       }
+      if (p.git && runGit(root, ["rev-parse", "--git-dir"]).exitCode !== 0) {
+        const hooks = privateHooks(this.store.writer.stateDirectory);
+        if (runGit(root, ["-c", hooks, "init"]).exitCode !== 0)
+          return fail("initializing", "gitFailed");
+        if (
+          p.git.commit &&
+          files.length &&
+          (runGit(root, ["-c", hooks, "add", "--", ...files.map((f) => f.path)]).exitCode !== 0 ||
+            runGit(root, [
+              "-c",
+              hooks,
+              "-c",
+              "commit.gpgSign=false",
+              "commit",
+              "--no-verify",
+              "-q",
+              "-m",
+              "Initial commit",
+            ]).exitCode !== 0)
+        )
+          return fail("initializing", "gitFailed");
+      }
       const disk = physicalDirectory(root);
       const installed =
         disk?.realPath === root
@@ -388,7 +419,6 @@ export class ProjectCreations {
     });
   }
 
-  /** Whether a destination can take a clone, and whether that first means removing our own leftover. */
   private destination(target: string) {
     if (!present(target)) return "absent" as const;
     const directory = physicalDirectory(target);
@@ -396,7 +426,6 @@ export class ProjectCreations {
     const entries = readdirSync(target);
     if (!entries.length) return "empty" as const;
     if (entries.some((entry) => entry !== ".git")) return "occupied" as const;
-    // Only a settled operation with a confirmed-empty process group gives up its own directory.
     const reusable = this.store.db
       .query<{ data: string }, [string]>(
         "SELECT data FROM project_creations WHERE target=? AND unfinished=0",
@@ -417,24 +446,35 @@ export class ProjectCreations {
       if (this.load(ctx.commandId)) return reject(ctx.commandId, "idConflict");
       const fail = (reason: ProjectCreationFailure) =>
         this.record(ctx, "clone", { kind: "failed", stage: "validating", reason });
-      const source = localRepository(p.source);
-      if (!source) return fail("sourceUnavailable");
+      const parsed = parseCloneSource(p.source);
+      if (parsed.kind === "unsupported") return fail("unsupportedSource");
+      const local = parsed.kind === "local" ? localRepository(parsed.path) : null;
+      if (parsed.kind === "local" && !local) return fail("sourceUnavailable");
+      const origin = local
+        ? {
+            source: local.realPath,
+            url: pathToFileURL(local.realPath).href,
+            transport: "file" as const,
+          }
+        : parsed.kind === "remote"
+          ? { source: parsed.url, url: parsed.url, transport: parsed.transport }
+          : null;
+      if (!origin) return fail("unsupportedSource");
       const requested = resolve(p.destination);
       const parent = physicalDirectory(dirname(requested));
       if (!parent || requested === dirname(requested)) return fail("parentUnavailable");
+      if (!allowedPath(parent.realPath, this.excluded())) return fail("parentUnavailable");
       const target = join(parent.realPath, basename(requested));
       const busy = this.store.db
         .query("SELECT 1 FROM project_creations WHERE target=? AND unfinished=1")
         .get(target);
       if (busy || this.destination(target) === "occupied") return fail("destinationOccupied");
-      // The operation is durable before any directory is made or Git is started.
       return this.record(
         ctx,
         "clone",
         { kind: "queued" },
         {
-          source: source.realPath,
-          url: pathToFileURL(source.realPath).href,
+          ...origin,
           target,
           parent,
           disk: null,
@@ -452,7 +492,6 @@ export class ProjectCreations {
     }
     return receipt;
   }
-  /** One object carries an operation while it runs, so a cancel and the clone see the same record. */
   private track(row: Row, work: (row: Row, c: Clone) => Promise<void>) {
     const id = row.creation.operationId;
     this.live.set(id, row);
@@ -462,7 +501,6 @@ export class ProjectCreations {
         return work(row, row.clone);
       })
       .catch((error) => {
-        // An unexpected fault leaves no claim that the destination is ours to reuse.
         if (!isSettledProjectCreation(row.creation.state))
           this.publish(row, {
             kind: "failed",
@@ -485,8 +523,6 @@ export class ProjectCreations {
     if (!unchanged(c.parent)) return fail("validating", "parentUnavailable");
     const found = this.destination(c.target);
     if (found === "occupied") return fail("validating", "destinationOccupied");
-    // A leftover keeps its directory: only what the earlier clone wrote inside is removed. Deleting
-    // and recreating the directory itself can fail on Windows while its removal is still pending.
     if (found === "leftover") await removeTree(join(c.target, ".git"), { retries: 8 });
     else if (found === "absent") mkdirSync(c.target);
     if (found !== "empty") c.created = true;
@@ -510,7 +546,6 @@ export class ProjectCreations {
       ? record
       : null;
   }
-  /** Starts the helper, commits its identity, then lets Git write. Returns after the helper has exited. */
   private async execute(row: Row, c: Clone) {
     const state = this.store.writer.stateDirectory;
     if (!c.token) throw Error("Clone has no permit token");
@@ -520,18 +555,13 @@ export class ProjectCreations {
       token: c.token,
       result: join(this.exits, `${c.token}.exit`),
       cwd: c.parent.realPath,
-      argv: [
-        "git",
-        ...(process.platform === "win32" ? ["-c", "core.longpaths=true"] : []),
-        "-c",
-        privateHooks(state),
-        "clone",
-        "--progress",
-        ...this.cloneOptions,
-        "--",
-        c.url,
-        c.target,
-      ],
+      argv: cloneArguments({
+        transport: c.transport ?? "file",
+        hooks: privateHooks(state),
+        url: c.url,
+        target: c.target,
+        extra: this.cloneOptions,
+      }),
       seconds: cloneSeconds,
     };
     const entry = this.helper ?? [
@@ -543,10 +573,9 @@ export class ProjectCreations {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
-      env: gitEnvironment(),
+      env: gitEnvironment(cloneEnvironment(c.transport ?? "file")),
     });
     const id = row.creation.operationId;
-    // What the helper and Git last said, kept for the log line of a clone that does not complete.
     const said = { helper: "", git: [] as string[] };
     const errors = untilExit(child.stderr, child.exited, (text) => {
       said.helper = (said.helper + text).slice(-2048);
@@ -580,7 +609,6 @@ export class ProjectCreations {
                 child.stdin.end();
               },
             });
-            // The identity is committed. Only now may Git write.
             child.stdin.write(`${c.token}\n`);
             child.stdin.flush();
             if (c.cancelRequested) this.helpers.get(id)?.cancel();
@@ -614,16 +642,9 @@ export class ProjectCreations {
       await errors;
     }
   }
-  /**
-   * No member of the helper's process group may outlive it before the destination is judged.
-   * `observedExit` says this process started the helper and has seen it exit.
-   */
   private async groupGone(c: Clone, observedExit: boolean) {
     if (!c.child) return true;
     if (process.platform === "win32")
-      // The helper's job closes with it and ends every member, so the helper's exit is the proof.
-      // A PID we spawned can still be opened for a moment after that exit, with its original
-      // start time. Only a helper this process never held is asked for by PID.
       return (
         observedExit || (await writerStart(c.child.pid).catch(() => null)) !== c.child.startedAt
       );
@@ -634,28 +655,40 @@ export class ProjectCreations {
       return e instanceof Error && "code" in e && e.code === "ESRCH";
     }
   }
+  private async discard(c: Clone) {
+    const disk = physicalDirectory(c.target);
+    if (!c.disk || disk?.realPath !== c.target || disk.identity !== c.disk.identity) return;
+    if (c.created) await removeTree(c.target, { retries: 8 }).catch(() => {});
+    else
+      for (const entry of readdirSync(c.target))
+        await removeTree(join(c.target, entry), { retries: 8 }).catch(() => {});
+  }
   private async settle(
     row: Row,
     c: Clone,
     exit: v.InferOutput<typeof cloneExitSchema> | null,
     observed: { helperExit: number; helper: string; git: string[] } | null,
   ) {
-    const fail = (stage: ProjectCreationStage, reason: ProjectCreationFailure) => {
-      // The typed reason is all a client is told. The host's log keeps what Git and the helper said.
+    const discard = () => this.discard(c);
+    const fail = async (stage: ProjectCreationStage, reason: ProjectCreationFailure) => {
       if (stage === "cloning")
         console.error(
           "Project clone did not complete " +
             JSON.stringify({ operationId: row.creation.operationId, reason, exit, ...observed }),
         );
+      if (reason !== "ownershipUnconfirmed") await discard();
       this.publish(row, { kind: "failed", stage, reason });
     };
     if (!(await this.groupGone(c, observed !== null)))
       return fail("cloning", "ownershipUnconfirmed");
     this.hook?.("groupExited", row.creation);
     if (c.token) rmSync(join(this.exits, `${c.token}.exit`), { force: true });
-    if (c.cancelRequested) return this.publish(row, { kind: "cancelled", stage: "cloning" });
+    if (c.cancelRequested) {
+      await discard();
+      return this.publish(row, { kind: "cancelled", stage: "cloning" });
+    }
     if (!exit || exit.stopped) return fail("cloning", "interrupted");
-    if (exit.code !== 0) return fail("cloning", "gitFailed");
+    if (exit.code !== 0) return fail("cloning", cloneFailure(observed?.git ?? []));
     this.publish(row, { kind: "started", stage: "verifying", progress: null });
     const disk = physicalDirectory(c.target);
     const git = (...args: string[]) => {
@@ -671,11 +704,12 @@ export class ProjectCreations {
       !top ||
       physicalDirectory(top)?.realPath !== c.target ||
       git("config", "--local", "--get", "remote.origin.url") !== c.url ||
-      (runGit(c.source, ["rev-parse", "--verify", "HEAD^{commit}"]).exitCode === 0 &&
+      ((c.transport ?? "file") === "file" &&
+        runGit(c.source, ["rev-parse", "--verify", "HEAD^{commit}"]).exitCode === 0 &&
         git("rev-parse", "--verify", "HEAD^{commit}") === null)
     )
       return fail("verifying", "verificationFailed");
-    // The project root, its directory record and the completed operation commit together.
+    let refused = false;
     const registered = this.store.db.transaction(() => {
       if (c.cancelRequested) {
         this.publish(row, { kind: "cancelled", stage: "registering" });
@@ -686,12 +720,19 @@ export class ProjectCreations {
         remote: c.source,
       });
       if (installed?.kind !== "created") {
-        fail("registering", "destinationOccupied");
+        refused = true;
         return false;
       }
       this.publish(row, { kind: "completed", project: installed.project });
       return true;
     })();
+    if (refused)
+      return this.publish(row, {
+        kind: "failed",
+        stage: "registering",
+        reason: "destinationOccupied",
+      });
+    if (!registered) await discard();
     if (registered) this.hook?.("registered", row.creation);
   }
 
@@ -704,7 +745,6 @@ export class ProjectCreations {
       this.target,
       () => {
         const row = this.load(p.operationId);
-        // Only the principal that started the operation can stop it.
         if (!row || row.actor !== ctx.actor.id) return reject(ctx.commandId, "notFound");
         if (
           row.clone &&
@@ -738,7 +778,6 @@ export class ProjectCreations {
       set.add(wake);
     });
   }
-  /** The committed record, held until it passes `after`, settles, or the wait ends. */
   async read(
     actor: LocalActor,
     commandId: CommandId,
@@ -772,7 +811,6 @@ export class ProjectCreations {
     }
   }
 
-  /** After a restart no helper has an owner. Each unfinished operation is settled from what survived. */
   recover() {
     for (const { id } of this.store.db
       .query<{ id: string }, []>("SELECT id FROM project_creations WHERE unfinished=1")
@@ -783,7 +821,7 @@ export class ProjectCreations {
   }
   private async resume(row: Row, c: Clone) {
     if (!c.child) {
-      // Git never received its permit, so nothing was written under this operation.
+      await this.discard(c);
       return this.publish(
         row,
         c.cancelRequested
@@ -794,20 +832,15 @@ export class ProjectCreations {
     const alive = async (child: NonNullable<typeof c.child>) =>
       (await writerStart(child.pid).catch(() => null)) === child.startedAt;
     if (!this.exit(c) && (await alive(c.child))) {
-      // The helper stops when its owner's pipe ends. Ask once more in case it has not noticed.
       try {
         process.kill(process.platform === "win32" ? c.child.pid : -c.child.pid, "SIGTERM");
-      } catch {
-        /* It has exited since the observation. */
-      }
+      } catch {}
       const deadline = performance.now() + 10_000;
       while (!this.exit(c) && (await alive(c.child)) && performance.now() < deadline)
         await Bun.sleep(50);
     }
-    // Git's own exit status is the only proof that a clone finished while nobody watched.
     await this.settle(row, c, this.exit(c), null);
   }
-  /** Stops every helper and waits for its operation to settle. Waiting reads return what is committed. */
   close() {
     this.closing ??= (async () => {
       for (const helper of this.helpers.values()) helper.release();

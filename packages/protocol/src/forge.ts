@@ -14,14 +14,12 @@ import { ProjectRootSchema } from "./workspace";
 const name = v.pipe(v.string(), v.minLength(1));
 const positive = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 const instant = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
-/** Hosts use their canonical lowercase name; repository identity is the platform's permanent ID. */
 export const ForgeRepositorySchema = v.strictObject({
   platform: v.literal("github"),
   host: v.pipe(name, v.regex(/^[a-z0-9.-]+$/)),
   id: name,
 });
 export type ForgeRepository = v.InferOutput<typeof ForgeRepositorySchema>;
-/** The permanent user ID identifies the account. The login is the name it currently shows. */
 export const ForgeAccountSchema = v.strictObject({ id: name, login: name });
 export type ForgeAccount = v.InferOutput<typeof ForgeAccountSchema>;
 export const ForgeUnavailableReasonSchema = v.picklist([
@@ -39,7 +37,6 @@ export const ForgeUnavailableReasonSchema = v.picklist([
   "unsupportedRemote",
 ]);
 export type ForgeUnavailableReason = v.InferOutput<typeof ForgeUnavailableReasonSchema>;
-/** The message is fixed text chosen by the environment. It never quotes gh or GitHub output. */
 const forgeUnavailable = v.strictObject({
   kind: v.literal("unavailable"),
   reason: ForgeUnavailableReasonSchema,
@@ -47,7 +44,6 @@ const forgeUnavailable = v.strictObject({
 });
 export const ForgeUnavailableSchema = forgeUnavailable;
 const toolVersion = v.nullable(v.pipe(v.string(), v.regex(/^[0-9][0-9A-Za-z.+-]{0,63}$/)));
-/** A null tool version means the environment host could not run that tool. */
 export const ForgeAccountViewSchema = v.strictObject({
   host: ForgeRepositorySchema.entries.host,
   tools: v.strictObject({ git: toolVersion, gh: toolVersion }),
@@ -57,7 +53,6 @@ export const ForgeAccountViewSchema = v.strictObject({
   ]),
 });
 export type ForgeAccountView = v.InferOutput<typeof ForgeAccountViewSchema>;
-/** The remote the project publishes against. Its name on GitHub may change while the ID stays. */
 export const ForgeRemoteSchema = v.strictObject({
   name: v.picklist(["upstream", "origin"]),
   host: ForgeRepositorySchema.entries.host,
@@ -246,7 +241,6 @@ export const ForgeHistoryEventSchema = v.variant("kind", [
     state: v.picklist(["open", "closed", "merged"]),
   }),
   v.strictObject({ ...identity, kind: v.literal("comment"), author: name }),
-  /** A dated record the platform keeps of the pull request entering or leaving a merge conflict. */
   v.strictObject({
     ...identity,
     kind: v.literal("conflict"),
@@ -288,12 +282,10 @@ export const ThreadPullLinkSchema = v.strictObject({
 export type ThreadPullLink = v.InferOutput<typeof ThreadPullLinkSchema>;
 export type ThreadPullKey = v.InferOutput<typeof ThreadPullKeySchema>;
 const editTitle = v.pipe(v.string(), v.regex(/\S/));
-/** An edit changes the title, the body or both. An omitted field is not written. */
 const editChanges = v.union([
   v.strictObject({ title: editTitle, body: v.optional(v.string()) }),
   v.strictObject({ title: v.optional(editTitle), body: v.string() }),
 ]);
-/** The baseline is what the person saw when the editor opened, including any trailing system comment. */
 export const ForgeEditPullSchema = v.strictObject({
   threadId: ThreadIdSchema,
   projectId: ProjectIdSchema,
@@ -302,7 +294,6 @@ export const ForgeEditPullSchema = v.strictObject({
   changes: editChanges,
 });
 export type ForgeEditPull = v.InferOutput<typeof ForgeEditPullSchema>;
-/** Values GitHub returned for one read. The raw body is the baseline for the next edit. */
 export const ForgePullTextSchema = v.strictObject({
   title: v.string(),
   body: v.string(),

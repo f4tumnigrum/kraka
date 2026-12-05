@@ -27,7 +27,6 @@ type Entry = {
 };
 type Row = Record<string, unknown> & { id: string };
 type Pending = Record<string, unknown> & { id: string; sessionID: string };
-// Everything a real service keeps in its database. Callbacks and login attempts stay in memory.
 type Database = {
   id: string;
   sessions: Record<string, Session>;
@@ -78,7 +77,6 @@ let models: { id: string; variants: { id: string }[] }[] = [
 let limits: unknown = null,
   integrations: unknown[] = [],
   credentials: unknown[] = [];
-// A service that the environment starts cannot be reached before its probe, so it is seeded here.
 const seed = process.env.PEER_SEED ? JSON.parse(process.env.PEER_SEED) : null;
 if (seed?.models) models = seed.models;
 if (seed?.credentials) credentials = seed.credentials;
@@ -186,7 +184,6 @@ async function controlRoute(path: string, req: Request): Promise<Response> {
     return new Response("ok");
   }
   if (path === "/control/mcp-call") {
-    // The service calls a registered tool server the way a model turn would.
     const call = await body(
       req,
       v.object({ server: text, name: text, arguments: v.record(text, v.unknown()) }),
@@ -409,7 +406,6 @@ async function sessionRoute(
 const portFlag = process.argv.indexOf("--port");
 const server = Bun.serve({
   hostname: "127.0.0.1",
-  // A restarted external service comes back on the address it was registered under.
   port: portFlag < 0 ? 0 : Number(process.argv[portFlag + 1] ?? 0),
   idleTimeout: 0,
   async fetch(req): Promise<Response> {

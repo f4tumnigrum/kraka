@@ -1,4 +1,4 @@
-import { isTerminalRoundPhase } from "@kraka/protocol";
+import { isTerminalRoundPhase, sendsTimelineItem } from "@kraka/protocol";
 import {
   comparePositions,
   keyString,
@@ -72,7 +72,6 @@ function readSources(scope: AuthorizedScope, view: ThreadReadView) {
         item.row.value.id === sourceRoundId,
     );
     if (!forkRound) break;
-    // Ancestor edits stay visible at their original positions. The branch cannot acquire later entries.
     const next = view.rows
       .filter(
         (item) =>
@@ -108,7 +107,10 @@ export function visibleThreadRows(scope: AuthorizedScope, view: ThreadReadView) 
   };
   return {
     rows: view.rows.filter(
-      (item) => visible(item) && (scope.timelineItems || item.row.objectType !== "timelineItem"),
+      (item) =>
+        visible(item) &&
+        (item.row.objectType !== "timelineItem" ||
+          (scope.timelineItems && sendsTimelineItem(item.row.value, scope.protocolMinor))),
     ),
     visible,
   };
@@ -189,9 +191,18 @@ function threadWindow(threadId: ThreadId, rows: readonly ReadRow[], requested: r
 }
 function replacement(row: HistoryRow): ObjectChange {
   if (row.objectType !== "timelineItem") return { kind: "object.replace", object: row };
-  return row.value.kind === "toolActivity"
-    ? { kind: "tool.activity", item: row.value }
-    : { kind: "executor.observation", observation: row.value };
+  switch (row.value.kind) {
+    case "toolActivity":
+      return { kind: "tool.activity", item: row.value };
+    case "reasoning":
+      return { kind: "timeline.reasoning", item: row.value };
+    case "plan":
+      return { kind: "timeline.plan", item: row.value };
+    case "sessionSwitch":
+      return { kind: "timeline.sessionSwitch", item: row.value };
+    case "executorObservation":
+      return { kind: "executor.observation", observation: row.value };
+  }
 }
 export function planThreadPass({
   authorizedScope: scope,

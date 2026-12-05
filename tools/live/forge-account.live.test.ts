@@ -16,16 +16,10 @@ const first = "one.example",
 const oldCredential = "synthetic-alice-private",
   newCredential = "synthetic-charlie-private",
   otherCredential = "synthetic-bob-private";
-// On Windows these cases take 4 to 6.5 s and 2.5 to 3.6 s when CI is healthy. In the run that
-// failed (main at 4a9e458) case 2 passed every assertion in 14.5 s and case 1 was still working
-// at 30 s, while the suites around them ran at their usual speed. The budget below is the time
-// the case may work; the test timeout adds the time to cancel, unwind and remove its directory.
 const limits = { budgetMs: 60000, unwindMs: 25000 };
 const caseTimeout = 120000;
 type Scope = { stage: Stage; cancelled: AbortSignal; watch(fixture: Fixture): void };
 type Fixture = Awaited<ReturnType<typeof setup>>;
-// What the fixture saw, for the report of a failed case: route events of both devices and
-// every helper and API call with its time since the fixture started.
 function observed(f: Fixture) {
   const events = (client: Client) => JSON.stringify(client.events.items.slice(-15).map(itemLabel));
   const calls = f.fixture.ledger.map((call) =>

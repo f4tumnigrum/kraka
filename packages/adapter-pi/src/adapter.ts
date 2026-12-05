@@ -22,7 +22,6 @@ type Session = AdapterSession<"pi", PiSessionHandle>;
 const ok = <T>(value: T) => ({ kind: "ok", value }) as const;
 const reject = (reason: AdapterRejectedReason, message: string | null = null) =>
   ({ kind: "rejected", reason, message }) as const;
-/** State the adapters of one probe share, so a file is never opened while its last process still exits. */
 export type PiShared = { closing: Set<Promise<unknown>> };
 export function createPiAdapter(
   instance: Instance,
@@ -30,7 +29,6 @@ export function createPiAdapter(
   probe: PiProbe,
   previousEpoch = 0,
   options: {
-    /** Opens a saved file with the model it recorded. The caller changes it with an explicit command. */
     keepModel?: boolean;
     shared?: PiShared;
   } = {},
@@ -84,7 +82,6 @@ export function createPiAdapter(
       if (cmd.capability === "listModels" && probe.models)
         return ok({ kind: "service", result: probe.models });
       if (cmd.capability === "checkAuthentication") {
-        // Asked again on each call. The probe's answer may be older than the credentials.
         const model = probe.models?.models.find((m) => m.isDefault) ?? probe.models?.models[0];
         const status = model
           ? await checkPiAccount(launch, model.id)
@@ -120,7 +117,6 @@ export function createPiAdapter(
         case "nativeAction":
           if (cmd.action === "clear") return ok(await h.clear(cmd.deliveryId, cmd.threadId));
           if (cmd.action === "fork") return ok(await h.fork(cmd));
-          // A weak root names no native entry. Only the whole active branch can be read.
           if (cmd.action === "readHistory")
             return ok(cmd.target === null ? await h.readHistory() : h.lostRoot(cmd.target));
           return reject("unsupported", "Pi rewinds through the rollback command");
@@ -178,8 +174,6 @@ export function createPiAdapter(
           resume,
           model: setup.model.id,
         });
-        // A resumed file keeps its own model. This open's selection is applied with its first prompt,
-        // so a session opened only to fork, rewind, clear or inspect writes no model change.
         const handle = new PiSessionHandle(
           process,
           instance,

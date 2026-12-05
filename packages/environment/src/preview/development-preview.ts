@@ -43,7 +43,6 @@ export type OsListeningSocket = {
   process: ProcessIdentity | null;
 };
 
-/** Join only current-thread process registrations to a single OS sample. */
 export function observeServices({
   actor,
   thread,
@@ -146,7 +145,6 @@ export type PreviewEvent =
   | { kind: "state"; snapshot: PreviewTabSnapshot }
   | { kind: "closed"; address: PreviewAddress };
 
-/** One in-memory registry belongs to a writer generation. */
 export class DevelopmentPreviews {
   private readonly tabs = new Map<ThreadId, Map<string, PreviewTabSnapshot>>();
   private readonly hosts = new Map<string, PreviewLoadingHost>();
@@ -455,7 +453,7 @@ export function beginPreview({
           timeoutMs: PREVIEW_LIMITS.navigationTimeoutMs,
           recheckService,
         });
-      } catch (e) {
+      } catch {
         return previews.change(tab.address, (snapshot) => ({
           ...snapshot,
           availability: "hostDisconnected",
@@ -466,7 +464,6 @@ export function beginPreview({
   };
 }
 
-/** A device loads this tab in its own browser, so no environment host can drive or capture it. */
 export function beginDevicePreview({
   previews,
   actor,
@@ -524,7 +521,6 @@ export function beginDevicePreview({
   return {
     kind: "opened" as const,
     snapshot,
-    /** Only this open's navigation can settle. A later one keeps its own result. */
     settle(
       result:
         | { kind: "success"; accessUrl: string; title: string | null; sampledAt: number }
@@ -596,7 +592,6 @@ export async function navigatePreview({
   requestedUrl: string;
   timeoutMs: number;
   recheckService: () => Promise<PortService | null>;
-  /** The caller's ID for this navigation. Its result is published under the same ID. */
   navigationId?: string & v.Brand<"PreviewNavigationId">;
 }) {
   const snapshot = previews.read(address);

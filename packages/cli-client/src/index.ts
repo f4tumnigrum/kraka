@@ -1,5 +1,9 @@
 export { connectCommands, sendFirstTask } from "./command-client";
+export { deviceCommand } from "./device-client";
+export type { DeviceAction } from "./device-client";
 export { openDirectory, openDirectoryCli, physicalOpenTarget } from "./desktop-open";
+export { executorCommand } from "./executor-client";
+export { bootstrapLocalOwner } from "./owner-bootstrap";
 export { connectGitClient } from "./git-client";
 export {
   clientDeviceFile,

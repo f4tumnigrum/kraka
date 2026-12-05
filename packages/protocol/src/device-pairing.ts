@@ -30,15 +30,15 @@ export const PairingRequestSchema = v.pipe(
     publicKey: P256PublicKeySchema,
     target: AuthorizationTargetSchema,
     requestedPermissions: v.optional(PermissionSetSchema, () => [...DEFAULT_DEVICE_PERMISSIONS]),
+    label: v.optional(v.pipe(v.string(), v.maxLength(256))),
   }),
   v.description(
-    "The default request asks for the nine default permissions. The owner reviews the target and permission list before approval.",
+    "The default request asks for the nine default permissions. The owner reviews the target and permission list before approval. label is the name the applicant proposes for itself; the environment trims it to a safe device label and the owner may rename it. An environment-wide invite grants only the working permissions it offers.",
   ),
 );
 
 export type PairingRequest = v.InferOutput<typeof PairingRequestSchema>;
 
-/** The environment shows this same summary to the owner and the applicant before approval. */
 export const PairingPendingSchema = v.strictObject({
   kind: v.literal("pairing.pending"),
   inviteId: PairingInviteIdSchema,

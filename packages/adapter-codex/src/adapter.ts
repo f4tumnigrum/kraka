@@ -46,6 +46,21 @@ export async function stopBoundRoot(session: CodexSessionHandle, attempt: Attemp
     throw Error("Stop target changed");
   await session.rpc.request("turn/interrupt", { threadId: session.nativeSessionId, turnId: root });
 }
+export async function compactionLimits(rpc: CodexConnection, cwd: string) {
+  try {
+    const config = object(object(await rpc.request("config/read", { cwd }, 5000)).config);
+    const count = (raw: unknown) =>
+      typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0 ? raw : null;
+    const scope = config.model_auto_compact_token_limit_scope;
+    return {
+      contextWindow: count(config.model_context_window),
+      limit: count(config.model_auto_compact_token_limit),
+      scope: typeof scope === "string" ? scope : null,
+    };
+  } catch {
+    return undefined;
+  }
+}
 export function createCodexAdapter(
   instance: Instance,
   launch: Launch,
@@ -170,7 +185,6 @@ export function createCodexAdapter(
       }
     }
     if (cmd.kind === "forceStop") {
-      // No Codex wire method is involved. The live child handle is the only authority.
       const { handle } = target;
       if (
         !owns(target) ||
@@ -206,7 +220,6 @@ export function createCodexAdapter(
       cmd.kind === "service" &&
       (cmd.request.kind === "changeModel" || cmd.request.kind === "setModelOptions")
     ) {
-      // `turn/start` carries the model and its options, so a change applies from the next turn.
       const current = handles.get(h);
       if (!current || h.busy) return denied("invalidState", "The turn has already been sent");
       const next = selectedModel(
@@ -264,7 +277,6 @@ export function createCodexAdapter(
       if (!cmd.threadId || !setup || !model || (h.state && !h.state.ended))
         return denied("invalidState", "Codex clear needs an idle session and its thread");
       try {
-        // An empty native thread on the same account and directory. Host history is untouched.
         const fresh = await openThread(
           h.rpc,
           launch.cwd,
@@ -321,7 +333,6 @@ export function createCodexAdapter(
           allowed,
           advertised("thread/turns/list"),
         );
-        // The rollback command's own ID stays on the native result for later reconciliation.
         if (reverted.wrote && reverted.outcome === "succeeded")
           h.notice([
             {
@@ -358,6 +369,11 @@ export function createCodexAdapter(
       try {
         if (cmd.kind === "stop") await stopBoundRoot(h, cmd.attemptId, state.root);
         else {
+          if (cmd.mode === "queueNext")
+            return denied(
+              "unsupported",
+              "The environment queues the next input and starts it as a new Codex turn",
+            );
           if (cmd.mode !== "insertCurrent" || cmd.input.references.length)
             return denied("unsupported");
           const attached = probe.declaration.matrix.steerCurrentWithAttachments.kind === "native";
@@ -453,6 +469,10 @@ export function createCodexAdapter(
           image: probe.declaration.matrix.submitImageInput.kind !== "unsupported",
           file: probe.declaration.matrix.submitFileInput.kind !== "unsupported",
         };
+        handle.fresh = resume === null;
+        handle.sessionFees =
+          probe.declaration.matrix.reportCost.kind === "native" && probe.quotaAccount != null;
+        if (advertised("config/read")) handle.limits = await compactionLimits(rpc, launch.cwd);
         handle.owner = owner;
         owner.bind(handle.binding);
         handles.set(handle, model);

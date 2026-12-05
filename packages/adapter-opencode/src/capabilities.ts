@@ -8,28 +8,20 @@ import {
 } from "@kraka/protocol";
 import * as v from "valibot";
 
-/** The version every route beyond a basic turn was recorded and verified against. */
-export const verifiedVersion = /^2\.3\./;
-/** What one probe of this instance established. Each row is advertised only on these facts. */
+export const openCodeMinimumVersion = "2.4.0";
+export const openCodeVerifiedVersion = "2.4.4";
+export const verifiedVersion = /^2\.4\./;
+export const decodedVersion = /^2\.[34]\./;
 export type OpenCodeFacts = {
-  /** Null when the service could not be reached. */
   version: string | null;
   failure: string | null;
-  /** The environment started the service itself. */
   owned: boolean;
-  /** The service reads this machine's files and reaches its loopback listeners. */
   local: boolean;
-  /** The service names a database that outlives its process. */
   persistent: boolean;
-  /** A configuration root of its own isolates this instance's credentials. */
   isolated: boolean;
-  /** The todo tool is switched on for the service this environment starts. */
   todo: boolean;
-  /** An integration offers OAuth sign-in. */
   oauth: boolean;
-  /** A Console workspace returns usage limits. */
   limits: boolean;
-  /** Null when credentials could not be read. */
   authenticated: boolean | null;
   models: boolean;
 };
@@ -49,7 +41,6 @@ const basic = new Set<CapabilityId>([
   "configureWorkspace",
   "configureEnvironment",
 ]);
-/** A reason for every row that this instance does not offer, or null where it does. */
 function unavailable(id: CapabilityId, f: OpenCodeFacts): string | null {
   switch (id) {
     case "resumeSessionAfterProcessExit":
@@ -64,7 +55,7 @@ function unavailable(id: CapabilityId, f: OpenCodeFacts): string | null {
       return f.todo
         ? null
         : f.owned
-          ? "The todo tool is off by default in 2.3.0; set OPENCODE_FLAGS=todo on this instance"
+          ? "The todo tool is off by default; set OPENCODE_FLAGS=todo on this instance"
           : "An external service's todo flag cannot be read from here";
     case "isolateAccounts":
       return !f.owned
@@ -94,7 +85,7 @@ function unavailable(id: CapabilityId, f: OpenCodeFacts): string | null {
 }
 export function matrixFor(f: OpenCodeFacts) {
   const current = f.version !== null && /^2\./.test(f.version);
-  const full = current && verifiedVersion.test(f.version ?? "");
+  const full = current && decodedVersion.test(f.version ?? "");
   return v.parse(
     CapabilityMatrixSchema,
     Object.fromEntries(
@@ -104,7 +95,7 @@ export function matrixFor(f: OpenCodeFacts) {
         if (!current)
           return [id, off(`OpenCode ${f.version} is not a 2.x service this package decodes`)];
         if (!full && !basic.has(id))
-          return [id, off(`Not verified on OpenCode ${f.version}; the recorded sample is 2.3.0`)];
+          return [id, off(`Not verified on OpenCode ${f.version}; the verified release is 2.4.4`)];
         const reason = unavailable(id, f);
         if (reason) return [id, off(reason)];
         return [
@@ -150,8 +141,6 @@ export function declaration(
   const available = f.version !== null && /^2\./.test(f.version);
   const ready = { state: available ? ("yes" as const) : ("no" as const), verifiedAt: checkedAt },
     unknown = { state: "unknown", verifiedAt: null } as const;
-  // An empty credential list or catalog does not prove absence: a provider key can come from the
-  // service's own environment. Only a positive reading is published.
   const layer = (known: boolean | null) =>
     available && known ? { state: "yes" as const, verifiedAt: checkedAt } : unknown;
   const media = (id: CapabilityId) =>
@@ -177,7 +166,6 @@ export function declaration(
       operation: ready,
     },
     matrix,
-    // Nothing is reissued on its own, so a possibly accepted write is only ever looked up.
     input: { receipt: "proof", deduplicate: "none", query: "sameSession" },
     answer: {
       receipt: matrix.answerApprovalChoices.kind === "native" ? "proof" : "none",

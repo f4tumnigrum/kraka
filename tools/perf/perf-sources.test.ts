@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import {
   MissingPerfSource,
   perfSourcePath,
@@ -23,9 +23,9 @@ async function tree(...paths: string[]) {
 }
 
 test("a present source resolves to its path", async () => {
-  const root = await tree("packages/daemon/src/flow-socket.ts");
+  const root = await tree("apps/daemon/src/flow-socket.ts");
   try {
-    expect(await perfSourcePath(root, "flowSocket")).toBe("packages/daemon/src/flow-socket.ts");
+    expect(await perfSourcePath(root, "flowSocket")).toBe("apps/daemon/src/flow-socket.ts");
     const lines: string[] = [];
     expect(await perfSourcePresent(root, "flowSocket", "P11", (line) => lines.push(line))).toBe(
       true,

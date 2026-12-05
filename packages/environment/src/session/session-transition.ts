@@ -4,7 +4,11 @@ import {
   ChildModelSchema,
   ContextTransferIdSchema,
   DeliveryIdSchema,
+  ExecutorInstanceIdSchema,
   MessageIdSchema,
+  SessionSwitchHistoryItemSchema,
+  TimelineItemIdSchema,
+  canonicalJson,
   ObjectVersionSchema,
   RoundIdSchema,
   MessageSchema,
@@ -59,7 +63,6 @@ export type TransitionChannel = {
   declaration: Pick<CapabilityDeclaration, "version" | "matrix">;
   context: string;
 };
-/** Where a clear opens the fresh native session that replaces a thread's binding. */
 export interface ClearTarget {
   current(): boolean;
   open(binding: ThreadSessionBinding): Promise<TransitionChannel | null>;
@@ -78,7 +81,6 @@ export interface TransitionHost {
     attemptId: ThreadSessionBinding["attemptId"],
     actor: LocalActor,
   ): Promise<TransitionChannel | null>;
-  // Ownership of this verified handle passes to the normal first-turn dispatcher at commit.
   ready(channel: TransitionChannel, roundId: ReturnType<typeof fileInputRound>["id"]): void;
 }
 const partialChange = v.object({
@@ -108,6 +110,51 @@ export function readSessionTransition(
     )
     .get(threadId, operationId);
   return row ? v.parse(SessionTransitionReadSchema, JSON.parse(row.data)) : null;
+}
+function recordSwitch(
+  store: EnvironmentStore,
+  p: ApprovedPreview,
+  roundId: ReturnType<typeof fileInputRound>["id"],
+  operationId: CommandId,
+) {
+  const prior = store.db
+    .query<{ instance: string; model: string }, [string]>(
+      "SELECT e.instance,e.model FROM round_executors e JOIN rounds r ON r.id=e.round WHERE json_extract(r.data,'$.threadId')=? ORDER BY r.rowid DESC LIMIT 1",
+    )
+    .get(p.threadId);
+  const from = prior
+    ? {
+        instanceId: v.parse(ExecutorInstanceIdSchema, prior.instance),
+        model: v.parse(ChildModelSchema, JSON.parse(prior.model)),
+      }
+    : null;
+  const to = { instanceId: p.target.instanceId, model: p.target.model };
+  const changes = [
+    ...(from?.instanceId === to.instanceId ? [] : ["instance"]),
+    ...(from?.model.id === to.model.id ? [] : ["model"]),
+    ...(canonicalJson(from?.model.options ?? {}) === canonicalJson(to.model.options)
+      ? []
+      : ["options"]),
+  ];
+  if (!changes.length) return;
+  store.sync.record([
+    {
+      objectType: "timelineItem",
+      value: v.parse(SessionSwitchHistoryItemSchema, {
+        kind: "sessionSwitch",
+        id: v.parse(TimelineItemIdSchema, `switch-${operationId}`),
+        threadId: p.threadId,
+        roundId,
+        operationId,
+        from,
+        to,
+        changes,
+        at: Date.now(),
+        createdPosition: store.sync.nextPosition(),
+        version: "1",
+      }),
+    },
+  ]);
 }
 function readback(p: ApprovedPreview, operationId: CommandId): SessionTransitionRead {
   const base = {
@@ -301,7 +348,6 @@ export async function switchThreadSession(
         result?.kind !== "service" ||
         !Bun.deepEquals(result.result, { model: p.target.model, effectiveAt: p.effectiveAt })
       ) {
-        // The executor reports what it actually holds when it took only part of the selection.
         const reported = v.safeParse(partialChange, result?.kind === "service" && result.result);
         if (reported.success && op.kind === "changeModel")
           op.partial = { actual: reported.output.model, reason: reported.output.partial.reason };
@@ -311,11 +357,13 @@ export async function switchThreadSession(
     if (!current() || loadQueue(store, threadId, true).rows.length) return receipt;
     const roundId = v.parse(RoundIdSchema, crypto.randomUUID());
     const commit = new SessionBindings(store, channel.context, (binding) => {
+      recordSwitch(store, p, roundId, commandId);
       const message = v.parse(MessageSchema, {
         ...input,
         threadId,
         roundId,
         author: { kind: "person", id: actor.id },
+        createdAt: Date.now(),
         version: "1",
       });
       store.db.run("INSERT INTO messages VALUES(?,?)", [messageId, JSON.stringify(message)]);
@@ -348,7 +396,6 @@ export async function switchThreadSession(
       store.sync.notify();
     }
   } catch {
-    // A lost adapter reply leaves the recorded intent available under the original command.
   } finally {
     if (!retained) {
       persist(

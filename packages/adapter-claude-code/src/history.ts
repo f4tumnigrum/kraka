@@ -27,7 +27,6 @@ const textPart = v.object({ type: v.literal("text"), text: v.string() });
 export const claudeHistoryUnscoped =
   "Claude history needs this instance's own configuration directory.";
 
-/** Runs one history request under the instance's own account directory and returns its raw reply. */
 export async function claudeHistoryProcess(configuration: string, request: object) {
   const json = JSON.stringify(request);
   const child = Bun.spawn(
@@ -35,7 +34,6 @@ export async function claudeHistoryProcess(configuration: string, request: objec
       ? [process.execPath, claudeHistoryCommand, json]
       : [process.execPath, join(import.meta.dir, "history-entry.ts"), json],
     {
-      // Only the instance's account directory reaches the reader.
       env: { CLAUDE_CONFIG_DIR: configuration },
       stdin: "ignore",
       stdout: "pipe",
@@ -58,7 +56,6 @@ async function worker(
   );
   return parsed.success ? parsed.output : null;
 }
-/** Null when the account directory is missing or the action could not be read back. */
 export async function claudeHistoryAct(
   environment: Readonly<Record<string, string>>,
   request: v.InferInput<typeof claudeHistoryAction>,
@@ -79,7 +76,6 @@ async function summary(
   const id = v.safeParse(NativeSessionIdSchema, info.sessionId);
   if (!id.success) return null;
   const cwd = info.cwd ?? directory;
-  // The transcript sits under the account's project folder. The account root stands in when it is stored elsewhere.
   const file = join(
     configuration,
     "projects",
@@ -101,7 +97,6 @@ async function summary(
   return { session, size: info.fileSize ?? 0 };
 }
 
-/** Lists and reads this instance's sessions through the SDK's scoped history readers. */
 export async function discoverClaudeHistory(
   environment: Readonly<Record<string, string>>,
   request: NativeDiscoveryRequest,
@@ -169,7 +164,6 @@ export async function discoverClaudeHistory(
               return p.success ? [p.output.text] : [];
             })
             .join("");
-    // Tool calls and their results carry no visible conversation text.
     if (!text) continue;
     const at = timestamp === undefined ? Number.NaN : Date.parse(timestamp);
     messages.push({ id: uuid, role: type, text, at: Number.isSafeInteger(at) ? at : null });

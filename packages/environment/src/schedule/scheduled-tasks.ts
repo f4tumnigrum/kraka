@@ -4,7 +4,6 @@ import {
   type CommandId,
   CommandIdSchema,
   type CommandReceipt,
-  isTerminalRoundPhase,
   type ObjectVersion,
   ObjectVersionSchema,
   type PermissionItem,
@@ -64,13 +63,9 @@ CREATE INDEX IF NOT EXISTS scheduled_due_time ON scheduled_due(due,task);
 `;
 
 export interface ScheduleClock {
-  /** UTC Unix milliseconds of the environment wall clock. */
   wall(): number;
-  /** A clock that never goes back. It measures waits inside this process. */
   monotonic(): number;
-  /** The host IANA zone, frozen into a local rule when it is saved. */
   zone(): string;
-  /** Calls back on the monotonic clock until the returned function runs. */
   every(ms: number, tick: () => void): () => void;
 }
 export const systemScheduleClock: ScheduleClock = {
@@ -89,21 +84,15 @@ export type ScheduleAuthorization = (
   target: AuthorizationTarget,
 ) => boolean;
 type Selected = { resolved: ScheduleSelection; selected(roundId: string): void };
-/** The writer supplies the executor registry. The choice runs inside the dispatch transaction. */
 export interface ScheduleExecutorDriver {
-  /** Probes outside the write transaction so that the choice below sees a current instance. */
   prepare(projectId: ProjectId, selection: ScheduleSelection, owner: PrincipalId): Promise<void>;
-  /** Null when this selection cannot start a thread in the project. */
   choose(projectId: ProjectId, selection: ScheduleSelection, owner: PrincipalId): Selected | null;
-  /** The effective choice of a thread that already has rounds. */
   forThread(threadId: ThreadId, selection: ScheduleSelection): ScheduleSelection;
 }
 type Slot = { taskId: ScheduledTaskId; scheduleRevision: ObjectVersion; dueAt: number };
-/** Private observation points of the fixture writer. Product writers leave them unset. */
 export interface ScheduleHooks {
   beforeCommit?(slot: Slot): void;
   afterCommit?(slot: Slot, trigger: ScheduledTrigger): void;
-  /** Called after every due row of one pass committed or recorded its reason. */
   scanned?(report: Extract<ScanReport, { kind: "finished" }>): void;
 }
 export type DueOutcome =
@@ -128,7 +117,6 @@ export type ScanReport =
       results: { taskId: string; dueAt: number; outcome: string }[];
     };
 
-/** Fills the choices a request left out from the saved task, or with no preference. */
 export const selectionOf = (
   input: Create["selection"],
   old?: ScheduleSelection,
@@ -150,13 +138,11 @@ type Row = {
   changed: string;
   data: string;
 };
-/** A stored task and the rule it can schedule from. A row this reader cannot interpret keeps its bytes. */
 type Stored = { task: ScheduledTask; rule: StoredRule | null };
 const next = (version: string) => v.parse(ObjectVersionSchema, String(BigInt(version) + 1n));
 const sameKey = (a: ScheduleTriggerKey | null, b: ScheduleTriggerKey) =>
   !!a && canonicalJson(a) === canonicalJson(b);
 
-/** Thread for a bound continuation, otherwise the project that a dispatch starts a thread in. */
 export function scheduleTarget(task: Pick<ScheduledTask, "target" | "projectId">) {
   return task.target.kind === "continueThread" && task.target.threadId
     ? ({ kind: "thread", threadId: task.target.threadId } as const)
@@ -223,14 +209,12 @@ export class ScheduledTasks {
   driver: ScheduleExecutorDriver | null = null;
   authorize: ScheduleAuthorization = () => false;
   hooks: ScheduleHooks = {};
-  /** Runs after a dispatch commits. The writer starts the thread pump or the worktree preparation. */
   dispatched:
     | ((outcome: Extract<DueOutcome, { kind: "recorded" }>, commandId: CommandId) => void)
     | null = null;
   private readonly claims = new Set<string>();
   private readonly listeners = new Set<() => void>();
   private hint: { due: number | null; readAt: number } | null = null;
-  /** Triggers whose round is still being followed. Zero lets every journal wake return at once. */
   private open: number;
   private scanning = false;
   private following = false;
@@ -248,7 +232,6 @@ export class ScheduledTasks {
   private get db() {
     return this.store.db;
   }
-  /** Fires after a task or trigger change commits. */
   subscribe(listener: () => void) {
     this.listeners.add(listener);
     return () => {
@@ -259,7 +242,6 @@ export class ScheduledTasks {
     this.hint = null;
     for (const listener of this.listeners) listener();
   }
-  /** Invalidates the due hint. The next scan reads the durable index. */
   wake() {
     this.hint = null;
   }
@@ -304,7 +286,6 @@ export class ScheduledTasks {
     const row = this.row(id);
     return row ? this.decode(row) : null;
   }
-  /** Saves the body and its due row together. An uninterpreted rule column is left as it was. */
   private save(task: ScheduledTask, write: { rule?: StoredRule; fresh?: boolean } = {}) {
     const changed = this.stamp();
     const { rule: view, changed: _old, ...body } = task;
@@ -388,7 +369,6 @@ export class ScheduledTasks {
     return v.parse(ScheduledTriggerSchema, { ...trigger, changed });
   }
 
-  /** Rows a reader may see, from one committed view. `after` selects only later changes. */
   page(
     filter: {
       projectId: ProjectId | null;
@@ -403,7 +383,6 @@ export class ScheduledTasks {
       const tasks: ScheduledTask[] = [];
       const triggers: ScheduledTrigger[] = [];
       const seen = new Map<string, ScheduledTask | null>();
-      /** The task when this reader may see it. A damaged row stays in the table and out of every page. */
       const admit = (id: string) => {
         let task = seen.get(id);
         if (task !== undefined) return task;
@@ -421,7 +400,6 @@ export class ScheduledTasks {
         return task;
       };
       if (after === undefined) {
-        // A first page shows the listed tasks and each one's latest trigger.
         const rows = this.db
           .query<{ id: string }, []>(
             `SELECT id FROM scheduled_tasks ${filter.inactive ? "" : "WHERE state='active'"} ORDER BY rowid`,
@@ -436,7 +414,6 @@ export class ScheduledTasks {
         }
         return { position, tasks, triggers };
       }
-      // A later page carries every row changed after the reader's position, deleted tasks included.
       for (const { id } of this.db
         .query<{ id: string }, [string]>(
           "SELECT id FROM scheduled_tasks WHERE CAST(changed AS INTEGER)>CAST(? AS INTEGER) ORDER BY CAST(changed AS INTEGER)",
@@ -458,11 +435,6 @@ export class ScheduledTasks {
     })();
   }
 
-  /**
-   * Records a command about a saved task. The right is checked on the task's real target, which
-   * moves when the first dispatch binds a thread. The receipt is keyed on the project, which never
-   * moves, so the same command repeated after that still returns its first receipt.
-   */
   private command(
     context: CommandContext,
     operation: Parameters<typeof recordCommand>[1],
@@ -565,7 +537,6 @@ export class ScheduledTasks {
     return receipt;
   }
 
-  /** Reads the task for a management command, or answers without a receipt when it cannot apply. */
   private manage<P extends { taskId: ScheduledTaskId }>(
     context: CommandContext,
     operation: (typeof REQUEST_METHODS)[
@@ -604,7 +575,6 @@ export class ScheduledTasks {
     if (saved) this.published();
     return receipt;
   }
-  /** Applies a new rule or target. Either one starts a new schedule revision and a new slot. */
   private reschedule(
     stored: Stored,
     now: number,
@@ -639,7 +609,6 @@ export class ScheduledTasks {
         ...task,
         scheduleRevision: next(task.scheduleRevision),
         nextDueAt: rule && task.enabled ? firstDue(rule, now) : null,
-        // A new rule or target puts a finished one-time task back on the active list.
         state: task.state === "retired" ? "active" : task.state,
       },
     };
@@ -654,7 +623,6 @@ export class ScheduledTasks {
         prompt: payload.prompt ?? moved.task.prompt,
         selection: selectionOf(payload.selection, moved.task.selection),
       };
-      // A title or rule edit keeps the saved choice even while its executor is unavailable.
       if (payload.selection === undefined && Bun.deepEquals(task.target, stored.task.target))
         return { rule: moved.rule, task };
       const resolved = this.resolved(task);
@@ -675,7 +643,6 @@ export class ScheduledTasks {
       const { task, rule } = moved;
       if (!rule) return { kind: "scheduleRefused", reason: "ruleUnavailable" };
       const due = firstDue(rule, now);
-      // A one-time task resumes only towards an instant that is still ahead.
       if (due === null) return { kind: "scheduleRefused", reason: "instantNotFuture" };
       return { rule, task: { ...task, enabled: true, nextDueAt: due } };
     });
@@ -687,7 +654,6 @@ export class ScheduledTasks {
     }));
   }
 
-  /** Files one input for the task and records its first receipt under a dispatch command of its own. */
   private file(
     task: ScheduledTask,
     actor: LocalActor,
@@ -713,7 +679,6 @@ export class ScheduledTasks {
     if (threadId) {
       if (!this.driver) return failed("unsupported");
       resolved = this.driver.forThread(threadId, task.selection);
-      // A timer has no connection. The input transaction reads only these three fields.
       const command: Pick<SendInput, "method" | "commandId" | "payload"> = {
         method: "input.send",
         commandId,
@@ -754,7 +719,6 @@ export class ScheduledTasks {
     const thread = created ?? threadId;
     if (!thread) return failed("invalidState");
     if (created) {
-      // A started thread is named after its first input. A scheduled one carries the task title.
       const row = readThread(this.db, created);
       if (!row) throw Error("Scheduled thread is missing");
       const titled = v.parse(ThreadSchema, { ...row, title: task.title });
@@ -779,7 +743,6 @@ export class ScheduledTasks {
       ...(worktreeId ? { worktreeId } : {}),
     };
   }
-  /** The first dispatch of an unbound continuation binds the thread it created. This edits the definition. */
   private bind(task: ScheduledTask, dispatch: ScheduleDispatch): Partial<ScheduledTask> {
     return dispatch.kind === "queued" &&
       dispatch.createdThread &&
@@ -790,7 +753,6 @@ export class ScheduledTasks {
         }
       : {};
   }
-  /** The task's own input in this thread that no executor has started yet. */
   private waiting(taskId: string, threadId: ThreadId) {
     for (const row of this.db
       .query<{ data: string }, [string]>(
@@ -808,7 +770,6 @@ export class ScheduledTasks {
     return null;
   }
 
-  /** One transaction decides a due slot: skip it, or record its trigger with the queue row and the next time. */
   dispatchDue(input: {
     taskId: ScheduledTaskId;
     expectedRevision: ObjectVersion;
@@ -833,7 +794,6 @@ export class ScheduledTasks {
         const key = { kind: "scheduled", scheduleRevision: expectedRevision, dueAt } as const;
         const nextDueAt = dueAfter(rule, Math.max(wallNow, dueAt));
         if (this.readTrigger(taskId, key)) {
-          // The slot was consumed before, for example ahead of a wall clock that then went back.
           this.save({ ...task, nextDueAt });
           return skipped("consumed");
         }
@@ -922,20 +882,17 @@ export class ScheduledTasks {
     return outcome;
   }
 
-  /** A person's explicit run. It works while paused and never consumes or moves the scheduled slot. */
   runNow(input: {
     actor: LocalActor;
     taskId: ScheduledTaskId;
     commandId: CommandId;
     now: number;
-    /** Set by the caller that already holds this task's dispatch claim. */
     claimed?: boolean;
   }): CommandReceipt {
     const { actor, taskId, commandId, now } = input;
     const current = this.read(taskId);
     if (!current || current.task.state === "deleted")
       return this.refuse(commandId, { kind: "notFound" });
-    // A busy task answers without a receipt, unless this command already has one.
     if (!input.claimed && this.claims.has(taskId) && !readReceipt(this.db, actor.id, commandId))
       return this.refuse(commandId, { kind: "scheduleBusy", taskId });
     let filed: Extract<DueOutcome, { kind: "recorded" }> | undefined;
@@ -992,9 +949,7 @@ export class ScheduledTasks {
     return receipt;
   }
 
-  /** Copies each open trigger's round outcome from the queue. A late result reaches only its own trigger. */
   follow(wallNow = this.clock.wall()) {
-    // A wake can arrive after the store closed. With nothing open it never touches the database.
     if (this.following || this.stopped || !this.open) return;
     if (this.db.inTransaction) {
       queueMicrotask(() => this.follow());
@@ -1016,7 +971,6 @@ export class ScheduledTasks {
           stored = this.read(trigger.taskId);
           round = observeRound(this.store, trigger.dispatch.roundId);
         } catch {
-          // A damaged task or round keeps its rows. Its trigger is no longer followed.
           this.db.run("UPDATE scheduled_triggers SET open=0 WHERE task=? AND key=?", [
             trigger.taskId,
             this.keyText(trigger.key),
@@ -1043,7 +997,6 @@ export class ScheduledTasks {
               (trigger.key.kind === "manual" ||
                 trigger.key.scheduleRevision === task.scheduleRevision);
             if (!current) return;
-            // Only the scheduled round of the current one-time rule retires its task.
             const retire =
               round.state === "succeeded" &&
               scheduledOnce &&
@@ -1065,16 +1018,12 @@ export class ScheduledTasks {
     if (changed) this.published();
   }
 
-  /** Probes outside the write transaction. A failed probe leaves the choice to refuse inside it. */
   private async probe(taskId: string) {
     try {
       const task = this.read(taskId)?.task;
       if (task) await this.driver?.prepare(task.projectId, task.selection, task.creator);
-    } catch {
-      // The dispatch transaction records the unavailable selection as a failed attempt.
-    }
+    } catch {}
   }
-  /** Claims one due row, probes its executor outside the transaction and decides the slot. */
   private async due(row: Slot): Promise<DueOutcome> {
     if (this.claims.has(row.taskId)) return { kind: "skipped", reason: "busy" };
     this.claims.add(row.taskId);
@@ -1091,11 +1040,9 @@ export class ScheduledTasks {
       this.claims.delete(row.taskId);
     }
   }
-  /** A person's run: holds the task's single dispatch claim while its executor is probed. */
   async run(input: { actor: LocalActor; taskId: ScheduledTaskId; commandId: CommandId }) {
     const { taskId } = input;
     const now = () => this.clock.wall();
-    // A busy task answers without a receipt, or with the first receipt of a repeated command.
     if (this.claims.has(taskId)) return this.runNow({ ...input, now: now() });
     this.claims.add(taskId);
     try {
@@ -1108,7 +1055,6 @@ export class ScheduledTasks {
   private stopTimer: (() => void) | null = null;
   private stopped = false;
   private readonly passes = new Set<Promise<void>>();
-  /** One timer tick or the check after recovery. A failed pass is reported and the next tick runs. */
   tick() {
     if (this.stopped) return Promise.resolve();
     const pass = this.scan().then(
@@ -1121,19 +1067,16 @@ export class ScheduledTasks {
     void pass.finally(() => this.passes.delete(pass));
     return pass;
   }
-  /** Starts the periodic check. The writer calls it once it is ready. */
   start() {
     if (this.stopped || this.stopTimer) return;
     this.stopTimer = this.clock.every(SCHEDULE_LIMITS.scanIntervalMs, () => void this.tick());
   }
-  /** Stops the timer. The returned passes are still deciding slots they already claimed. */
   stop() {
     this.stopped = true;
     this.stopTimer?.();
     this.stopTimer = null;
     return [...this.passes];
   }
-  /** One pass over the due index in UTC time then task order. A tick that finds a pass running is skipped. */
   async scan(): Promise<ScanReport> {
     if (this.scanning) return { kind: "skipped" };
     this.scanning = true;
@@ -1164,7 +1107,6 @@ export class ScheduledTasks {
           });
           outcome = decided.kind === "skipped" ? decided.reason : decided.trigger.dispatch.kind;
         } catch (error) {
-          // One unreadable task keeps its row and its reason. The others still run.
           outcome = "error: " + (error instanceof Error ? error.message : String(error));
         }
         results.push({ taskId: row.task, dueAt: row.due, outcome });
@@ -1180,7 +1122,6 @@ export class ScheduledTasks {
   }
 }
 
-/** Decides one due slot through the writer that owns this store. */
 export function dispatchDue(input: {
   taskId: ScheduledTaskId;
   expectedRevision: ObjectVersion;
@@ -1192,7 +1133,6 @@ export function dispatchDue(input: {
   const { store, ...slot } = input;
   return store.services.scheduledTasks.dispatchDue(slot);
 }
-/** Runs a task once for a person, keyed by the task and the person's command. */
 export function runNow(input: {
   actor: LocalActor;
   taskId: ScheduledTaskId;

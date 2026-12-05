@@ -4,9 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { withState } from "../fixtures/shared/replay-process";
 import { parseSelection, runBudget, summarize, type ProbeReport } from "./perf";
 import { metricIds, type Metric } from "./perf-catalog";
-import { repositoryRoot } from "../fixtures/shared/repository";
 
-const product = repositoryRoot;
 async function run(root: string, ...metrics: Metric[]) {
   const reports: ProbeReport[] = [];
   const exit = await runBudget({
@@ -42,7 +40,7 @@ test("an absent endpoint produces no samples, a broken capability check fails", 
   await withState(async (dir) => {
     await put(
       dir,
-      "packages/daemon/src/index.ts",
+      "apps/daemon/src/index.ts",
       'console.error("Unknown command, expected replay, start, access or daemon");process.exit(1)',
     );
     const { exit, reports } = await run(dir, "P4");
@@ -66,7 +64,7 @@ test("a wrong receipt invalidates a fast run and preserves its real counts", asy
   await withState(async (dir) => {
     await put(
       dir,
-      "packages/daemon/src/index.ts",
+      "apps/daemon/src/index.ts",
       `
       const server=Bun.serve({hostname:"127.0.0.1",port:0,
         fetch(req,srv){if(!srv.upgrade(req))return new Response(null,{status:404})},
@@ -91,9 +89,9 @@ test("a shared dependency counts once, selected native and optional packages are
   await withState(async (dir) => {
     const dep = { dependencies: { first: "1", shared: "1" }, devDependencies: { unused: "1" } };
     const optional = { optionalDependencies: { native: "1", foreign: "1" } };
-    await put(dir, "packages/daemon/package.json", { name: "@kraka/daemon", version: "1", ...dep });
+    await put(dir, "apps/daemon/package.json", { name: "@kraka/daemon", version: "1", ...dep });
     await put(dir, "bun.lock", {
-      workspaces: { "packages/daemon": dep },
+      workspaces: { "apps/daemon": dep },
       packages: {
         first: ["first@1", "", { dependencies: { shared: "1" }, ...optional }, "hash"],
         shared: ["shared@1", "", {}, "hash"],

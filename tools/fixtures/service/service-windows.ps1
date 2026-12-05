@@ -26,7 +26,6 @@ if ($Action -eq 'prepare') {
   $caseNumber = Get-Content -Raw (Join-Path $Root 'case')
   if ($caseNumber -notmatch '^[1-4]$') { throw 'Invalid service case' }
   $state = Join-Path $Root ("service-"+$caseNumber+"/state")
-  # The service account publishes a downloaded release and replaces the active pointer during an upgrade.
   icacls (Join-Path $Root 'prefix') /grant ("${Name}:(OI)(CI)M") /T | Out-Null
   if ($LASTEXITCODE) {throw 'Cannot grant launch access'}
   icacls (Split-Path $state) /grant ("${Name}:(RX)") | Out-Null
@@ -45,7 +44,6 @@ if ($Action -eq 'prepare') {
   if ($p.ExitCode) {throw 'Duplicate launch failed'}
   Get-Content (Join-Path $Root 'duplicate.json') -Raw
 } elseif ($Action -eq 'refuse') {
-  # Runs a release against the claimed state directory as its owner and reports how it ended.
   $cred = Import-Clixml -LiteralPath $credential
   $caseNumber = Get-Content -Raw (Join-Path $Root 'case')
   if ($caseNumber -notmatch '^[1-4]$') { throw 'Invalid service case' }
@@ -53,7 +51,6 @@ if ($Action -eq 'prepare') {
   $out = Join-Path $Root 'refuse.out'
   $err = Join-Path $Root 'refuse.err'
   $p = Start-Process -FilePath $env:KRAKA_CASE_EXE -ArgumentList ('start --state-dir "'+$state+'"') -Credential $cred -WorkingDirectory $state -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
-  # Get-Content returns a decorated string that ConvertTo-Json writes as an object.
   @{ code = $p.ExitCode; stderr = [IO.File]::ReadAllText($err) } | ConvertTo-Json -Compress
 } else {
   $user = Get-LocalUser -Name $Name -ErrorAction SilentlyContinue

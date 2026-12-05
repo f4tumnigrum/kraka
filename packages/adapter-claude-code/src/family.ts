@@ -1,12 +1,61 @@
-import { bindExecutorAdapter, type ExecutorFamily, type FamilyProbe } from "@kraka/environment";
+import { join } from "node:path";
+import {
+  bindExecutorAdapter,
+  type ExecutorFamily,
+  type FamilyProbe,
+  type ProbeScope,
+  commonProgramLocations,
+  type ExecutorSetup,
+} from "@kraka/environment";
 import { AttemptIdSchema, canonicalJson } from "@kraka/protocol";
 import * as v from "valibot";
 import { createClaudeCodeAdapter, type ClaudeLaunch } from "./adapter";
-import { claudeAccountKey, claudeModelRows } from "./instance-services";
+import { claudeSpares, closeClaudeSpares } from "./claude-spares";
+import {
+  claudeAccountKey,
+  claudeModelRows,
+  claudeOptionsOffered,
+  claudeSignIn,
+} from "./instance-services";
 import { within } from "./session";
+import sdk from "../node_modules/@anthropic-ai/claude-agent-sdk/package.json";
 
+const claudeSignInReason = {
+  yes: null,
+  no: "Claude reports no signed-in account for this configuration",
+  unknown: "Claude signs in through an external provider that it does not report",
+} as const;
+
+const claudeCodeSetup: ExecutorSetup = {
+  label: "Claude Code",
+  command: "claude",
+  installLocations: (home) => [
+    join(home, ".local", "bin", "claude"),
+    join(home, ".claude", "local", "claude"),
+    ...commonProgramLocations(home, "claude"),
+  ],
+  configurationRoot: {
+    variable: "CLAUDE_CONFIG_DIR",
+    fallback: (home) => join(home, ".claude"),
+    stored: "whenNamed",
+  },
+  historyRoot: null,
+  markers: (root, named, home) => [
+    join(root, ".credentials.json"),
+    named ? join(root, ".claude.json") : join(home, ".claude.json"),
+    join(root, "settings.json"),
+  ],
+  history: { layout: "folderPerProject", directory: (root) => join(root, "projects") },
+  install: "curl -fsSL https://claude.ai/install.sh | bash",
+  signIn: { command: "claude", inProgram: "/login" },
+  loginInteractions: [],
+  update: "claude update",
+  supportedVersion: null,
+  recommendedVersion: sdk.claudeCodeVersion,
+};
 export const claudeCodeFamily: ExecutorFamily = {
   family: "claude-code",
+  setup: claudeCodeSetup,
   traits: {
     sessionPolicy: "reported",
     storedText: "final",
@@ -14,20 +63,22 @@ export const claudeCodeFamily: ExecutorFamily = {
     publishesPermissionChange: false,
   },
   supports: (reg) => reg.driver.endpoint === null,
-  async probe(reg, cwd, variables) {
+  async probe(reg, cwd, variables, scope) {
+    scope?.onClose?.(closeClaudeSpares);
     const environment = {
       ...variables,
       ...(reg.driver.configurationRoot ? { CLAUDE_CONFIG_DIR: reg.driver.configurationRoot } : {}),
     };
     const instance = { family: "claude-code" as const, instanceId: reg.instanceId };
-    async function discover(): Promise<FamilyProbe> {
+    async function discover(place: string, refreshing?: ProbeScope): Promise<FamilyProbe> {
+      refreshing?.onClose?.(closeClaudeSpares);
       const now = Date.now(),
         launch: ClaudeLaunch = {
           executable: reg.driver.executable ?? "claude",
           instanceId: reg.instanceId,
           environment,
           capabilityVersion: now,
-          workingDirectory: cwd,
+          workingDirectory: place,
           model: reg.model?.id ?? null,
         };
       const adapter = createClaudeCodeAdapter(launch);
@@ -37,7 +88,9 @@ export const claudeCodeFamily: ExecutorFamily = {
       let binaryVersion: string | null = null,
         sdkVersion: string | null = null;
       let models: FamilyProbe["models"] = null,
-        quotaAccount: string | null = null;
+        quotaAccount: string | null = null,
+        accountName: string | null = null,
+        signIn: ReturnType<typeof claudeSignIn> | null = null;
       const ready = { state: "yes", verifiedAt: now } as const;
       const d = declaration.value;
       d.readiness = { ...d.readiness, configured: ready };
@@ -47,7 +100,7 @@ export const claudeCodeFamily: ExecutorFamily = {
         attemptId: v.parse(AttemptIdSchema, crypto.randomUUID()),
         resume: null,
         setup: {
-          workingDirectory: cwd,
+          workingDirectory: place,
           additionalDirectories: [],
           environment,
           model: configModel,
@@ -57,51 +110,47 @@ export const claudeCodeFamily: ExecutorFamily = {
       if (opened.kind === "ok") {
         const session = opened.value;
         try {
-          binaryVersion = session.handle.cliVersion;
-          verifiedCli = { executable: session.handle.executable, version: binaryVersion };
           sdkVersion = session.handle.sdkVersion;
           d.readiness = { ...d.readiness, installed: ready };
           const info = await within(session.handle.connection.initializationResult(), 10000);
-          // Compact and clear are offered only when this CLI lists them.
+          binaryVersion = info.claude_code_version ?? session.handle.cliVersion;
+          if (binaryVersion !== null)
+            verifiedCli = { executable: session.handle.executable, version: binaryVersion };
           launch.commands = info.commands.map((command) => command.name);
           const advertised = await createClaudeCodeAdapter(launch).capabilities(instance);
           if (advertised.kind === "ok") d.matrix = advertised.value.matrix;
           const rows = claudeModelRows(info.models, reg.model?.id ?? null);
           quotaAccount = claudeAccountKey(info.account);
+          accountName = info.account.email ?? null;
           models = { checkedAt: now, models: rows };
-          const authenticated = !!(
-            (info.account.tokenSource && info.account.tokenSource !== "none") ||
-            info.account.email ||
-            (info.account.apiKeySource && info.account.apiKeySource !== "none")
-          );
+          signIn = claudeSignIn(info.account);
           const model = rows.some((m) => !reg.model || m.id === reg.model.id);
           d.readiness = {
             ...d.readiness,
-            authenticated: authenticated ? ready : d.readiness.authenticated,
+            authenticated: { state: signIn, verifiedAt: now },
             model: model ? ready : d.readiness.model,
             operation: ready,
           };
         } catch {
-          /* Keep observed layers when the control channel closes during discovery. */
         } finally {
           await adapter.close(session, "finished");
         }
       }
-      return {
+      const shape = (spot: string): FamilyProbe => ({
         declaration: d,
         binaryVersion,
         models,
         compatibilityAdvisory: null,
         versionAdvisory: sdkVersion ? "Claude Agent SDK " + sdkVersion : null,
-        quotaAccount,
+        authenticationReason: signIn ? claudeSignInReason[signIn] : null,
+        canStartWithUnknownAccountAndModel: signIn === "unknown",
+        quotaAccount: signIn === "yes" ? quotaAccount : null,
+        accountName: signIn === "yes" ? accountName : null,
         retryAt: now + 60000,
-        // The identity a saved session resumes under: who runs it and where its history lives.
-        // The configuration version is left out, so saving the instance again (a new name,
-        // model or permission ceiling) leaves its threads resumable.
         bindingContext: canonicalJson({
           instance: reg.instanceId,
           credential: reg.credential,
-          cwd,
+          cwd: spot,
           configurationRoot: reg.driver.configurationRoot,
           historyRoot: reg.driver.historyRoot,
         }),
@@ -110,19 +159,28 @@ export const claudeCodeFamily: ExecutorFamily = {
             request ??
             reg.model ??
             (models?.models[0] ? { id: models.models[0].id, options: {} } : null);
-          return selected &&
-            !Object.keys(selected.options).length &&
-            models?.models.some((m) => m.id === selected.id)
+          const row = selected && models?.models.find((m) => m.id === selected.id);
+          return selected && row && claudeOptionsOffered(selected.options, row.options)
             ? selected
             : null;
         },
-        refresh: discover,
+        refresh: (refreshing) => discover(spot, refreshing),
+        at: shape,
+        warm: (setup) =>
+          createClaudeCodeAdapter({
+            ...launch,
+            workingDirectory: spot,
+            spares: claudeSpares,
+            ...(verifiedCli && { verifiedCli }),
+          }).warm(instance, setup),
         driver: (previousEpoch) =>
           bindExecutorAdapter(
             instance,
             createClaudeCodeAdapter({
               ...launch,
+              workingDirectory: spot,
               previousEpoch,
+              spares: claudeSpares,
               ...(verifiedCli && { verifiedCli }),
             }),
             (h, setup) => ({
@@ -145,7 +203,7 @@ export const claudeCodeFamily: ExecutorFamily = {
                     enforcement: "native",
                     supportedModes: ["ask", "edits", "open"],
                   };
-                if (p.kind !== "toolActivity") return null;
+                if (p.kind !== "toolActivity" || p.parentCallId !== undefined) return null;
                 if (
                   p.phase === "started" &&
                   p.input &&
@@ -177,8 +235,9 @@ export const claudeCodeFamily: ExecutorFamily = {
               },
             }),
           ),
-      };
+      });
+      return shape(place);
     }
-    return discover();
+    return discover(cwd);
   },
 };

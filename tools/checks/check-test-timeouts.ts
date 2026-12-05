@@ -1,24 +1,5 @@
 import { dirname, join, posix, relative, resolve } from "node:path";
-import { repositoryRoot } from "../fixtures/shared/repository";
-
-// A test that starts a process must not rely on Bun's default 5,000 ms case timeout.
-// This check finds every test and hook in such a file that states no timeout of its own.
-//
-// Which files are checked. Every live suite (*.live.test.ts), and every other test file from
-// which a file that starts a process is reached: the test itself, or a file its imports lead
-// to. Relative imports are followed, and imports of workspace packages through the entry their
-// package.json declares. A file starts a process when it calls Bun.spawn, spawn, spawnSync,
-// execFile or execFileSync, or imports node:child_process or playwright.
-//
-// The set follows the import graph on purpose, so it changes when imports change. A test that
-// starts nothing itself is checked for as long as its imports reach a file that does. When a
-// change takes that import away the test leaves the set, and that is right: fewer checked
-// files after imports were moved is not a step back. The mistake to look for is the other one,
-// a file that starts a process and is not recognized as one.
-//
-// A call is recognized by its name. So a function or parameter that starts no process is not
-// named spawn or execFile: measureGit takes `launch`, SshForwardHost has `launch`. The pattern
-// is not loosened and has no exceptions, because either would let a real spawn( through.
+import { repositoryRoot, workspaceRoots } from "../fixtures/shared/repository";
 
 const processCall = /\bBun\s*\.\s*spawn(?:Sync)?\b|\bspawn(?:Sync)?\s*\(|\bexecFile(?:Sync)?\s*\(/;
 const processModules = new Set(["node:child_process", "child_process", "playwright"]);
@@ -30,8 +11,6 @@ const regexKeywords = /(?:^|[^\w$.])(?:return|typeof|case|do|else|in|of|void|awa
 
 export type Call = { kind: "test" | "hook"; name: string; line: number; timed: boolean };
 
-// Returns source with comments, strings, templates and regular expressions blanked out.
-// Offsets and line breaks stay where they were.
 export function codeOnly(source: string) {
   const out = source.split("");
   const blank = (from: number, to: number) => {
@@ -138,7 +117,6 @@ function argumentsOf(code: string, open: number, close: number) {
       parts.push(code.slice(start, i).trim());
       start = i + 1;
     } else if (c === "=" && code[i + 1] === ">" && depth === 0) {
-      // An arrow body without braces can hold commas only inside brackets, so skip to its end.
       i++;
     }
   }
@@ -190,9 +168,7 @@ export function findCalls(source: string): Call[] {
         timed: args.length >= 2 && (!options(args[1]) || namesTimeout(args[1])),
       });
     } else if (cases.has(name)) {
-      // A todo or an unconditional skip never runs, so it has nothing to time.
       if (args.length < 2 || unscheduled.has(modifiers.at(-1) ?? "")) continue;
-      // Bun accepts the timeout before the body as well: test(name, 30000, fn).
       const timed =
         /^[\d_]+$/.test(args[1] ?? "") ||
         (options(args[1]) && namesTimeout(args[1])) ||
@@ -203,13 +179,8 @@ export function findCalls(source: string): Call[] {
   return calls;
 }
 
-// Import specifiers are read at the positions where real code imports them, so an import
-// that only appears inside a string or a comment does not count.
 const importing = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])( +)\1/g;
 
-// Whether the statement that ends at a specifier is type-only by its syntax: `import type …`,
-// `export type …`, a named list whose every element says `type`, or `typeof import("…")`.
-// What a bundler would drop is not asked; the author has to write the keyword.
 export function typeOnlyBySyntax(before: string): boolean {
   if (/\btypeof\s+import\s*\(\s*$/.test(before)) return true;
   const clause = /\b(?:import|export)\b((?:(?!\b(?:import|export)\b)[^;])*?)\bfrom\s*$/.exec(
@@ -236,13 +207,14 @@ async function existing(path: string) {
   return null;
 }
 
-/** Resolves a workspace import such as "@kraka/daemon/testing" to its entry file, or null. */
 export type WorkspaceResolver = (specifier: string) => string | null;
 
-/** Reads the `exports` of every package under packages/. A package without `exports` has src/index.ts. */
 export async function workspaceEntries(root: string): Promise<WorkspaceResolver> {
   const entries = new Map<string, string>();
-  for (const manifestPath of new Bun.Glob("packages/*/package.json").scanSync({ cwd: root })) {
+  const manifestPaths = workspaceRoots.flatMap((directory) => [
+    ...new Bun.Glob(`${directory}/*/package.json`).scanSync({ cwd: root }),
+  ]);
+  for (const manifestPath of manifestPaths) {
     const directory = join(root, dirname(manifestPath));
     const manifest = await Bun.file(join(root, manifestPath)).json();
     if (typeof manifest.name !== "string") continue;
@@ -257,9 +229,6 @@ export async function workspaceEntries(root: string): Promise<WorkspaceResolver>
   return (specifier) => entries.get(specifier) ?? null;
 }
 
-// Follows relative imports, and imports of workspace packages through the entry file their
-// package.json declares. A type-only import of a package loads nothing and is not followed.
-// Returns the first reachable file that starts a process, or null.
 export async function startsProcess(
   file: string,
   read: (path: string) => Promise<string> = (path) => Bun.file(path).text(),
@@ -299,7 +268,6 @@ export async function startsProcess(
   return null;
 }
 
-// Every test file held to the process-test rules, with the reason it is held to them.
 export async function processTestFiles(root: string) {
   const files = Array.from(
     new Bun.Glob("{packages,tools}/**/*.test.{ts,tsx}").scanSync({ cwd: root }),

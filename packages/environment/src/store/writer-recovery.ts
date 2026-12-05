@@ -1,4 +1,3 @@
-/** Register durable work before publication. Only registered keys run after the writer is ready. */
 export class WriterRecovery {
   private readonly published = Promise.withResolvers<void>();
   private readonly jobs = new Map<string, Promise<void>>();

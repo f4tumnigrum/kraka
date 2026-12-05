@@ -710,7 +710,6 @@ test("another symbolic branch at the same OID cannot commit", () => {
     head: intent.parent,
     selectedTree: intent.selectedTree,
   };
-  // Both branches point at the frozen parent. Only the checked out source branch may commit.
   const onOther = { ...onSource, symbolicHead: "refs/heads/other" };
   expect(advancePublication(waiting, { ...ticket, kind: "issue", seen: onOther })).toEqual({
     kind: "rejected",
@@ -738,7 +737,6 @@ test("ambiguous open PRs list their numbers", () => {
       lookup: { ...pulls, ...lookup },
     });
     if (result.kind !== "ok") throw Error(result.reason);
-    // No waiting diagnostic grants the create.
     expect(result.dispatch).toBeUndefined();
     const step: unknown = result.book.progress.steps.pullRequest;
     return step;
@@ -766,7 +764,6 @@ test("ambiguous open PRs list their numbers", () => {
   expect(prepare({ matches: [{ ...row, currentHead: null }] })).toEqual(
     blocked("headChanged", [17]),
   );
-  // A row for another branch pair is not a candidate, and a closed one does not block creation.
   const create = advancePublication(ready, {
     ...ticket,
     kind: "preparePull",
@@ -820,7 +817,6 @@ test("a trusted create reply number is preferred, and conflicting evidence stays
       publicationHead: intent.tip,
     },
   });
-  // The reply's number holds even when the body carries no marker any more.
   expect(settled(read([{ ...row, marker: null }], known))).toMatchObject({
     kind: "done",
     proof: { number: 42, evidence: "knownNumber", marker: null },
@@ -841,7 +837,6 @@ test("a trusted create reply number is preferred, and conflicting evidence stays
     kind: "done",
     proof: { number: 42, origin: "created", evidence: "marker" },
   });
-  // Without a number or a marker, one open pull request at the published head is only observed.
   const unmarked = { ...row, state: "open" as const, marker: null };
   expect(settled(read([{ ...unmarked, currentHead: intent.tip }]))).toMatchObject({
     kind: "done",
@@ -849,7 +844,6 @@ test("a trusted create reply number is preferred, and conflicting evidence stays
   });
   expect(read([unmarked, { ...unmarked, number: 43 }])).toBe(pending);
   expect(read([{ ...unmarked, state: "closed" }])).toBe(pending);
-  // A recovery read never grants another create.
   expect(
     advancePublication(pending, { ...ticket, kind: "preparePull", lookup: pulls }),
   ).toMatchObject({ kind: "rejected", reason: "invalidState" });
@@ -865,7 +859,6 @@ test("a direct push is recorded as pushed and a reconciled push as observed", ()
     kind: "done",
     proof: pushed,
   });
-  // The worker itself may not claim a reconciled or pre-existing origin.
   for (const origin of ["observed", "existing"] as const)
     expect(
       advancePublication(issued, { ...ticket, kind: "proof", proof: { ...pushed, origin } }),
@@ -884,7 +877,6 @@ test("a direct push is recorded as pushed and a reconciled push as observed", ()
     kind: "rejected",
     reason: "wrongProof",
   });
-  // With the remote still at the expected old value, only a new attempt may push again.
   const again = advancePublication(lost, {
     ...ticket,
     kind: "retryGitAfterFence",
@@ -930,7 +922,6 @@ test("the same command with a changed path order is a different request", () => 
       kind: "rejected",
       reason: "idConflict",
     });
-  // Replaying never refreezes: a different intent offered with the original request is ignored.
   expect(
     registerPublication(first.book, scope, commandId, paths, { ...intent, tip: oid("f") }),
   ).toEqual({ kind: "ok", book: first.book });

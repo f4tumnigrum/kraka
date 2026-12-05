@@ -1,7 +1,5 @@
 import * as v from "valibot";
 
-// Field schemas shared by several files of this package. The package root does not export them.
-
 export const unixMilliseconds = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 
 export const safeCounter = v.pipe(v.number(), v.safeInteger(), v.minValue(0));

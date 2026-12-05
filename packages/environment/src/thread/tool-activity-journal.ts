@@ -1,5 +1,3 @@
-// Reads one tool activity for an actor and records what an adapter reports, through the thread
-// journal. The journal imports tool-activity.ts for the versions themselves, so these stay apart.
 import { promoteSessionObservation } from "../session/session-observations";
 import type {
   EnvironmentId,
@@ -66,9 +64,19 @@ export function readActivity(options: {
 
   const current = found.row.value;
   const requested = expectedVersion ?? current.version;
-  const version = journal.activityTransfer(current.threadId, current.id, requested);
+  const version = journal.activityTransfer(
+    current.threadId,
+    current.id,
+    requested,
+    actor.protocolMinor,
+  );
   if (version) return { kind: "ready", current, version };
-  const replacement = journal.activityTransfer(current.threadId, current.id, current.version);
+  const replacement = journal.activityTransfer(
+    current.threadId,
+    current.id,
+    current.version,
+    actor.protocolMinor,
+  );
   return replacement
     ? { kind: "expired", current, replacement: replacement.reference }
     : { kind: "notFound" };
@@ -198,6 +206,9 @@ export function recordAdapterActivity(
     truncated: fields?.truncated ?? false,
     ...(status === "failed" || status === "completed" ? { reportedStatus: status } : {}),
     changes: p.changes,
+    ...(p.tool ? { tool: p.tool } : {}),
+    ...(p.facts ? { facts: p.facts } : {}),
+    ...(p.parentCallId === undefined ? {} : { parentCallId: p.parentCallId }),
     at: Date.now(),
   });
 }

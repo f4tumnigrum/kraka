@@ -1,37 +1,33 @@
-// One of three ways a test gets a running environment. This one builds the release archive,
-// installs it into a prefix and runs the installed kraka: use it when a case is about the
-// packaged product, its command line or its startup. A case about what a writer does starts one
-// from source with writer-fixture.ts; devices are paired through paired-project.ts.
-import { createInterface } from "node:readline";
-import { Readable } from "node:stream";
 import { existsSync } from "node:fs";
-import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { mkdir, mkdtemp, realpath, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import * as v from "valibot";
-import { InstancePublicationSchema, readInstancePublication } from "@kraka/environment";
-import { openAccessHost } from "@kraka/daemon/testing";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { Readable } from "node:stream";
 import { openDeviceCredentials } from "@kraka/cli-client";
+import { daemonVersion } from "@kraka/daemon/build";
+import { openAccessHost } from "@kraka/daemon/testing";
+import { InstancePublicationSchema, readInstancePublication } from "@kraka/environment";
 import {
   DeviceIdSchema,
   DeviceKeyIdSchema,
-  P256PublicKeySchema,
-  EnvironmentIdentitySchema,
   DevicePrincipalSchema,
+  EnvironmentIdentitySchema,
+  P256PublicKeySchema,
 } from "@kraka/protocol";
-import {
-  captureStderr,
-  removeFixtureState,
-  stopConnectedChild,
-  within,
-} from "../shared/replay-process";
+import * as v from "valibot";
 import {
   buildArtifact,
   hostTarget,
   installArtifact,
   readArtifact,
 } from "../../release/package-release";
-import { daemonVersion } from "@kraka/daemon/build";
+import {
+  captureStderr,
+  removeFixtureState,
+  stopConnectedChild,
+  within,
+} from "../shared/replay-process";
 
 export async function releaseForRoot(root: string, outputDirectory: string) {
   const child = Bun.spawn(
@@ -52,10 +48,15 @@ export async function releaseForRoot(root: string, outputDirectory: string) {
   if (code !== 0) throw Error("Build failed: " + err);
   return readArtifact(v.parse(v.object({ archive: v.string() }), JSON.parse(out)).archive);
 }
-export async function hostRelease(out: string) {
+export async function hostRelease(out: string, interfaceDirectory?: string) {
   return process.env.KRAKA_TEST_ARCHIVE
     ? readArtifact(resolve(process.env.KRAKA_TEST_ARCHIVE))
-    : buildArtifact({ ...hostTarget(), version: daemonVersion, outputDirectory: out });
+    : buildArtifact({
+        ...hostTarget(),
+        version: daemonVersion,
+        outputDirectory: out,
+        ...(interfaceDirectory ? { interfaceDirectory } : {}),
+      });
 }
 export async function installedDirectory(dir: string, bin: string) {
   const cwd = join(dir, "workspace"),
@@ -91,10 +92,6 @@ export async function installedDirectory(dir: string, bin: string) {
 }
 type Installation = Awaited<ReturnType<typeof installedDirectory>>;
 const recordMs = 15000;
-// The first record follows the first run of an executable that was written moments earlier.
-// On Windows the three installed cases take 8 to 13 s, 5.5 to 7.5 s and 16 to 24 s when CI is
-// healthy. In the Launch win32-x64 job that failed, cases 1 and 2 each took about 13 s longer and
-// case 3 its usual time: the start was slow, and the daemon's output was read in order.
 const startupMs = 45000;
 function recordKind(schema: v.GenericSchema) {
   const kind =
@@ -144,8 +141,6 @@ export function startInstalled(site: Installation, mode?: string, stderrLimit?: 
   const lines = createInterface({ input: Readable.fromWeb(child.stdout), crlfDelay: Infinity });
   const reader = lines[Symbol.asyncIterator]();
   const records: string[] = [];
-  // The reader is attached when the daemon is spawned and hands out lines in order, so a record
-  // printed before a case asks for it is not lost.
   async function next<S extends v.GenericSchema>(
     schema: S,
     budgetMs = recordMs,
@@ -183,8 +178,20 @@ export function startInstalled(site: Installation, mode?: string, stderrLimit?: 
     child.stdin.write(line + "\n");
     await child.stdin.flush();
   }
-  async function register(request?: v.InferOutput<typeof ownerPrompt>) {
-    const prompt = request ?? (await next(ownerPrompt));
+  async function register(request?: v.InferOutput<typeof ownerStep>) {
+    const step = request ?? (await next(ownerStep));
+    if (step.kind === "owner.registered") {
+      const local = await openDeviceCredentials(join(site.client, "device.sqlite"));
+      try {
+        const saved = local.load(step.environmentId);
+        if (saved?.kind !== "registered")
+          throw Error("The daemon registered an owner this disposable CLI does not hold");
+        return { identity: saved.identity, principal: step.principal };
+      } finally {
+        local.close();
+      }
+    }
+    const prompt = step;
     const local = await openDeviceCredentials(join(site.client, "device.sqlite"));
     try {
       if (
@@ -225,12 +232,20 @@ export function startInstalled(site: Installation, mode?: string, stderrLimit?: 
     );
     return { identity: prompt.identity, principal: owner.principal };
   }
+  async function own(deviceId: string) {
+    const step = await next(ownerStep);
+    if (step.kind === "owner.registered") return;
+    if (step.deviceId !== deviceId) throw Error("Foreign owner prompt");
+    await input("register " + step.confirmationCode);
+    await next(ownerRegistered);
+  }
   return {
     child,
     stderrTail,
     next,
     ready,
     register,
+    own,
     start,
     input,
     async close() {
@@ -251,6 +266,12 @@ export const ownerPrompt = v.object({
   publicKey: P256PublicKeySchema,
   confirmationCode: v.pipe(v.string(), v.regex(/^\d{6}$/)),
 });
+export const ownerRegistered = v.object({
+  kind: v.literal("owner.registered"),
+  environmentId: EnvironmentIdentitySchema.entries.id,
+  principal: DevicePrincipalSchema,
+});
+export const ownerStep = v.union([ownerPrompt, ownerRegistered]);
 export const pairingRecord = v.strictObject({
   kind: v.literal("pairing"),
   environmentId: EnvironmentIdentitySchema.entries.id,

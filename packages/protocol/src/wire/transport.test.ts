@@ -8,15 +8,27 @@ import {
   DeviceKeyIdSchema,
   ConnectionIdSchema,
   EnvironmentIdSchema,
+  ExecutorInstanceIdSchema,
   SyncCursorSchema,
 } from "../ids";
+import { CHANGE_LINES_MINOR, ChangeSummarySchema, checkpointSummary } from "../checkpoints";
+import { CheckpointCaptureSchema, captureForProtocol } from "../objects";
+import { objectChangeForProtocol } from "./sync";
 import { TRANSPORT_LIMITS } from "./transport-limits";
+import { subscriptionWirePage } from "./list-wire-writer";
+import {
+  listShapeVersion,
+  summaryForShape,
+  ThreadSummarySchema,
+  type ThreadSummary,
+} from "../thread-list";
 import {
   ContentChunkHeaderSchema,
   FlowWindowSchema,
   HistoryPageSchema,
   ObjectChangeSchema,
   ServerHelloSchema,
+  SubscriptionPageSchema,
   matchesAuthorizedConfiguration,
   TransportFrameHeaderSchema,
   isValidFlowWindow,
@@ -414,3 +426,238 @@ describe("wire protocol messages", () => {
     ).toBe(false);
   });
 });
+
+test("from minor 4 a list summary carries the thread version and lineage, kept at shape 3 and absent at shape 2", () => {
+  expect([0, 1, 3, 4, 5].map(listShapeVersion)).toEqual([2, 2, 2, 3, 3]);
+  const summary = {
+    threadId: "root",
+    projectId: "project",
+    parentThreadId: "parent",
+    version: "9",
+    threadVersion: "4",
+    lineage: "sideChat",
+    title: "Root",
+    createdAt: 22,
+    lastActivityAt: 22,
+    lifecycle: {
+      archivedAt: null,
+      state: {
+        kind: "active",
+        pinnedAt: null,
+        pinPosition: null,
+        manualPosition: null,
+        snoozedUntil: null,
+      },
+    },
+    openTodos: 0,
+    activeRounds: 0,
+  } as ThreadSummary;
+  const pageAt = (shapeVersion: 2 | 3) =>
+    v.parse(SubscriptionPageSchema, {
+      kind: "subscription.page",
+      subscriptionId: "sub",
+      passId: "pass",
+      through: {
+        environmentId: "env",
+        databaseGeneration: "era",
+        visibilityGeneration: "v",
+        scope: { kind: "list", projectId: null },
+        shapeVersion,
+        through: "100",
+      },
+      pageNumber: 0,
+      pageCount: 1,
+      changes: [{ kind: "thread.summary", summary: summaryForShape(summary, shapeVersion) }],
+    });
+  const current = pageAt(3);
+  const wire = JSON.parse(JSON.stringify(subscriptionWirePage(current)));
+  expect(wire.changes[0].summary.threadVersion).toBe("4");
+  expect(wire.changes[0].summary.lineage).toBe("sideChat");
+  expect(v.parse(SubscriptionPageSchema, wire)).toEqual(current);
+  const older = pageAt(2);
+  expect(
+    JSON.parse(JSON.stringify(subscriptionWirePage(older))).changes[0].summary,
+  ).not.toHaveProperty("threadVersion");
+  expect(summaryForShape(summary, 2)).not.toHaveProperty("threadVersion");
+  expect(summaryForShape(summary, 2)).not.toHaveProperty("lineage");
+  expect(String(summary.threadVersion)).toBe("4");
+}, 30000);
+
+test("from minor 6 a list summary carries the branch and the executor, kept at shape 4 and absent below it", () => {
+  expect([5, 6, 9].map(listShapeVersion)).toEqual([3, 4, 4]);
+  const plain = {
+    threadId: "root",
+    projectId: "project",
+    parentThreadId: null,
+    version: "9",
+    threadVersion: "4",
+    lineage: "root",
+    title: "Root",
+    createdAt: 22,
+    lastActivityAt: 22,
+    lifecycle: {
+      archivedAt: null,
+      state: {
+        kind: "active",
+        pinnedAt: null,
+        pinPosition: null,
+        manualPosition: null,
+        snoozedUntil: null,
+      },
+    },
+    openTodos: 0,
+    activeRounds: 0,
+  };
+  const bound = v.parse(ThreadSummarySchema, {
+    ...plain,
+    branch: "kraka/wt-1",
+    executor: { instanceId: "codex", model: "gpt-5.4" },
+  });
+  const unbound = v.parse(ThreadSummarySchema, { ...plain, branch: null, executor: null });
+  expect(v.parse(ThreadSummarySchema, plain)).not.toHaveProperty("executor");
+  expect(
+    v.parse(ThreadSummarySchema, { ...plain, executor: { instanceId: "codex", model: null } })
+      .executor,
+  ).toEqual({ instanceId: v.parse(ExecutorInstanceIdSchema, "codex"), model: null });
+  for (const invalid of [
+    { branch: "" },
+    { executor: { instanceId: "codex" } },
+    { executor: { instanceId: "codex", model: "" } },
+    { executor: { instanceId: "codex", model: { id: "gpt-5.4", options: {} } } },
+    { executor: { instanceId: "codex", model: null, family: "codex" } },
+  ])
+    expect(v.safeParse(ThreadSummarySchema, { ...plain, ...invalid }).success).toBe(false);
+  const pageAt = (summary: ThreadSummary, shapeVersion: number) => ({
+    kind: "subscription.page",
+    subscriptionId: "sub",
+    passId: "pass",
+    through: {
+      environmentId: "env",
+      databaseGeneration: "era",
+      visibilityGeneration: "v",
+      scope: { kind: "list", projectId: null },
+      shapeVersion,
+      through: "100",
+    },
+    pageNumber: 0,
+    pageCount: 1,
+    changes: [{ kind: "thread.summary", summary: summaryForShape(summary, shapeVersion) }],
+  });
+  for (const summary of [bound, unbound]) {
+    const current = v.parse(SubscriptionPageSchema, pageAt(summary, 4));
+    const wire = JSON.parse(JSON.stringify(subscriptionWirePage(current)));
+    expect(wire.changes[0].summary.branch).toBe(summary.branch ?? null);
+    expect(wire.changes[0].summary.executor).toEqual(summary.executor ?? null);
+    expect(v.parse(SubscriptionPageSchema, wire)).toEqual(current);
+    expect(summaryForShape(summary, 4)).toBe(summary);
+    const older = summaryForShape(summary, 3);
+    expect(older).toEqual(v.parse(ThreadSummarySchema, plain));
+    expect(older).not.toHaveProperty("branch");
+    expect(older).not.toHaveProperty("executor");
+    expect(summaryForShape(older, 3)).toBe(older);
+    expect(
+      JSON.parse(
+        JSON.stringify(subscriptionWirePage(v.parse(SubscriptionPageSchema, pageAt(summary, 3)))),
+      ).changes[0].summary,
+    ).not.toHaveProperty("executor");
+    const oldest = summaryForShape(summary, 2);
+    for (const field of ["branch", "executor", "threadVersion", "lineage"])
+      expect(oldest).not.toHaveProperty(field);
+  }
+}, 30000);
+
+test("from minor 7 a changed summary carries the lines added and removed, absent below it and when not counted", () => {
+  const changed = { kind: "changed" as const, fileCount: 2 };
+  expect(v.parse(ChangeSummarySchema, changed)).toEqual(changed);
+  expect(v.parse(ChangeSummarySchema, { ...changed, insertions: 15, deletions: 7 })).toEqual({
+    ...changed,
+    insertions: 15,
+    deletions: 7,
+  });
+  expect(
+    v.safeParse(ChangeSummarySchema, { ...changed, insertions: 0, deletions: 0 }).success,
+  ).toBe(true);
+  for (const invalid of [
+    { ...changed, insertions: -1 },
+    { ...changed, deletions: 1.5 },
+    { ...changed, insertions: null },
+    { ...changed, deletions: "7" },
+    { ...changed, insertions: Number.MAX_SAFE_INTEGER + 1 },
+    { ...changed, additions: 1 },
+    { kind: "empty", insertions: 0 },
+  ])
+    expect(v.safeParse(ChangeSummarySchema, invalid).success).toBe(false);
+
+  const capture = (result: object) =>
+    v.parse(CheckpointCaptureSchema, {
+      id: "capture",
+      roundId: "round",
+      attemptId: "attempt",
+      version: "1",
+      result,
+    });
+  const comparison = (summary: object) => ({
+    before: "a".repeat(40),
+    after: "b".repeat(40),
+    summary,
+  });
+  const counted = { ...changed, insertions: 15, deletions: 7 };
+  const uncounted = capture({ kind: "ready", worktreeId: "w", comparison: comparison(changed) });
+  for (const address of [{ worktreeId: "w" }, { directoryId: "dir", generation: "1" }]) {
+    const current = capture({ kind: "ready", ...address, comparison: comparison(counted) });
+    expect(captureForProtocol(current, CHANGE_LINES_MINOR)).toBe(current);
+    const older = captureForProtocol(current, CHANGE_LINES_MINOR - 1);
+    expect(older).toEqual(capture({ kind: "ready", ...address, comparison: comparison(changed) }));
+    const summary = checkpointSummary(older.result);
+    expect("insertions" in summary || "deletions" in summary).toBe(false);
+    expect(checkpointSummary(current.result)).toEqual(counted);
+    expect(captureForProtocol(older, CHANGE_LINES_MINOR - 1)).toBe(older);
+
+    const replaced = v.parse(ObjectChangeSchema, {
+      kind: "object.replace",
+      object: { objectType: "checkpointCapture", value: current },
+    });
+    expect(objectChangeForProtocol(replaced, CHANGE_LINES_MINOR)).toBe(replaced);
+    for (const minor of [0, CHANGE_LINES_MINOR - 1]) {
+      const sent = JSON.parse(JSON.stringify(objectChangeForProtocol(replaced, minor)));
+      expect(sent).toEqual({
+        kind: "object.replace",
+        object: { objectType: "checkpointCapture", value: JSON.parse(JSON.stringify(older)) },
+      });
+      expect(sent.object.value.result.comparison.summary).toEqual(changed);
+    }
+    const page = {
+      kind: "history.page",
+      threadId: "thread",
+      anchor: "anchor",
+      verifiedAt: {
+        environmentId: "env",
+        databaseGeneration: "era",
+        visibilityGeneration: "v",
+        scope: { kind: "thread", threadId: "thread" },
+        shapeVersion: 1,
+        through: "1",
+      },
+      pageNumber: 0,
+      pageCount: 1,
+      rows: [{ objectType: "checkpointCapture", value: JSON.parse(JSON.stringify(current)) }],
+      olderAnchor: null,
+    };
+    expect(v.parse(HistoryPageSchema, page).rows).toEqual([
+      { objectType: "checkpointCapture", value: current },
+    ]);
+  }
+  for (const untouched of [
+    uncounted,
+    capture({ kind: "ready", worktreeId: "w", comparison: comparison({ kind: "empty" }) }),
+    capture({ kind: "ready", worktreeId: "w" }),
+    capture({ kind: "error", reason: "gone", boundary: "after" }),
+  ]) {
+    expect(captureForProtocol(untouched, 0)).toBe(untouched);
+    const change = v.parse(ObjectChangeSchema, {
+      kind: "object.replace",
+      object: { objectType: "checkpointCapture", value: untouched },
+    });
+    expect(objectChangeForProtocol(change, 0)).toBe(change);
+  }
+}, 30000);

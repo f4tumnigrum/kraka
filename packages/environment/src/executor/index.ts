@@ -1,4 +1,4 @@
-export { AccountUsageStore } from "./account-usage";
+export { AccountUsageStore, sessionCostSource } from "./account-usage";
 export type { AdapterCommand, InvocationResult } from "./adapter-commands";
 export { matchesAdapterEvent } from "./adapter-contract";
 export type {
@@ -20,7 +20,6 @@ export type {
   AdapterNormalizerState,
   ApprovalAuthority,
   NormalizedEvents,
-  Recovery,
   RequestBody,
   RoundEnd,
 } from "./adapter-events";
@@ -51,7 +50,12 @@ export type {
   PermissionEffectiveAt,
   SessionSetup,
 } from "./adapter-types";
-export { latestFrozenSession, replaceBinding, savedBinding } from "./executor-bindings";
+export {
+  latestFrozenSession,
+  replaceBinding,
+  savedBinding,
+  sessionChanges,
+} from "./executor-bindings";
 export type { ExecutorBinding } from "./executor-bindings";
 export { OwnedChild } from "./executor-child";
 export type { ChildBinding } from "./executor-child";
@@ -60,7 +64,9 @@ export type {
   ExecutorDriver,
   ExecutorFamily,
   ExecutorSession,
+  ExecutorSetup,
   FamilyProbe,
+  InstallMethod,
   ProbeScope,
 } from "./executor-family";
 export type {
@@ -72,6 +78,7 @@ export { visibleRegistration, WriterExecutorRegistry } from "./executor-registry
 export { invokeExecutorTool } from "./executor-tools";
 export type { ExecutorToolGrant } from "./executor-tools";
 export { freezeDelivery, frozenDelivery } from "./frozen-delivery";
+export { commonProgramLocations, installMethodOf } from "./program-locations";
 export { QuotaRefresh } from "./quota-refresh";
 export type { QuotaClock, QuotaSignal, QuotaTarget } from "./quota-refresh";
 export { runReplayTurn } from "./replay-turn";

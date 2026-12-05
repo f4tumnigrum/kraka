@@ -35,8 +35,6 @@ export function controlledTurn(url: string, basic: string, write: (frame: unknow
     callbackId: number | string = 4001,
     interrupt: number | null = null,
     replyOnInputClose = false;
-  // The handle is the process ID, which Windows gives to a later process as soon as this one has
-  // gone. The instance is what tells two peer processes apart.
   const instance = crypto.randomUUID();
   const note = (event: string, details: object = {}) =>
     ws?.send(
@@ -281,7 +279,6 @@ export function controlledTurn(url: string, basic: string, write: (frame: unknow
       });
     },
     close() {
-      // The daemon closes this handle's stdin after it commits the natural root end.
       if (replyOnInputClose) replyToInterrupt();
       ws?.close();
     },

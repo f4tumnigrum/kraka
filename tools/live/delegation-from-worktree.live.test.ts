@@ -10,9 +10,6 @@ test(
   "1. A parent in its own worktree delegates on an instance never probed in the project directory",
   () =>
     toolScenario(async (f) => {
-      // Starting a thread probes its instance in the project directory, so the parent's first
-      // round is left to finish. A new writer then has no probe results at all, and the parent's
-      // next round probes the instance in the parent's own worktree only.
       const first = await f.start("parent", true);
       expect(f.read((db) => readThread(db, first.threadId))?.worktreeId).toBeTruthy();
       const observer = await f.device("owner", first.threadId);
@@ -53,7 +50,6 @@ test(
         "childrenAccepted",
       ).items;
       expect(receipts.map((receipt) => receipt.kind)).toEqual(["accepted", "accepted"]);
-      // Both children reach the executor, each in its own directory.
       const directories: (string | undefined)[] = [];
       for (const receipt of receipts) {
         if (receipt.kind !== "accepted") throw Error("Expected an accepted child");

@@ -6,11 +6,7 @@ import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { chromium } from "playwright";
 import * as v from "valibot";
-import {
-  PortObservationResultSchema,
-  type PortObservation,
-  type PreviewTabSnapshot,
-} from "@kraka/protocol";
+import { type PortObservation, type PreviewTabSnapshot } from "@kraka/protocol";
 import { accepted } from "../../fixtures/common/writer-fixture";
 import {
   previewBuild,
@@ -24,7 +20,6 @@ const fixtureManifest = v.strictObject({
   marker: v.literal("kraka-preview-fixture"),
   directory: v.string(),
   caseSet: v.picklist(["native", "routed"]),
-  /** The Compose project of a routed run. Cleaning removes exactly this project. */
   runId: v.optional(v.string()),
   versions: v.optional(v.record(v.string(), v.string())),
 });
@@ -32,7 +27,6 @@ const sites = new Set<PreviewSite>();
 let binary: Promise<string> | undefined;
 let binaryRoot: string | undefined;
 
-/** One compiled fixture program serves every case of a run. */
 function previewBinary() {
   binary ??= (async () => {
     binaryRoot = await mkdtemp(join(tmpdir(), "kraka-preview-bin-"));
@@ -47,7 +41,6 @@ function listed(receipt: import("@kraka/protocol").CommandReceipt) {
   return result.observations;
 }
 
-/** The observation for one port, as the asking principal is allowed to read it. */
 export function observationOf(
   receipt: import("@kraka/protocol").CommandReceipt,
   port: number,
@@ -57,11 +50,6 @@ export function observationOf(
   return found[0]!;
 }
 
-/**
- * Start one case on a fresh installed environment.
- * `page.marker` names the service the terminal's startup command starts.
- * Unless `page.open` is false the executor opens that service and the returned tab has loaded.
- */
 export async function startPreviewCase({
   dir,
   actors,
@@ -88,14 +76,12 @@ export async function startPreviewCase({
     await site.close();
   }
   try {
-    // The owner also serves as the case's own witness of tab states.
     const owner = await site.open("owner");
     const viewOnly = actors.includes("viewOnly") ? await site.open("viewOnly") : null;
     const operator = actors.includes("operator") ? await site.open("operator") : null;
     const service = page.service === false ? null : await site.startService(page.marker);
     const threadId = site.threadId;
     const executor = site.executor;
-    /** The executor proves its grant on its own thread before it uses any preview tool. */
     async function openTab(url: string, port: number) {
       const checkout = accepted(
         await executor.callTool("inspectCheckout", { threadId }),
@@ -138,10 +124,8 @@ export async function startPreviewCase({
       operator,
       service,
       tab,
-      /** Everything the fixture processes reported: bind events, requests and page signals. */
       observations: site.events,
       openTab,
-      /** Read the tab list through the executor's grant. */
       async tabs() {
         return accepted(await executor.callTool("preview.list", { threadId }), "previewList").tabs;
       },
@@ -155,7 +139,6 @@ export async function startPreviewCase({
 export type PreviewCase = Awaited<ReturnType<typeof startPreviewCase>>;
 export type { PreviewDevice };
 
-/** Read one pixel of a non-interlaced 8-bit RGB or RGBA PNG, which is what the browser captures. */
 export function pngPixel(png: Uint8Array, x: number, y: number) {
   const bytes = Buffer.from(png.buffer, png.byteOffset, png.byteLength);
   let offset = 8;
@@ -233,7 +216,6 @@ const compose = (runId: string, ...args: string[]) => [
   ...args,
 ];
 
-/** Close what this process still owns, then remove the case directory and any routed topology. */
 export async function cleanPreviewCases(directory: string) {
   await Promise.allSettled([...sites].map((site) => site.close()));
   sites.clear();
@@ -267,7 +249,6 @@ if (import.meta.main) {
   const directoryIndex = options.indexOf("--dir");
   const directory = directoryIndex >= 0 ? options[directoryIndex + 1] : undefined;
   if (!directory || directory.startsWith("-")) throw Error("Expected --dir DIR");
-  // Cleaning twice, or after a run that already cleaned, finds nothing and succeeds.
   if (action === "clean") await cleanPreviewCases(directory);
   else if (action === "run") {
     await mkdir(directory, { recursive: true });
@@ -311,7 +292,6 @@ if (import.meta.main) {
         );
       } else {
         const runId = process.env.RUN_ID ?? `kraka-preview-${crypto.randomUUID()}`;
-        // Record the project before starting it, so a failed start is still cleaned up.
         await record({ marker: "kraka-preview-fixture", directory: root, caseSet, runId });
         const up = await run("docker", compose(runId, "up", "-d", "--build", "--wait"));
         if (up !== 0) throw Error("The routed browser network did not start");
@@ -342,7 +322,6 @@ if (import.meta.main) {
           versions,
         });
         console.log("Routed preview fixture " + JSON.stringify(versions));
-        // The phone's loopback decoy lives in the phone's own network namespace.
         const decoy = await run(
           "docker",
           compose(

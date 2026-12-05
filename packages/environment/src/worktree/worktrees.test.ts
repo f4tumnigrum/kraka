@@ -329,7 +329,6 @@ test("branch policy is frozen at reservation, the path always hashes the origina
 }, 30000);
 
 test("an old claim with unknown submodule depth needs inspection", () => {
-  // A claim written before settings were recorded carries none. Current values prove nothing about it.
   expect(reservation.settings).toBeUndefined();
   expect(submodulePlan(reservation, true)).toBe("inspect");
   expect(submodulePlan(reservation, false)).toBe("skip");
@@ -349,7 +348,6 @@ test("an old claim with unknown submodule depth needs inspection", () => {
       true,
     ),
   ).toBe("recursive");
-  // Verified completed work of the old claim is preserved: path, branch and setup stay usable.
   const verified = step(reservation, { ...ticket, kind: "verified" });
   expect(submodulePlan(verified, true)).toBe("skip");
   const started = step(verified, { ...ticket, kind: "startSetup", attemptId: attempt });
@@ -377,9 +375,7 @@ test("cancel cannot stop a replacement process", () => {
     kind: "cancel",
     process: original.process,
   });
-  // The attempt is committed before launch. Nothing is cancelled until its process is recorded.
   expect(cancelTarget(running, null, { generation, attemptId: first }).kind).toBe("none");
-  // A Git writer of the same claim is never a setup target.
   expect(
     cancelTarget(running, { ...original, kind: "git" }, { generation, attemptId: first }),
   ).toEqual({ kind: "none", reason: "invalidState" });
@@ -389,7 +385,6 @@ test("cancel cannot stop a replacement process", () => {
     attemptId: first,
     reason: "workspace_preparation_failed: setup cancelled",
   });
-  // A stopped attempt returns no cancellation and stays held with its own attempt ID.
   expect(cancelTarget(failed, null, { generation, attemptId: first })).toEqual({
     kind: "none",
     reason: "invalidState",
@@ -404,7 +399,6 @@ test("cancel cannot stop a replacement process", () => {
     attemptId: second,
     previousAttemptId: first,
   });
-  // A late request for the first attempt names no process, even while its replacement runs.
   expect(cancelTarget(retried, replacement, { generation, attemptId: first })).toEqual({
     kind: "none",
     reason: "wrongAttempt",
@@ -419,14 +413,12 @@ test("cancel cannot stop a replacement process", () => {
       attemptId: second,
     }),
   ).toEqual({ kind: "none", reason: "idConflict" });
-  // Late success of the first attempt cannot release the replacement.
   expect(transitionWorktree(retried, { ...ticket, kind: "setupPassed", attemptId: first })).toEqual(
     { kind: "rejected", reason: "wrongAttempt" },
   );
   const lost = step(retried, { ...ticket, kind: "setupLost", attemptId: second });
   expect(cancelTarget(lost, null, { generation, attemptId: second }).kind).toBe("none");
   expect(projectWorktree(lost, complete).availability).toBe("needsInspection");
-  // Each protection keeps its own retained reason.
   const ready = step(retried, { ...ticket, kind: "setupPassed", attemptId: second });
   for (const [inspection, reason] of [
     [{ ...cleanup, occupied: true }, { kind: "occupied" }],

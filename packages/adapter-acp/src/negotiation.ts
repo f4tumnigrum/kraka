@@ -2,61 +2,68 @@ import * as v from "valibot";
 import {
   CAPABILITY_IDS,
   CapabilityMatrixSchema,
+  type AdapterFamily,
   type CapabilityId,
   type CapabilitySupport,
 } from "@kraka/protocol";
-import type { CapabilityDeclaration, PayloadKind } from "@kraka/environment";
+import type { CapabilityDeclaration, ModelCatalog, PayloadKind } from "@kraka/environment";
+import { decodeInitialize, type AcpAuthMethod } from "./native";
+import type { AcpAgentProfile } from "./profiles";
 
-/** The first-party extension a peer advertises under `agentCapabilities._meta["kraka.dev"].manualCompact`. */
 export const manualCompactMethod = "_kraka.dev/session/compact";
 export const extensionNamespace = "kraka.dev";
+export const acpProtocolVersion = 1;
 
-/** What one initialize exchange proved. A session can only narrow it. */
 export type AcpNegotiation = {
   list: boolean;
   load: boolean;
   resume: boolean;
+  close: boolean;
+  fork: boolean;
+  additionalDirectories: boolean;
   image: boolean;
+  audio: boolean;
   embeddedContext: boolean;
-  /** Present when the peer advertised the manual compact extension with a valid object. */
   manualCompact: { instructions: boolean } | null;
-  authMethods: readonly string[];
+  authMethods: readonly AcpAuthMethod[];
   agent: { name: string; version: string } | null;
 };
-/** What the client side of this package implements and therefore announces. */
-export const clientCapabilities = { session: { compaction: {} } } as const;
+export const clientCapabilities = {
+  fs: { readTextFile: false, writeTextFile: false },
+  terminal: false,
+  session: { compaction: {}, notices: {} },
+  plan: {},
+} as const;
 
-const flag = v.optional(v.boolean(), false);
-const present = v.optional(v.object({}));
+export class AcpVersionError extends Error {
+  constructor(readonly answered: number) {
+    super(
+      `The agent answered ACP protocol version ${answered}; this client speaks version ${acpProtocolVersion} only.`,
+    );
+  }
+}
+
 const extension = v.object({
-  manualCompact: v.optional(v.object({ instructions: flag })),
+  manualCompact: v.optional(v.object({ instructions: v.optional(v.boolean(), false) })),
 });
-export const agentCapabilities = v.object({
-  loadSession: flag,
-  sessionCapabilities: v.optional(v.object({ resume: present, list: present })),
-  promptCapabilities: v.optional(v.object({ image: flag, embeddedContext: flag })),
-  _meta: v.optional(v.record(v.string(), v.unknown())),
-});
-type Advertised = {
-  agentCapabilities: v.InferOutput<typeof agentCapabilities>;
-  agentInfo?: { name: string; version: string } | undefined;
-  authMethods: readonly { id: string }[];
-};
 
-/** A missing boolean is false. An object capability counts when a valid object is present, `{}` included. */
-export function negotiate(peer: Advertised): AcpNegotiation {
-  const caps = peer.agentCapabilities;
-  // Unregistered metadata never raises a permission, so a malformed extension entry reads as absent.
-  const registered = v.safeParse(extension, caps._meta?.[extensionNamespace]);
+export function negotiate(result: unknown): AcpNegotiation {
+  const peer = decodeInitialize(result);
+  if (peer.protocolVersion !== acpProtocolVersion) throw new AcpVersionError(peer.protocolVersion);
+  const registered = v.safeParse(extension, peer.meta[extensionNamespace]);
   return {
-    list: caps.sessionCapabilities?.list !== undefined,
-    load: caps.loadSession,
-    resume: caps.sessionCapabilities?.resume !== undefined,
-    image: caps.promptCapabilities?.image ?? false,
-    embeddedContext: caps.promptCapabilities?.embeddedContext ?? false,
+    list: peer.session.list,
+    load: peer.loadSession,
+    resume: peer.session.resume,
+    close: peer.session.close,
+    fork: peer.session.fork,
+    additionalDirectories: peer.session.additionalDirectories,
+    image: peer.prompt.image,
+    audio: peer.prompt.audio,
+    embeddedContext: peer.prompt.embeddedContext,
     manualCompact: registered.success ? (registered.output.manualCompact ?? null) : null,
-    authMethods: peer.authMethods.map((method) => method.id),
-    agent: peer.agentInfo ?? null,
+    authMethods: peer.authMethods,
+    agent: peer.agent,
   };
 }
 
@@ -64,7 +71,6 @@ const native = { kind: "native" } as const;
 const substitute = (reason: string): CapabilitySupport => ({ kind: "substitute", reason });
 const unsupported = (reason: string): CapabilitySupport => ({ kind: "unsupported", reason });
 
-/** List, load and resume are separate promises of a peer. History needs both list and load. */
 export function acpHistorySupport(
   n: Pick<AcpNegotiation, "list" | "load" | "resume">,
 ): CapabilitySupport {
@@ -80,16 +86,44 @@ export function acpHistorySupport(
   );
 }
 
-/** Every row for one instance, in `CAPABILITY_IDS` order. Each substitute states its loss and each gap its reason. */
-export function acpMatrix(n: AcpNegotiation | null) {
+export type AcpProbeFacts = {
+  profile?: AcpAgentProfile | null;
+  models?: ModelCatalog | null;
+  failure?: string | null;
+};
+
+export function signInStep(
+  launch: { command: string; args: readonly string[] },
+  n: Pick<AcpNegotiation, "authMethods"> | null,
+  profile: AcpAgentProfile | null | undefined,
+): string | null {
+  if (profile?.signIn) return profile.signIn.join(" ");
+  const terminal = n?.authMethods.find((m) => m.kind === "terminal");
+  if (terminal) {
+    const env = Object.entries(terminal.env).map(([k, value]) => `${k}=${value}`);
+    return [...env, launch.command, ...terminal.args].join(" ");
+  }
+  return null;
+}
+
+export function modelOption(models: ModelCatalog | null | undefined) {
+  return models && models.models.some((m) => m.id !== "default") ? models : null;
+}
+
+export function acpMatrix(n: AcpNegotiation | null, facts: AcpProbeFacts = {}) {
   if (!n) {
-    const down = unsupported("The registered ACP command did not complete a v1 initialize.");
+    const down = unsupported(
+      facts.failure ?? "The registered ACP command did not complete a v1 initialize.",
+    );
     return v.parse(
       CapabilityMatrixSchema,
       Object.fromEntries(CAPABILITY_IDS.map((id) => [id, down])),
     );
   }
+  const profile = facts.profile ?? null;
+  const models = modelOption(facts.models);
   const persisted = n.resume || n.load;
+  const modes = profile?.modes ?? null;
   const rows: Record<CapabilityId, CapabilitySupport> = {
     startSession: native,
     resumeSessionAfterProcessExit: persisted
@@ -117,36 +151,40 @@ export function acpMatrix(n: AcpNegotiation | null) {
     exposeReasoning: native,
     reportToolActivity: native,
     reportRoundEnd: native,
-    reportFileChanges: unsupported(
-      "ACP v1 has no handshake field for file diffs, and this peer has not shown an attributable diff.",
+    reportFileChanges: substitute(
+      "Changes come from the diff content the agent attaches to completed tool calls. An agent that edits a file without attaching a diff reports no change for it.",
     ),
-    updatePlan: unsupported(
-      "ACP v1 has no handshake field for plans, and this peer has not been verified to emit plan updates.",
-    ),
+    updatePlan: native,
     stopRound: native,
-    steerCurrentRound: unsupported(
-      "ACP v1 defines no way to insert input into a running prompt, and the peer advertises no verified extension for it.",
-    ),
+    steerCurrentRound: profile?.steering
+      ? native
+      : unsupported(
+          "ACP v1 defines no way to insert input into a running prompt, and no documented behaviour of this agent does so.",
+        ),
     queueNextInput: substitute(
       "The environment keeps the queue and sends the next prompt after the current one ends. The peer never sees the queue, and whether it read a queued input is unknown.",
     ),
     steerCurrentWithAttachments: unsupported(
-      "Inserting input into a running prompt is unavailable, with or without attachments.",
+      "Only text is inserted into a running prompt; attachments wait for the next prompt.",
     ),
     requestCommandApproval: native,
     requestFileApproval: native,
     askStructuredQuestion: unsupported(
-      "The client does not enable elicitation, so a question from the peer can only arrive as message text.",
+      "The client does not advertise elicitation, so a question from the peer arrives as message text.",
     ),
     answerApprovalChoices: native,
     answerAfterDisconnect: unsupported(
       "A pending request lives on one stdio connection. Once that connection is gone the request expires and its ID cannot be answered on a new one.",
     ),
-    selectPermissionMode: substitute(
-      "The adapter enforces ask on delegated permission requests. Tools the peer runs without asking are outside this control.",
-    ),
-    changePermissionDuringRun: unsupported(
-      "The peer publishes no mode or configuration option that can be changed during a prompt.",
+    selectPermissionMode: modes
+      ? native
+      : substitute(
+          "The adapter answers the agent's permission requests by the selected mode: ask forwards each one, edits allows file changes once, open allows every request once. Tools the agent runs without asking are outside this control.",
+        ),
+    changePermissionDuringRun: substitute(
+      modes
+        ? "A change selects the agent's matching documented mode and applies the adapter's answers from the next permission request."
+        : "A change applies the adapter's answers from the next permission request; the agent's own modes are not changed.",
     ),
     declareSandboxEnforcement: substitute(
       "The environment constrains only the permission answers it gives. It has no independent evidence of a sandbox inside the peer.",
@@ -171,27 +209,35 @@ export function acpMatrix(n: AcpNegotiation | null) {
       "ACP has no credential directory or isolation guarantee, and this command's data root has not been verified.",
     ),
     checkAuthentication: unsupported(
-      "A successful handshake and the listed authentication methods do not prove that the upstream account still accepts its credentials.",
+      "ACP has no authentication status query. An Authentication required error marks the instance signed out; success does not prove the account still accepts its credentials.",
     ),
     startLogin: unsupported(
       n.authMethods.length
-        ? "The peer lists authentication methods, but none has been verified against an account for this instance."
+        ? "The peer's sign-in methods run in its own browser or terminal flow, which the environment cannot observe. The instance shows the command to run instead."
         : "The peer lists no authentication method.",
     ),
-    listModels: unsupported(
-      "The peer publishes no model configuration option. It selects its own model.",
-    ),
-    changeModel: unsupported("The peer publishes no writable model option."),
-    setModelOptions: unsupported("The peer publishes no model options."),
-    reportTokenUsage: unsupported(
-      "The peer has not been verified to send usage updates, and a missing count is not zero.",
+    listModels: models
+      ? native
+      : unsupported(
+          "The agent publishes its model choices only inside a session, and no session of this instance has shown a model option yet.",
+        ),
+    changeModel: models
+      ? native
+      : unsupported("No session of this instance has shown a writable model option yet."),
+    setModelOptions: models
+      ? native
+      : unsupported("No session of this instance has shown model options yet."),
+    reportTokenUsage: substitute(
+      "Context use comes from usage_update. Token counts per turn come only from agents that add the unstable usage field to the prompt result; a missing count is not zero.",
     ),
     reportQuota: unsupported(
       "ACP v1 has no query for an account balance, usage window or reset time.",
     ),
-    reportCost: unsupported("The peer has not been verified to report a cost with a currency."),
+    reportCost: substitute(
+      "Cost comes from the cumulative session cost an agent may attach to usage_update, in the unit it names. Agents that omit it report no cost.",
+    ),
     classifyErrors: substitute(
-      "Protocol error codes separate authentication, unknown methods and cancelled requests. A network fault is inferred from exit and I/O evidence, and a usage limit cannot be recognised.",
+      "Protocol error codes separate authentication, unknown methods, missing resources and cancelled requests. A usage limit is recognised only from the words of the agent's error message, and a network fault from exit and I/O evidence.",
     ),
     declareTransport: native,
     negotiateProtocol: native,
@@ -205,25 +251,28 @@ export function acpMatrix(n: AcpNegotiation | null) {
   return v.parse(CapabilityMatrixSchema, rows);
 }
 
-/** The declaration of one instance, built from what its own initialize exchange proved. */
-export function acpDeclaration(
+export function acpDeclaration<F extends AdapterFamily = "acp">(
   n: AcpNegotiation | null,
   checkedAt: number,
   version = 1,
-): CapabilityDeclaration<"acp"> {
-  const matrix = acpMatrix(n);
+  facts: AcpProbeFacts & { family?: F; authenticated?: "no" | "unknown" } = {},
+): CapabilityDeclaration<F> {
+  const matrix = acpMatrix(n, facts);
   const ready = { state: n ? ("yes" as const) : ("no" as const), verifiedAt: checkedAt };
   const none = { receipt: "none", deduplicate: "none", query: "none" } as const;
   const absent = { support: matrix.steerCurrentRound, readReceipt: "no", accepts: [] } as const;
   const accepts: PayloadKind[] = n ? ["text", "file", ...(n.image ? ["image" as const] : [])] : [];
   return {
-    family: "acp",
+    family: (facts.family ?? "acp") as F,
     version,
     checkedAt,
     readiness: {
       configured: ready,
       installed: ready,
-      authenticated: { state: "unknown", verifiedAt: null },
+      authenticated:
+        facts.authenticated === "no"
+          ? { state: "no", verifiedAt: checkedAt }
+          : { state: "unknown", verifiedAt: null },
       model: { state: "unknown", verifiedAt: null },
       operation: ready,
     },
@@ -232,14 +281,21 @@ export function acpDeclaration(
     answer: none,
     steering: {
       queueNext: { support: matrix.queueNextInput, readReceipt: "unknown", accepts },
-      insertCurrent: absent,
+      insertCurrent:
+        matrix.steerCurrentRound.kind === "unsupported"
+          ? absent
+          : { support: matrix.steerCurrentRound, readReceipt: "unknown", accepts: ["text"] },
       restartCurrent: absent,
     },
     requests: {
       approval: { afterSessionLoss: "liveOnly" },
       question: { afterSessionLoss: "notResumable" },
     },
-    permission: { modes: n ? ["ask"] : [], enforcement: "adapter", changeEffective: "nextTool" },
+    permission: {
+      modes: n ? ["ask", "edits", "open"] : [],
+      enforcement: facts.profile?.modes ? "native" : "adapter",
+      changeEffective: "nextTool",
+    },
     endReasons: ["completed", "stopped", "failed", "unknown"],
     childWork: "unsupported",
   };

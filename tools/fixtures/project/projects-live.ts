@@ -25,7 +25,6 @@ import { within } from "../shared/replay-process";
 import { Journal } from "../shared/journal";
 import { startRelayController } from "../shared/upload-pack-relay";
 
-/** Dispatch includes a checkpoint capture, so a round can take this long to report its end. */
 export const observationMs = 60_000;
 type BrowserAPI = typeof globalThis & {
   S53Client: {
@@ -59,7 +58,6 @@ const storedOperation = v.object({
     }),
   ),
 });
-/** Windows only: the processes whose image or command line names this case's directory. */
 async function caseProcesses(dir: string) {
   if (process.platform !== "win32") return "not collected on " + process.platform;
   try {
@@ -85,7 +83,6 @@ async function caseProcesses(dir: string) {
   }
 }
 
-/** The signed session of one fresh browser profile. Every business call of a case goes through it. */
 async function openBrowser(credentials: FixtureCredentials) {
   const driver = await launchBrowser();
   try {
@@ -110,7 +107,6 @@ async function openBrowser(credentials: FixtureCredentials) {
           }),
         );
       },
-      /** Installs the page's listener for an operation before its command exists. */
       watch: (operationId: string) =>
         client.evaluate((c, id) => (globalThis as BrowserAPI).S53Client.watch(c, id), operationId),
       async settled(operationId: string) {
@@ -137,7 +133,6 @@ async function openBrowser(credentials: FixtureCredentials) {
 }
 export type ProjectsBrowser = Awaited<ReturnType<typeof openBrowser>>;
 
-/** A device the fixture owner confirms on the protected daemon, with the key the page signs with. */
 async function confirmDevice(state: string) {
   const access = await openAccessHost(state, {
     present: async () => true,
@@ -182,14 +177,9 @@ async function confirmDevice(state: string) {
   }
 }
 
-/**
- * One fresh environment for a numbered case: the writer with the replay peer, the upload-pack
- * relay, a confirmed browser device, and the ordered witness events the writer reports.
- */
 export async function startProjectsCase(dir: string) {
   const root = realpathSync.native(dir);
   const state = join(root, "state");
-  // The product's private-directory entry creates the state directory, so its owner check holds.
   await configureLocalOwner(state);
   await bundlePage("projects", state, "s53-client.js");
   const relay = await startRelayController(root);
@@ -231,7 +221,6 @@ export async function startProjectsCase(dir: string) {
       return browser;
     };
     const first = await open();
-    /** What a missing signal leaves behind: each operation as stored, its helper, and the daemon's log. */
     async function diagnose() {
       const operations = [];
       const db = openReceiptReader(state);
@@ -289,7 +278,6 @@ export async function startProjectsCase(dir: string) {
         if (!browser) throw Error("Browser is closed");
         return browser;
       },
-      /** Waits for one witness the project service reported for an operation. */
       witness: (operationId: string, point: string) =>
         until(
           `${point} for ${operationId}`,
@@ -298,7 +286,6 @@ export async function startProjectsCase(dir: string) {
             e.point === point &&
             e.creation?.operationId === operationId,
         ),
-      /** The records the page's listener collected, ending with the settled one. */
       async settled(operationId: string) {
         if (!browser) throw Error("Browser is closed");
         return within(
@@ -309,18 +296,14 @@ export async function startProjectsCase(dir: string) {
           throw await explained(`Operation ${operationId} did not settle`, cause);
         });
       },
-      /** A failed expectation about an operation carries the same evidence as a missing signal. */
       diagnose,
-      /** The round's dispatch work, including its replay delivery, has completed. */
       ended: (roundId: string) =>
         until(`end of round ${roundId}`, (e) => e.event === "roundEnded" && e.roundId === roundId),
-      /** Every delivery the replay executor recorded, by delivery ID. */
       ledger: () => readdirSync(state).filter((name) => name.startsWith("peer-")),
       async projects() {
         if (!browser) throw Error("Browser is closed");
         return accepted(await browser.request("project.list", {}), "projectList").projects;
       },
-      /** A setup command for new worktrees of this project, as the prerequisite's policy file. */
       setup(project: Project, command: string[]) {
         const policies = join(state, "project-policies");
         mkdirSync(policies, { recursive: true });
@@ -329,7 +312,6 @@ export async function startProjectsCase(dir: string) {
           JSON.stringify({ setup: command, rows: [] }),
         );
       },
-      /** Stops the writer and its browser, lets the fixture change the disk, then starts both again. */
       async restart(between: () => void | Promise<void>) {
         await browser?.close();
         browser = undefined;
@@ -347,7 +329,6 @@ export async function startProjectsCase(dir: string) {
 }
 export type ProjectsCase = Awaited<ReturnType<typeof startProjectsCase>>;
 
-/** A repository whose bytes survive any platform's line-ending settings, with two commits. */
 export function seedRepository(parent: string, name: string) {
   const path = join(parent, name);
   git(parent, "init", "-q", "-b", "main", path);
@@ -362,7 +343,6 @@ export function seedRepository(parent: string, name: string) {
   git(path, "commit", "-q", "-m", "second");
   return { path, head: git(path, "rev-parse", "HEAD") };
 }
-/** A disposable bare remote of a seeded repository. */
 export function seedRemote(parent: string) {
   const seed = seedRepository(parent, "seed");
   const remote = join(parent, "remote.git");

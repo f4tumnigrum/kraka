@@ -10,7 +10,6 @@ import {
 } from "../settings";
 import { type CommandReceipt, CommandReceiptSchema } from "./request-results";
 
-/** Older strict readers understand repository paths and versions, but not directory generations. */
 export function settingReceiptForVersion(receipt: CommandReceipt, minor: number): CommandReceipt {
   if (minor >= SETTING_GENERATION_MINOR) return receipt;
   const result =
@@ -37,7 +36,6 @@ export function settingReceiptForVersion(receipt: CommandReceipt, minor: number)
   );
 }
 
-/** Decode old acknowledgements through the same strict receipt schema as current frames. */
 export function readSettingWriteReceipt(raw: unknown): CommandReceipt | null {
   const result = v.safeParse(CommandReceiptSchema, raw);
   return result.success ? result.output : null;
@@ -54,7 +52,6 @@ const unknownSettingPayload = v.strictObject({
   ]),
 });
 
-/** Used after signature and target checks. Only an unknown name earns an unsupported-field receipt. */
 export function readSettingWritePayload(
   commandId: v.InferOutput<typeof CommandIdSchema>,
   raw: unknown,

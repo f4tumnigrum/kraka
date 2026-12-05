@@ -52,7 +52,6 @@ export const SettingSourceSchema = v.variant("kind", [
 export type SettingSource = v.InferOutput<typeof SettingSourceSchema>;
 type TargetSchema = typeof environment | typeof project | typeof checkout;
 const absent = v.strictObject({ kind: v.literal("absent") });
-// The host separately verifies the physical directory and write access.
 const worktreeAbsolutePath = v.pipe(
   v.string(),
   // biome-ignore lint/suspicious/noControlCharactersInRegex: Filesystem paths cannot contain NUL.
@@ -62,7 +61,6 @@ export const WorktreeLocationSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("default") }),
   v.strictObject({ kind: v.literal("custom"), path: worktreeAbsolutePath }),
 ]);
-// The final component gains a UUID suffix. Other components must already be valid ref components.
 const branchPrefix = v.pipe(
   v.string(),
   v.minLength(1),
@@ -75,7 +73,6 @@ export const WorktreeBranchNamingSchema = v.variant("kind", [
 ]);
 export const WorktreeSubmodulesSchema = v.picklist(["none", "topLevel", "recursive"]);
 const displayText = v.pipe(v.string(), v.minLength(1));
-/** A saved definition only describes the action. Nothing runs when it is stored. */
 export const ProjectActionSchema = v.strictObject({
   id: displayText,
   label: displayText,
@@ -87,12 +84,10 @@ export const ProjectActionsSchema = v.pipe(
     "Ordered. Action IDs are unique within the list; a write that repeats one is rejected as invalid.",
   ),
 );
-/** JSON Schema cannot state this rule, so the write decoder applies it to every explicit choice. */
 export function uniqueActionIds(actions: readonly { id: string }[]) {
   return new Set(actions.map((action) => action.id)).size === actions.length;
 }
 export type ProjectAction = v.InferOutput<typeof ProjectActionSchema>;
-/** The purposes a writing model can be selected for. Each has its own setting and its own route. */
 export const WRITING_TASKS = [
   "threadTitle",
   "commitMessage",
@@ -101,7 +96,6 @@ export const WRITING_TASKS = [
 ] as const;
 export const WritingTaskSchema = v.picklist(WRITING_TASKS);
 export type WritingTask = v.InferOutput<typeof WritingTaskSchema>;
-/** One instance, one of its models and that model's typed options. Null in a setting means no target. */
 export const WritingModelSelectionSchema = v.strictObject({
   instanceId: ExecutorInstanceIdSchema,
   modelId: v.pipe(v.string(), v.minLength(1)),
@@ -201,7 +195,6 @@ function deviceField<const K extends string, S extends v.GenericSchema>(
   });
   return { ...definition, targets: [device] as const, lockable: false as const, row, edit };
 }
-/** An environment default with project overrides. No repository declaration, lock or organization default. */
 function writingModelField<const K extends string>(name: K) {
   return remoteField(name, v.nullable(WritingModelSelectionSchema), null, [environment, project], {
     repository: false,
@@ -213,7 +206,6 @@ export const deviceSettings = [
   deviceField("fontSize", v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(256)), 16),
 ] as const;
 
-/** Each entry defines both the writable locations and the read-only inputs for one field. */
 export const remoteSettings = [
   remoteField("modelRates", ModelRatesSchema, { kind: "modelRates", models: {} }, [environment], {
     repository: false,
@@ -234,6 +226,18 @@ export const remoteSettings = [
     [environment, project, checkout],
     { repository: false, lockable: true },
   ),
+  remoteField(
+    "pairedDevicesFullAccess",
+    v.pipe(
+      v.boolean(),
+      v.description(
+        "When true, every paired device holds the working permissions it was paired with (view, send, reply, terminal, workspace change, approvals) on the whole environment, like the owner. Administering access, environment settings and upgrades stay with the owner. When false, paired devices keep only their pairing project.",
+      ),
+    ),
+    true,
+    [environment],
+    { repository: false, lockable: false, organizationDefault: false },
+  ),
   remoteField("worktreeLocation", WorktreeLocationSchema, { kind: "default" }, [environment], {
     repository: false,
     lockable: false,
@@ -253,7 +257,6 @@ export const remoteSettings = [
     [environment, project, checkout],
     { repository: true, lockable: false, organizationDefault: false },
   ),
-  // Null leaves the directory name or the default icon in place. Neither identifies a checkout.
   remoteField("projectName", v.nullable(displayText), null, [project, checkout], {
     repository: false,
     lockable: false,
@@ -274,7 +277,6 @@ export const remoteSettings = [
   writingModelField("pullRequestTextModel"),
   writingModelField("transcriptCleanupModel"),
 ] as const;
-/** The purpose alone fixes which setting a writing request reads. */
 export const WRITING_MODEL_SETTINGS = {
   threadTitle: "threadTitleModel",
   commitMessage: "commitMessageModel",
@@ -324,7 +326,6 @@ export type SettingValue<K extends SettingField> = Extract<
   { kind: "set" }
 >["value"];
 
-// A newer peer may advertise names outside this reader's catalog.
 const supportedFields = v.array(v.pipe(v.string(), v.minLength(1)));
 export const SettingReadResultSchema = v.strictObject({
   kind: v.literal("settingRead"),
@@ -356,7 +357,6 @@ export const SettingWriteFailureSchema = v.variant("kind", [
   }),
 ]);
 
-/** Signed settings and their readbacks can be decoded in different processes. */
 export function sameSettingChoice(
   left: SettingWrite["change"],
   right: SettingWrite["change"],
@@ -396,7 +396,6 @@ export function sameSettingChoice(
   }
 }
 
-/** Option order is not part of a selection. A string "1" and a number 1 are different option values. */
 export function sameWritingModelSelection(a: WritingModelSelection, b: WritingModelSelection) {
   return (
     a.instanceId === b.instanceId &&

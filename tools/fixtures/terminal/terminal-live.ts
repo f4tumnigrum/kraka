@@ -52,7 +52,6 @@ const eventSchema = v.object({
   cwd: v.optional(v.string()),
   launches: v.optional(v.number()),
   writes: v.optional(v.number()),
-  // Shared-terminal evidence: a settled writer operation, the child's grid and the lines it read.
   commandId: v.optional(v.nullable(v.string())),
   address: v.optional(TerminalAddressSchema),
   resizes: v.optional(v.number()),
@@ -193,10 +192,7 @@ export async function terminalSite(dir: string, bin: string, origin: string) {
     invitation = await daemon.next(pairingRecord);
     if (invitation.environmentId !== ready.environmentId) throw Error("Wrong invitation");
     if (first) {
-      const prompt = await daemon.next(ownerPrompt);
-      if (prompt.deviceId !== pair.owner.device.deviceId) throw Error("Foreign owner prompt");
-      await daemon.input("register " + prompt.confirmationCode);
-      await daemon.next(v.object({ kind: v.literal("owner.registered") }));
+      await daemon.own(pair.owner.device.deviceId);
     }
     return ready;
   }
@@ -238,7 +234,6 @@ export async function terminalSite(dir: string, bin: string, origin: string) {
       get publication() {
         return ready;
       },
-      /** The running daemon, for records it prints and lines its host types. */
       get daemon() {
         if (!daemon) throw Error("Missing daemon");
         return daemon;
@@ -246,7 +241,6 @@ export async function terminalSite(dir: string, bin: string, origin: string) {
       get invitation() {
         return invitation;
       },
-      /** Ask the producer inside the PTY for a private observation. */
       ask(line: string) {
         if (!producer) throw Error("No producer");
         producer.write(line + "\n");

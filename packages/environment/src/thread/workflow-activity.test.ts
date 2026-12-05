@@ -97,7 +97,6 @@ test("A coordinator keeps its first outcome and only proven members join it", as
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "kraka-workflows-")));
   const f = await open(dir);
   try {
-    // A member of an unknown coordinator, or of another run, is left unassigned.
     expect(f.workflows.observe(target, member("m-early", "started"))).toBe("unassigned");
     expect(f.workflows.observe(target, child("wf-a", "started"))).toBe("stored");
     expect(f.workflows.observe(target, child("wf-a", "started"))).toBe("unchanged");
@@ -136,7 +135,6 @@ test("A stop is authorized first, sent once and never changes a member", async (
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "kraka-workflows-")));
   const f = await open(dir);
   try {
-    // Without the right, an unknown target and a known one read the same.
     const denied = { kind: "rejected", failure: { kind: "missingPermission" } };
     expect(f.stop(false)).toMatchObject(denied);
     f.workflows.observe(target, child("wf-a", "started"));
@@ -145,7 +143,6 @@ test("A stop is authorized first, sent once and never changes a member", async (
     expect(f.stop(true, command(), { ...selected, expectedRun: "run-2" })).toMatchObject({
       failure: { kind: "notFound" },
     });
-    // The session that reported the run is gone, or cannot stop.
     expect(f.stop()).toMatchObject({ failure: { kind: "expired" } });
     const answer = Promise.withResolvers<AdapterCallResult<unknown>>(),
       live = endpoint(() => answer.promise);
@@ -165,7 +162,6 @@ test("A stop is authorized first, sent once and never changes a member", async (
       },
     });
     expect(f.stop(true, id)).toEqual(receipt);
-    // Another command for the same run returns the recorded request and sends nothing.
     expect(f.stop()).toMatchObject({ result: { workflow: { stop: { commandId: id } } } });
     answer.resolve({ kind: "ok", value: null });
     await Promise.all(f.workflows.active);
@@ -175,7 +171,6 @@ test("A stop is authorized first, sent once and never changes a member", async (
       stop: { delivery: { kind: "accepted" } },
       members: [{ memberId: "m-1", state: "active" }],
     });
-    // Only the run's own notification ends it.
     f.workflows.observe(target, child("wf-a", "stopped"));
     expect(first(f)).toMatchObject({ state: "stopped", members: [{ state: "active" }] });
     expect(f.stop()).toMatchObject({ result: { workflow: { state: "stopped" } } });
@@ -201,7 +196,6 @@ test("A stop without a receipt is unknown, also after a restart", async () => {
     f.stop();
     await Promise.all(f.workflows.active);
     expect(first(f)).toMatchObject({ state: "running", stop: { delivery: { kind: "unknown" } } });
-    // The second run's stop was sent and the writer stops before any reply.
     const silent = endpoint(() => new Promise(() => {}));
     f.workflows.live.set(attemptId, silent.value);
     f.stop(true, command(), {
@@ -216,7 +210,6 @@ test("A stop without a receipt is unknown, also after a restart", async () => {
       { coordinatorId: "wf-a", state: "running", stop: { delivery: { kind: "unknown" } } },
       { coordinatorId: "wf-b", state: "running", stop: { delivery: { kind: "unknown" } } },
     ]);
-    // Recovery sends no second stop, and a new command finds the first request.
     const again = endpoint(async () => ({ kind: "ok", value: null }));
     f.workflows.live.set(attemptId, again.value);
     expect(f.stop()).toMatchObject({

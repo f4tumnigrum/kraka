@@ -1,3 +1,5 @@
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import * as v from "valibot";
 import {
   canonicalJson,
@@ -13,39 +15,100 @@ import {
 } from "@kraka/protocol";
 import type { ExecutorRegistration, ExecutorRegistry, InstanceProbe } from "./executor-records";
 import type { CredentialBinding } from "./adapter-types";
+import { executorHostEnvironment } from "./host-environment";
 import { recordCommand, type CommandContext } from "../store/command-receipts";
 import type { EnvironmentStore } from "../store/store";
 
 export const executorTables = `CREATE TABLE IF NOT EXISTS executor_registrations(id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS executor_secrets(instance TEXT NOT NULL,binding TEXT NOT NULL,value TEXT NOT NULL, PRIMARY KEY(instance,binding));
       CREATE TABLE IF NOT EXISTS round_executors(round TEXT PRIMARY KEY,instance TEXT NOT NULL,version TEXT NOT NULL,model TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS project_executor_defaults(project TEXT PRIMARY KEY,instance TEXT NOT NULL);`;
+      CREATE TABLE IF NOT EXISTS project_executor_defaults(project TEXT PRIMARY KEY,instance TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS executor_origins(instance TEXT PRIMARY KEY,origin TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS executor_dismissals(key TEXT PRIMARY KEY,at INTEGER NOT NULL);`;
+
+const SecretFileSchema = v.record(v.string(), v.record(v.string(), v.string()));
+
+export class SecretFile {
+  constructor(readonly path: string) {}
+  private read(): Record<string, Record<string, string>> {
+    let text: string;
+    try {
+      text = readFileSync(this.path, "utf8");
+    } catch {
+      return {};
+    }
+    const parsed = v.safeParse(SecretFileSchema, JSON.parse(text));
+    if (!parsed.success) throw new Error("Unreadable executor secret file");
+    return parsed.output;
+  }
+  private write(all: Record<string, Record<string, string>>) {
+    const directory = join(this.path, "..");
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    if (!Object.keys(all).length) {
+      rmSync(this.path, { force: true });
+      return;
+    }
+    const temporary = `${this.path}.${crypto.randomUUID()}.tmp`;
+    try {
+      writeFileSync(temporary, JSON.stringify(all), { mode: 0o600, flag: "wx" });
+      renameSync(temporary, this.path);
+    } finally {
+      rmSync(temporary, { force: true });
+    }
+  }
+  get(instance: string, key: string) {
+    return this.read()[instance]?.[key] ?? null;
+  }
+  set(instance: string, key: string, value: string) {
+    const all = this.read();
+    all[instance] = { ...all[instance], [key]: value };
+    this.write(all);
+  }
+  keep(instance: string, kept: (key: string) => boolean) {
+    const all = this.read();
+    const held = all[instance];
+    if (!held) return;
+    const next = Object.fromEntries(Object.entries(held).filter(([key]) => kept(key)));
+    if (Object.keys(next).length === Object.keys(held).length) return;
+    if (Object.keys(next).length) all[instance] = next;
+    else delete all[instance];
+    this.write(all);
+  }
+}
+
+export function secretBindings(reg: Pick<ExecutorRegistration, "credential" | "driver">) {
+  return [
+    ...(reg.credential ? [reg.credential] : []),
+    ...Object.values(reg.driver.variables).flatMap((variable) =>
+      variable.kind === "secret" ? [variable.binding] : [],
+    ),
+  ];
+}
 
 export class WriterExecutorRegistry implements ExecutorRegistry {
   private readonly probes = new Map<string, InstanceProbe>();
   private readonly targets = new Map<string, { cwd: string; token: symbol }>();
-  constructor(readonly store: EnvironmentStore) {}
-  // This host-only boundary records immutable scoped versions before a signed command can refer to them.
+  readonly secrets: SecretFile;
+  constructor(readonly store: EnvironmentStore) {
+    this.secrets = new SecretFile(join(store.writer.stateDirectory, "executor-secrets.json"));
+  }
   storeSecret(instance: ExecutorInstanceId, binding: CredentialBinding, value: string) {
     const old = this.secret(instance, binding);
     if (old !== null && old !== value) throw new Error("Credential version conflict");
-    this.store.db.run("INSERT OR IGNORE INTO executor_secrets VALUES(?,?,?)", [
-      instance,
-      canonicalJson(binding),
-      value,
-    ]);
+    if (old === null) this.secrets.set(instance, canonicalJson(binding), value);
+  }
+  hasSecret(instance: ExecutorInstanceId, binding: CredentialBinding) {
+    return this.secret(instance, binding) !== null;
+  }
+  keepSecrets(reg: Pick<ExecutorRegistration, "instanceId" | "credential" | "driver">) {
+    const kept = new Set(secretBindings(reg).map((binding) => canonicalJson(binding)));
+    this.secrets.keep(reg.instanceId, (key) => kept.has(key));
   }
   private secret(instance: ExecutorInstanceId, binding: CredentialBinding) {
-    return (
-      this.store.db
-        .query<{ value: string }, [string, string]>(
-          "SELECT value FROM executor_secrets WHERE instance=? AND binding=?",
-        )
-        .get(instance, canonicalJson(binding))?.value ?? null
-    );
+    return this.secrets.get(instance, canonicalJson(binding));
   }
-  environment(r: ExecutorRegistration) {
-    const env: Record<string, string> = Object.create(null);
+  environment(r: ExecutorRegistration, host = executorHostEnvironment()) {
+    const env: Record<string, string> = host;
     for (const [name, variable] of Object.entries(r.driver.variables)) {
       const value =
         variable.kind === "literal" ? variable.value : this.secret(r.instanceId, variable.binding);
@@ -59,6 +122,12 @@ export class WriterExecutorRegistry implements ExecutorRegistry {
       .query<{ data: string }, [string]>("SELECT data FROM executor_registrations WHERE id=?")
       .get(id);
     return row ? v.parse(StoredRegistrationSchema, JSON.parse(row.data)) : null;
+  }
+  all() {
+    return this.store.db
+      .query<{ data: string }, []>("SELECT data FROM executor_registrations ORDER BY id")
+      .all()
+      .map((row) => v.parse(StoredRegistrationSchema, JSON.parse(row.data)));
   }
   async read(id: ExecutorInstanceId) {
     return this.current(id);
@@ -74,6 +143,9 @@ export class WriterExecutorRegistry implements ExecutorRegistry {
     return true;
   }
   async save(reg: ExecutorRegistration, expected: ObjectVersion | null) {
+    return this.replace(reg, expected);
+  }
+  saveNow(reg: ExecutorRegistration, expected: ObjectVersion | null) {
     return this.replace(reg, expected);
   }
   configure(
@@ -103,6 +175,43 @@ export class WriterExecutorRegistry implements ExecutorRegistry {
         return { kind: "executorConfigured", instanceId: r.instanceId, version };
       },
     );
+  }
+  origin(id: ExecutorInstanceId): "discovered" | "configured" {
+    return this.store.db
+      .query<{ origin: string }, [string]>("SELECT origin FROM executor_origins WHERE instance=?")
+      .get(id)?.origin === "discovered"
+      ? "discovered"
+      : "configured";
+  }
+  markOrigin(id: ExecutorInstanceId, origin: "discovered" | "configured") {
+    if (origin === "configured")
+      this.store.db.run("DELETE FROM executor_origins WHERE instance=?", [id]);
+    else this.store.db.run("INSERT OR REPLACE INTO executor_origins VALUES(?,?)", [id, origin]);
+  }
+  dismissed(key: string) {
+    return !!this.store.db
+      .query<{ key: string }, [string]>("SELECT key FROM executor_dismissals WHERE key=?")
+      .get(key);
+  }
+  dismiss(key: string, at: number) {
+    this.store.db.run("INSERT OR REPLACE INTO executor_dismissals VALUES(?,?)", [key, at]);
+  }
+  undismiss(key: string) {
+    this.store.db.run("DELETE FROM executor_dismissals WHERE key=?", [key]);
+  }
+  forget(id: ExecutorInstanceId, expected: ObjectVersion) {
+    if (this.current(id)?.version !== expected) return false;
+    for (const sql of [
+      "DELETE FROM executor_registrations WHERE id=?",
+      "DELETE FROM executor_secrets WHERE instance=?",
+      "DELETE FROM project_executor_defaults WHERE instance=?",
+      "DELETE FROM executor_origins WHERE instance=?",
+    ])
+      this.store.db.run(sql, [id]);
+    this.secrets.keep(id, () => false);
+    this.probes.delete(id);
+    this.targets.delete(id);
+    return true;
   }
   defaultFor(project: string) {
     return this.store.db

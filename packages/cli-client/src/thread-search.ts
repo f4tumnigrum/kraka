@@ -37,7 +37,6 @@ function requiredText(text: string | undefined) {
   if (text === undefined || !/\S/u.test(text)) throw Error("Expected --text with visible text");
   return text;
 }
-/** A timeline hit prints its durable locator. Any hit prints a link to the thread it belongs to. */
 function printHit(hit: SearchHit) {
   return hit.kind === "timeline"
     ? {
@@ -72,7 +71,6 @@ function parseResume(token: string, text: string) {
   }
 }
 
-/** Searches every named environment. One that cannot be reached keeps the result partial. */
 export async function threadsSearchCli(args: string[]) {
   const values = searchArgs(args),
     text = requiredText(values.text),
@@ -104,7 +102,6 @@ export async function threadsSearchCli(args: string[]) {
     }),
   );
   const environments = progress.environments();
-  // A read that never started resumes with no token. An expired one needs a fresh query.
   const open = environments.flatMap((state) =>
     state.status === "complete" || state.status === "expired"
       ? []
@@ -132,7 +129,6 @@ export async function threadsSearchCli(args: string[]) {
   );
 }
 
-/** Finds text inside one thread in timeline order, including the history it inherited. */
 export async function threadsFindCli(args: string[]) {
   const values = searchArgs(args),
     text = requiredText(values.text);
@@ -167,7 +163,6 @@ export async function threadsFindCli(args: string[]) {
   );
 }
 
-/** Reopens a saved hit at its source. The cached copy is reported as it was before the reread. */
 export async function threadsLocateCli(args: string[]) {
   const values = searchArgs(args);
   if (!values.hit) throw Error("Expected --hit TOKEN");

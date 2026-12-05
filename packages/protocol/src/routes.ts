@@ -2,15 +2,12 @@ import * as v from "valibot";
 import { P256PublicKeySchema, SessionRejectionReasonSchema } from "./access";
 import { EnvironmentIdSchema, HostInstanceIdSchema, RouteIdSchema } from "./ids";
 
-/** The host supplies its WHATWG URL parser. No DNS lookup participates in origin comparisons. */
 export type OriginParser = new (
   url: string,
 ) => { origin: string; hostname: string; protocol: string };
-// Both browser and Bun hosts provide WHATWG URL. The client core has no DOM types.
 declare const URL: OriginParser;
 
 export const BUSINESS_WEBSOCKET_PATH = "/ws";
-/** Host status requires separate process-exit evidence. */
 export const BUSINESS_CLOSE_CODES = {
   normal: 1000,
   cancelledAttempt: 4000,
@@ -78,7 +75,6 @@ export const RouteStatusSchema = v.variant("kind", [
 ]);
 export type RouteStatus = v.InferOutput<typeof RouteStatusSchema>;
 
-/** Route rows contain endpoints and results, never credentials or private keys. */
 export const RouteSchema = v.strictObject({
   id: RouteIdSchema,
   environmentId: EnvironmentIdSchema,
@@ -111,7 +107,6 @@ const catalogRoute = v.strictObject({
   ...RouteSchema.entries,
   sshProfileReference: v.optional(v.pipe(v.string(), v.minLength(1))),
 });
-/** Array order is manual priority. A null pinned identity requires independent verification before authentication. */
 export const RouteCatalogSchema = v.strictObject({
   formatVersion: v.literal(ROUTE_CATALOG_FORMAT),
   environments: v.array(
@@ -145,7 +140,6 @@ export type RouteCatalogRead =
   | { kind: "unsupportedFormat"; formatVersion: number }
   | { kind: "invalidCatalog" };
 
-/** Validate and prepare one atomic replacement. The caller retains the old bytes until commit succeeds. Every load resets live reachability. */
 export function migrateRouteCatalog(raw: unknown): RouteCatalogRead {
   if (raw === null) return { kind: "ready", catalog: { formatVersion: 1, environments: [] } };
   if (
@@ -246,7 +240,6 @@ export const HostStatusSchema = v.variant("kind", [
 ]);
 export type HostStatus = v.InferOutput<typeof HostStatusSchema>;
 
-/** Evidence refers to the current host instance. Without either observation the host is unknown. */
 export function describeHost(
   running: Extract<HostStatus, { kind: "running" }> | null,
   exit: Extract<HostStatus, { kind: "stopped" }> | null,

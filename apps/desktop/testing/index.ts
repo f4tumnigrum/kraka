@@ -1,0 +1,16 @@
+export type { ProjectOpened } from "../src/open-receiver";
+export { desktopOpenReceiver } from "../src/open-receiver";
+export { listenDesktopOpen } from "../src/open-receiver";
+export { openDesktopProfile } from "../src/profile";
+export { savedRoutes } from "../src/saved-routes";
+export type { CatalogRoute } from "../src/ssh-profiles";
+export { desktopWorkHost } from "../src/work-host";
+export { readDeviceKey, registeredEnvironments } from "../src/device-key";
+export { workGate } from "../src/interface/work-gate";
+export { openWorkService } from "../src/interface/work-service";
+export { openMachines } from "../src/interface/machines-service";
+export { desktopPairing } from "../src/interface/machine-pairing";
+export { machineDirectory, openRemoteMachine } from "../src/interface/remote-machine";
+export { sshPlaces } from "../src/ssh-hosts";
+export { systemSshAdding, systemSshLink } from "../src/interface/ssh-machines";
+export { desktopDeviceLabel } from "../src/interface/machine-pairing";

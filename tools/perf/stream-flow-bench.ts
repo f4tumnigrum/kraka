@@ -1,4 +1,4 @@
-import { resolve, join } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as v from "valibot";
 import type { FlowPeer, FrameSink, WireMessage } from "@kraka/protocol";

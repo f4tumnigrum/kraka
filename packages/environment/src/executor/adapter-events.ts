@@ -1,4 +1,3 @@
-// The events an adapter reports from a session, and how a round can end.
 import type {
   AdapterFamily,
   AttemptId,
@@ -14,6 +13,7 @@ import type {
   RoundEndTimeEvidence,
   TodoRequestBody,
   ToolActivityFileChange,
+  ToolKind,
 } from "@kraka/protocol";
 import type {
   AdapterInstance,
@@ -45,6 +45,19 @@ export type RoundEnd =
 export type NativeReceipt =
   | { kind: "input" | "steer"; sessionId: NativeSessionId; itemId: NativeItemId }
   | { kind: "answer"; sessionId: NativeSessionId; requestId: NativeRequestId };
+export type AdapterToolName = { name: string; hint?: ToolKind };
+export type AdapterToolFacts = {
+  cwd?: string;
+  background?: boolean;
+  durationMs?: number;
+  streams?: { stdout: string; stderr: string };
+  startLine?: number;
+  lineCount?: number;
+  matches?: number;
+  sources?: readonly { url: string; title: string | null }[];
+  httpStatus?: number;
+  taskId?: string;
+};
 export type AdapterEventPayload =
   | { kind: "deliveryWritten"; deliveryId: DeliveryId; attemptId: AttemptId; at: number }
   | {
@@ -74,6 +87,9 @@ export type AdapterEventPayload =
       relationship?: NativeObservationRelationship;
       observation?: { eventId: string; sourceId: string };
       changes?: readonly ToolActivityFileChange[];
+      tool?: AdapterToolName;
+      facts?: AdapterToolFacts;
+      parentCallId?: NativeItemId;
       phase: "started" | "progress" | "ended";
       input: AdapterJsonValue | null;
       output: AdapterJsonValue | null;
@@ -108,9 +124,7 @@ export type AdapterEventPayload =
       parentId: NativeRootTurnId;
       origin: "nativeTask" | "workflow";
       state: "started" | "active" | "completed" | "failed" | "stopped";
-      /** One run of the native task. Null when the executor did not name it. */
       run?: string | null;
-      /** A coordinator, or a member whose native record names its coordinator and that run. */
       workflow?:
         | { role: "coordinator"; name: string | null }
         | { role: "member"; coordinatorRun: string };
@@ -129,11 +143,19 @@ export type AdapterEventPayload =
       attemptId: AttemptId;
       account: string;
       windows: import("@kraka/protocol").QuotaWindow[];
+      planType?: string | null;
+      credits?: import("@kraka/protocol").QuotaCredits | null;
+    }
+  | {
+      kind: "contextUpdated";
+      attemptId: AttemptId;
+      usedTokens?: number | null;
+      windowTokens?: number | null;
+      autoCompactAt?: number | null;
     }
   | {
       kind: "usageUpdated";
       sourceId?: string;
-      /** The model the measured message itself reports, when it differs from the selection. */
       model?: string;
       attemptId: AttemptId;
       scope: "step" | "round" | "session";
@@ -141,6 +163,7 @@ export type AdapterEventPayload =
       cost: number | null;
       currency: string | null;
       priceSource: "reported" | "estimated" | "unknown";
+      sessionCost?: { total: number; fresh: boolean };
     }
   | {
       kind: "nativeActionCompleted";

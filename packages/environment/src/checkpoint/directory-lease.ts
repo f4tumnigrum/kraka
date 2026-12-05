@@ -55,7 +55,6 @@ function installObjects(path: string, state: string, req: v.InferOutput<typeof t
   ];
   const until = performance.now() + req.timeout;
   const packFile = Bun.file(toNamespacedPath(pack));
-  // BunFile redirection does not truncate a prior pack on replay.
   let step = "objects.pack-objects";
   try {
     writeFileSync(pack, Buffer.alloc(0), { mode: 0o600 });
@@ -110,8 +109,6 @@ const replySchema = v.variant("kind", [
   }),
 ]);
 
-// The helper keeps the OS locks until its last synchronous Git child has exited,
-// even when killing the daemon closes the IPC channel mid-command.
 export async function runDirectoryWriter(raw: unknown) {
   const task = v.parse(taskSchema, raw);
   const locks: Database[] = [];
@@ -322,7 +319,6 @@ export class DirectoryWriters {
           },
         });
       } finally {
-        // Cancellation or a failed BEGIN can end acquisition without an "acquired" reply.
         if (lockingAt !== undefined)
           recordCaptureWait(performance.timeOrigin + performance.now() - lockingAt);
         if (!acquired && child.exitCode === null) child.kill();

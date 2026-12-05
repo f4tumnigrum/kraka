@@ -13,8 +13,9 @@ import {
   ObjectVersionSchema,
   PrincipalIdSchema,
 } from "./ids";
+import { MachineLabelSchema } from "./device-admin";
 import { EnvironmentSchema } from "./objects";
-import { EnvironmentDescriptionSchema, UpgradeViewSchema } from "./upgrades";
+import { EnvironmentDescriptionSchema, ReleaseVersionSchema, UpgradeViewSchema } from "./upgrades";
 import { TransportLimitsSchema } from "./wire/transport-limits";
 
 export const ConnectionChallengeSchema = v.pipe(
@@ -46,6 +47,7 @@ export const PROTOCOL_FEATURES = [
   "startFromCheckout",
   "forgeConflictHistory",
   "scheduledTasks",
+  "liveContent",
 ] as const;
 
 export const ProtocolFeatureSchema = v.picklist(PROTOCOL_FEATURES);
@@ -55,7 +57,6 @@ export const ProtocolFeatureSetSchema = v.pipe(
   v.maxLength(PROTOCOL_FEATURES.length),
 );
 
-/** Keys identify a registered device or a signer dedicated to one executor invocation. */
 export const RequestSignerSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("device"), deviceId: DeviceIdSchema, keyId: DeviceKeyIdSchema }),
   v.strictObject({
@@ -65,7 +66,6 @@ export const RequestSignerSchema = v.variant("kind", [
   }),
 ]);
 
-/** The signer signs canonical UTF-8 JSON of all fields except signature. */
 export const ClientAuthenticationSchema = v.pipe(
   v.strictObject({
     kind: v.literal("client.authenticate"),
@@ -111,7 +111,28 @@ export const SessionConfigurationSchema = v.strictObject({
   environment: EnvironmentSchema,
   version: ObjectVersionSchema,
   transportLimits: TransportLimitsSchema,
-  executors: v.array(ExecutorCapabilitiesSchema),
+  executors: v.pipe(
+    v.array(ExecutorCapabilitiesSchema),
+    v.description(
+      "Empty: a capability snapshot does not fit the control frame limit. From protocol minor 12 read executor.list and read it again after executor.listChanged.",
+    ),
+  ),
+  daemonVersion: v.optional(
+    v.pipe(
+      ReleaseVersionSchema,
+      v.description(
+        "From protocol minor 11. The release version of the daemon serving the session.",
+      ),
+    ),
+  ),
+  machineLabel: v.optional(
+    v.pipe(
+      MachineLabelSchema,
+      v.description(
+        "From protocol minor 22. The name of the computer the environment runs on, for telling machines apart. A client may show its own name for the machine instead.",
+      ),
+    ),
+  ),
 });
 
 export type SessionConfiguration = v.InferOutput<typeof SessionConfigurationSchema>;

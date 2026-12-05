@@ -104,11 +104,9 @@ export function measureWriterStartup<T>(work: (mark: WriterStartupMark) => Promi
     });
 }
 
-/** Whether the caller runs inside a writer startup that has not published yet. */
 export function writerStartupActive() {
   return startup.getStore()?.active === true;
 }
-/** Adds Git processes to the running startup's count. Does nothing after publish or outside a startup. */
 export function countStartupGit(processes: number) {
   const trace = startup.getStore();
   if (trace?.active) trace.gitProcesses += processes;

@@ -31,7 +31,6 @@ export const SecretTargetSchema = v.strictObject({
   requestId: NativeRequestIdSchema,
   purpose: SecretPurposeSchema,
 });
-/** Decode only inside the negotiated confidential handler. Public decisions reference receiptCommandId. */
 export const PrivateSecretSubmissionSchema = v.strictObject({
   target: SecretTargetSchema,
   choice: v.variant("kind", [

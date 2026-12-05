@@ -89,7 +89,7 @@ test("The native login ID belongs to its instance across cancellation, callback 
               request: {
                 kind: "listModels",
                 verifiedAccount: {
-                  expectedAccount: flow.expectedAccount,
+                  expectedAccount: id + "@example.invalid",
                   authorize: () => true,
                   authenticationPermit: permit("checkAuthentication"),
                 },

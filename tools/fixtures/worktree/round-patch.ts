@@ -69,7 +69,6 @@ export function address(s: PatchHost, threadId: ThreadId) {
   return { threadId, directoryId: r.directoryId, generation: r.generation };
 }
 export async function finished(reader: Reader, roundId: Round["id"]) {
-  // A finished round includes its checkpoint capture, so wait for one capture as well.
   const snap = await reader.snapshots.until(
     (s) => s.rounds.some((r) => r.id === roundId && r.attempt.phase.kind === "finished"),
     0,
@@ -190,7 +189,6 @@ export async function interruptedCapture(stage: "sealed" | "published", root = r
         db.close(true);
       }
       writeFileSync(join(repo, "version.txt"), "newer edit after seal");
-      // The restarted writer reports its capture stages too, and none of them is held.
       b.hold = null;
       const since = b.events.items.length;
       const start = await s.restart(true, b);
@@ -218,8 +216,6 @@ export async function interruptedCapture(stage: "sealed" | "published", root = r
       assert.equal(git(repo, "rev-parse", "HEAD"), head);
       assert.equal(git(repo, "ls-files", "--stage"), index);
       assert.equal(readFileSync(join(repo, "version.txt"), "utf8"), "newer edit after seal");
-      // The round is finished when its capture commits. The writer removes that boundary's
-      // scratch directory afterwards and reports "settled" once it is gone.
       await b.events.until(
         (e) => e.id === hit.id && e.boundary === "after" && e.stage === "settled",
         since,

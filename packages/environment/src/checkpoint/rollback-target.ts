@@ -96,7 +96,6 @@ export function exclusiveCheckout(store: EnvironmentStore, thread: Thread) {
     )
     .all();
   if (external.some((writer) => overlaps(writer.path, path.realPath))) return false;
-  // An archived or settled thread can still have a live or unobserved executor.
   const consumers = store.db
     .query<{ id: string }, [string]>(`SELECT id FROM threads t WHERE id<>? AND (
     (json_extract(data,'$.lifecycle.archivedAt') IS NULL AND json_extract(data,'$.lifecycle.state.kind')='active')

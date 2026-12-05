@@ -20,19 +20,12 @@ export const cloneExitSchema = v.strictObject({
 });
 const graceMs = 2000;
 
-/**
- * Owns one clone and every process it starts. The helper publishes its identity, waits for the
- * permit, then forwards Git's progress text. A `cancel` line, the end of its input, or the time
- * limit stops the whole group. Exit proof is written only after the group is confirmed empty.
- */
 export async function runCloneWorker(raw: unknown) {
   const task = v.parse(cloneTaskSchema, raw);
   const job =
     process.platform === "win32"
       ? (await import("../worktree/worktree-windows")).ownWindowsJob()
       : null;
-  // On POSIX the stop below signals this helper's own group, the helper included. Only a
-  // SIGTERM that arrives before that comes from outside, and asks for the same stop.
   let signalled = false;
   const group =
     job ??
@@ -53,12 +46,10 @@ export async function runCloneWorker(raw: unknown) {
     if (line === task.token) permit.resolve();
     else if (line === "cancel") stop();
   });
-  // The owner holds this pipe open for the whole clone. Its end means nobody can settle the result.
   lines.once("close", () => {
     permit.reject(Error("Owner left before the permit"));
     stop();
   });
-  // A read can remain pending on an open pipe. Exit releases the group without writing.
   const permitTimeout = setTimeout(() => process.exit(1), 5000);
   process.stdout.write(`${JSON.stringify(identity)}\n`);
   try {
@@ -76,8 +67,6 @@ export async function runCloneWorker(raw: unknown) {
   });
   signal = () => {
     signalled = true;
-    // Windows has no group signal. Ending only Git would leave its shell, transport helper and
-    // upload-pack running, so every other member of this helper's job is ended instead.
     if (job) job.stopOthers();
     else process.kill(-process.pid, "SIGTERM");
   };
@@ -88,9 +77,10 @@ export async function runCloneWorker(raw: unknown) {
     for await (const chunk of child.stderr) {
       pending += decoder.decode(chunk, { stream: true });
       const parts = pending.split(/[\r\n]+/);
-      pending = parts.pop() ?? "";
+      pending = (parts.pop() ?? "").slice(-4096);
       for (const text of parts)
-        if (text.trim()) process.stdout.write(`${JSON.stringify({ progress: text.trim() })}\n`);
+        if (text.trim())
+          process.stdout.write(`${JSON.stringify({ progress: text.trim().slice(0, 1024) })}\n`);
     }
   })().catch(() => {});
   const limit = setTimeout(stop, task.seconds * 1000);
@@ -102,15 +92,12 @@ export async function runCloneWorker(raw: unknown) {
     return group.alone();
   };
   if (!(await emptied())) {
-    // Git has exited. Whatever it started is asked once more before the group is forced.
     signal();
     if (!(await emptied())) {
-      // The group includes this helper. Forced death cannot publish exit proof.
       group.force();
       throw Error("Unconfirmed group exit");
     }
   }
-  // Every writer of the progress pipe has exited, so its end is reached.
   await forwarded;
   const fd = openSync(`${task.result}.tmp`, "wx", 0o600);
   try {

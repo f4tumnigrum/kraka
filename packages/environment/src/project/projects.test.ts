@@ -35,6 +35,8 @@ import { acceptFirstInput } from "../thread/thread-commands";
 import { registerProject } from "./project-register-command";
 import { classifyStarterFiles, cloneProgress, type ProjectCreationPoint } from "./projects";
 import { releaseScratch, restoreScratch } from "./project-registration";
+import { addProjectPath, removeProject, renameProject } from "./project-catalog";
+import { setRoundPhase } from "../thread/round-phase";
 import { removeFixtureState, within } from "../../../../tools/fixtures/shared/replay-process";
 import { Journal } from "../../../../tools/fixtures/shared/journal";
 import { startRelayController } from "../../../../tools/fixtures/shared/upload-pack-relay";
@@ -96,7 +98,6 @@ async function open(state: string) {
     points,
     ctx,
     projects: () => accepted(service.list(actor, id()), "projectList").projects,
-    /** Follows one operation the way a client's listener does, from before its command is sent. */
     async settled(operationId: string) {
       const seen: ProjectCreation[] = [];
       for (let after: number | null = null; ; ) {
@@ -138,7 +139,6 @@ async function withStore(
     await removeFixtureState(dir);
   }
 }
-/** A bare local remote with two commits and files whose bytes a careless checkout would change. */
 function seedRemote(dir: string) {
   const work = join(dir, "seed");
   git(dir, "init", "-q", "-b", "main", work);
@@ -218,7 +218,6 @@ test(
       });
       expect(realpathSync.native(git(plain, "rev-parse", "--show-toplevel"))).toBe(plain);
       expect(readFileSync(join(plain, "kept.txt"), "utf8")).toBe("kept");
-      // The same command returns its first receipt. A new one finds the repository and changes nothing.
       expect(accepted(service.initialize(command, target), "projectCreation").creation).toEqual(
         first,
       );
@@ -283,10 +282,8 @@ test(
         expect(refused("d", one(path))).toMatchObject({ reason: "traversal", path });
       expect(refused("bad/name", one("a.txt")).reason).toBe("invalidName");
       expect(refused("..", one("a.txt")).reason).toBe("invalidName");
-      // Nothing above reached the disk.
       for (const name of ["a", "b", "c", "d"]) expect(existsSync(join(dir, name))).toBe(false);
 
-      // An existing target is refused before the other file is written.
       const occupied = join(dir, "occupied");
       mkdirSync(join(occupied, "docs"), { recursive: true });
       writeFileSync(join(occupied, "docs", "guide.md"), "mine");
@@ -298,7 +295,6 @@ test(
       });
       expect(readFileSync(join(occupied, "docs", "guide.md"), "utf8")).toBe("mine");
       expect(existsSync(join(occupied, "new.txt"))).toBe(false);
-      // A registered root is not created a second time.
       expect(refused("fresh", one("other.txt")).reason).toBe("destinationOccupied");
       expect(projects()).toHaveLength(1);
 
@@ -348,7 +344,6 @@ test(
       const records = await listening;
       const last = records.at(-1);
       if (last?.state.kind !== "completed") throw Error(JSON.stringify(records));
-      // A listener may miss a record that was replaced before it asked again, never the order.
       expect(records[0]).toEqual(queued);
       expect(
         records.every((r, index) => index === 0 || r.sequence > records[index - 1]!.sequence),
@@ -378,7 +373,6 @@ test(
         if (state?.kind !== "failed") throw Error(JSON.stringify(state));
         return state;
       };
-      // An occupied destination keeps its bytes. A registered checkout is occupied too.
       const occupied = join(dir, "occupied");
       mkdirSync(occupied);
       writeFileSync(join(occupied, "mine.txt"), "mine");
@@ -393,8 +387,11 @@ test(
       expect((await failure(join(dir, "missing.git"), join(dir, "x"))).reason).toBe(
         "sourceUnavailable",
       );
-      expect((await failure("https://example.invalid/r.git", join(dir, "x"))).reason).toBe(
-        "sourceUnavailable",
+      expect((await failure("ext::sh -c touch% /tmp/x", join(dir, "x"))).reason).toBe(
+        "unsupportedSource",
+      );
+      expect((await failure("--upload-pack=touch", join(dir, "x"))).reason).toBe(
+        "unsupportedSource",
       );
       expect((await failure(remote, join(dir, "no", "parent"))).reason).toBe("parentUnavailable");
       expect(existsSync(join(dir, "x"))).toBe(false);
@@ -420,8 +417,11 @@ test(
           points.until((p) => p.point === "childStarted", 0, 30_000),
         ]);
         const target = { operationId: command.commandId };
-        // Another principal cannot stop it, nor see that it exists.
         const stranger = { ...actor, id: v.parse(PrincipalIdSchema, "stranger") };
+        expect(service.unfinished(actor).map((c) => [c.operationId, c.state.kind])).toEqual([
+          [command.commandId, "started"],
+        ]);
+        expect(service.unfinished(stranger)).toEqual([]);
         expect(
           service.cancel({ actor: stranger, commandId: id(), transaction: store }, target),
         ).toMatchObject({ kind: "rejected", failure: { kind: "notFound" } });
@@ -440,7 +440,6 @@ test(
         expect(accepted(service.cancel(cancel, target), "projectCreation").creation).toEqual(
           answer,
         );
-        // Bytes left in the destination are not a project.
         mkdirSync(destination, { recursive: true });
         writeFileSync(join(destination, "leftover.txt"), "partial");
         expect(projects()).toEqual([]);
@@ -455,7 +454,6 @@ test(
           reason: "destinationOccupied",
         });
         expect(readFileSync(join(destination, "leftover.txt"), "utf8")).toBe("partial");
-        // Once the foreign bytes are gone the same destination takes a complete clone.
         rmSync(join(destination, "leftover.txt"));
         const retry = ctx();
         const following = settled(retry.commandId);
@@ -472,12 +470,33 @@ test(
   90000,
 );
 
-/**
- * Runs one clone under an owner that is killed, and returns once that owner has exited.
- * Mid-transfer, the owner is killed only after two signals: it has published progress, and the
- * relay holds the pack. That barrier is taken here and never released, so the next clone in the
- * test receives its own.
- */
+test(
+  "a failed clone removes only what it created and keeps a pre-existing empty folder",
+  () =>
+    withStore(async ({ dir, service, ctx, settled, projects }) => {
+      const { remote } = seedRemote(dir);
+      service.cloneOptions = ["--upload-pack", "kraka-missing-upload-pack"];
+      const attempt = async (destination: string) => {
+        const command = ctx();
+        accepted(service.clone(command, { source: remote, destination }), "projectCreation");
+        return (await settled(command.commandId)).at(-1)?.state;
+      };
+      const absent = join(dir, "absent");
+      expect(await attempt(absent)).toMatchObject({ kind: "failed", stage: "cloning" });
+      expect(existsSync(absent)).toBe(false);
+      const empty = join(dir, "empty");
+      mkdirSync(empty);
+      expect(await attempt(empty)).toMatchObject({ kind: "failed", stage: "cloning" });
+      expect(readdirSync(empty)).toEqual([]);
+      expect(projects()).toEqual([]);
+      service.cloneOptions = [];
+      const done = await attempt(empty);
+      if (done?.kind !== "completed") throw Error(JSON.stringify(done));
+      expect(done.project.source).toEqual({ kind: "clone", remote });
+    }),
+  60000,
+);
+
 async function crash(
   options: { state: string; source: string; destination: string; cloneOptions: string[] },
   at: "childStarted" | { transfer: Awaited<ReturnType<typeof startRelayController>> },
@@ -529,7 +548,6 @@ test("an interrupted clone is reconciled after restart and never becomes a proje
     mkdirSync(state, { mode: 0o700 });
     const { remote, head } = seedRemote(dir);
     const destination = join(dir, "interrupted");
-    // The owner dies after committing the helper's identity and before Git may write.
     const operationId = await crash(
       { state, source: remote, destination, cloneOptions: relay.options },
       "childStarted",
@@ -548,8 +566,7 @@ test("an interrupted clone is reconciled after restart and never becomes a proje
       });
       expect(unfinished()).toEqual({ n: 0 });
       expect(f.projects()).toEqual([]);
-      expect(readdirSync(destination)).toEqual([]);
-      // The directory this operation made is taken up by the next clone.
+      expect(existsSync(destination)).toBe(false);
       f.service.cloneOptions = relay.options;
       const retry = f.ctx();
       const following = f.settled(retry.commandId);
@@ -569,7 +586,7 @@ test("an interrupted clone is reconciled after restart and never becomes a proje
 }, 90000);
 
 test.skipIf(process.platform === "win32")(
-  "a partial clone left by a killed process group is reused only after its identity is reconciled",
+  "a partial clone left by a killed process group is removed only after its identity is reconciled",
   async () => {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "kraka-projects-")));
     const relay = await startRelayController(dir);
@@ -578,7 +595,6 @@ test.skipIf(process.platform === "win32")(
       mkdirSync(state, { mode: 0o700 });
       const { remote, head } = seedRemote(dir);
       const destination = join(dir, "partial");
-      // Git is mid-transfer when its whole group and then the owner are killed. Nothing cleans up.
       const operationId = await crash(
         { state, source: remote, destination, cloneOptions: relay.options },
         { transfer: relay },
@@ -586,7 +602,6 @@ test.skipIf(process.platform === "win32")(
       expect(readdirSync(destination)).toEqual([".git"]);
       const f = await open(state);
       try {
-        // Before reconciliation the operation still owns the destination.
         const early = f.ctx();
         accepted(f.service.clone(early, { source: remote, destination }), "projectCreation");
         expect((await f.settled(early.commandId)).at(-1)?.state).toMatchObject({
@@ -600,7 +615,7 @@ test.skipIf(process.platform === "win32")(
           reason: "interrupted",
         });
         expect(f.projects()).toEqual([]);
-        expect(readdirSync(destination)).toEqual([".git"]);
+        expect(existsSync(destination)).toBe(false);
         f.service.cloneOptions = relay.options;
         const retry = f.ctx();
         const following = f.settled(retry.commandId);
@@ -653,7 +668,6 @@ test(
         );
         const thread = readThread(store.db, started.threadId);
         if (!thread) throw Error("Missing thread");
-        // A temporary directory needs no preparation, so the first input is not held for one.
         expect(readRound(store.db, started.roundId)?.attempt.phase).toEqual({
           kind: "filed",
           gate: "eligible",
@@ -681,10 +695,8 @@ test(
       }
       expect(readFileSync(join(pathA, "marker.txt"), "utf8")).toBe(a.id);
       expect(readFileSync(join(pathB, "marker.txt"), "utf8")).toBe(b.id);
-      // A thread cannot resolve through another thread's binding, or through the project root.
       expect(threadDirectory(store, { ...a, directory: b.directory })).toBeNull();
       expect(threadDirectory(store, { ...b, id: a.id })).toBeNull();
-      // Scratch offers no isolated worktree, and the registered project is unchanged beside it.
       expect(
         acceptFirstInput({
           verifiedActor: actor,
@@ -699,14 +711,12 @@ test(
       ).toMatchObject({ kind: "rejected", failure: { kind: "notFound" } });
       expect(projects()).toEqual([registered, scratch]);
 
-      // Cleanup keeps a directory that holds a file and removes an empty one.
       expect(releaseScratch(store.db, a.id)).toBe("kept");
       rmSync(join(pathA, "marker.txt"));
       expect(releaseScratch(store.db, a.id)).toBe("removed");
       expect(existsSync(pathA)).toBe(false);
       expect(threadDirectory(store, a)).toBeNull();
       expect(threadDirectory(store, b)).toBe(pathB);
-      // The next message gets an empty directory in a new generation. The old binding stays dead.
       const changed: string[] = [];
       expect<unknown>(
         restoreScratch(store.db, a.id, (thread) => changed.push(thread.version)),
@@ -763,7 +773,6 @@ test("the project list holds the projects its reader may view, and is empty rath
       };
       const A = register("A"),
         B = register("B");
-      /** A device whose grants cover the listed projects and nothing at the environment. */
       const pairedOn = (...projects: ProjectId[]) => ({
         environmentId,
         id: v.parse(PrincipalIdSchema, "device"),
@@ -779,20 +788,16 @@ test("the project list holds the projects its reader may view, and is empty rath
         return receipt.result.projects.map((project) => project.id);
       };
       expect(listed(owner)).toEqual([A.id, B.id]);
-      // Pairing on A grants nothing at the environment. The list is A alone, without a trace of B.
       expect(listed(pairedOn(A.id))).toEqual([A.id]);
       expect(listed(pairedOn(B.id))).toEqual([B.id]);
       expect(listed(pairedOn(A.id, B.id))).toEqual([A.id, B.id]);
-      // No visible project is an empty list, the same answer as an environment without projects.
       expect(listed(pairedOn())).toEqual([]);
-      // Another right on a project is not the right to see it listed.
       expect(
         listed({
           ...pairedOn(),
           allows: (permission) => permission === "workspace.change",
         }),
       ).toEqual([]);
-      // A caller of another environment still learns nothing here.
       expect(
         listed({ ...owner, environmentId: v.parse(EnvironmentIdSchema, "another-environment") }),
       ).toBe("notFound");
@@ -805,3 +810,152 @@ test("the project list holds the projects its reader may view, and is empty rath
     await removeFixtureState(dir);
   }
 }, 60000);
+
+test(
+  "adding a path reports refusals, creates missing folders, and names nested projects",
+  () =>
+    withStore(async ({ dir, state, store, ctx }) => {
+      const excluded = [state];
+      const add = (path: string, createMissing = false) =>
+        addProjectPath(ctx(), { path, createMissing }, excluded);
+      const refused = (receipt: CommandReceipt) =>
+        receipt.kind === "rejected" && receipt.failure.kind === "projectRefused"
+          ? receipt.failure.reason
+          : JSON.stringify(receipt);
+      writeFileSync(join(dir, "file.txt"), "x");
+      expect(refused(add(join(dir, "absent")))).toBe("missing");
+      expect(refused(add(join(dir, "file.txt")))).toBe("notDirectory");
+      expect(refused(add(join(state, "inside"), true))).toBe("privatePath");
+      expect(refused(add(join(dir, "file.txt", "below"), true))).toBe("notCreatable");
+      const outer = accepted(add(join(dir, "outer", "deep"), true), "projectAdded").added;
+      expect(outer).toMatchObject({ existing: false, createdDirectories: 2, relations: [] });
+      const again = accepted(add(join(dir, "outer", "deep")), "projectAdded").added;
+      expect(again).toMatchObject({ existing: true, project: outer.project });
+      mkdirSync(join(dir, "outer", "deep", "inner"));
+      const inner = accepted(add(join(dir, "outer", "deep", "inner")), "projectAdded").added;
+      expect(inner.relations).toEqual([
+        { kind: "inside", projectId: outer.project.id, path: join(dir, "outer", "deep") },
+      ]);
+      const parent = accepted(add(join(dir, "outer")), "projectAdded").added;
+      expect(parent.relations.map((r) => [r.kind, r.projectId])).toEqual([
+        ["contains", outer.project.id],
+        ["contains", inner.project.id],
+      ]);
+      const renamed = accepted(
+        renameProject(ctx(), {
+          projectId: outer.project.id,
+          baseVersion: outer.project.version,
+          name: "Deep work",
+        }),
+        "projectRenamed",
+      ).project;
+      expect(renamed).toMatchObject({ name: "Deep work", version: "2" });
+      expect(
+        renameProject(ctx(), {
+          projectId: outer.project.id,
+          baseVersion: outer.project.version,
+          name: null,
+        }),
+      ).toMatchObject({
+        kind: "rejected",
+        failure: { kind: "projectRefused", reason: "versionConflict", currentVersion: "2" },
+      });
+      const cleared = accepted(
+        renameProject(ctx(), {
+          projectId: outer.project.id,
+          baseVersion: renamed.version,
+          name: null,
+        }),
+        "projectRenamed",
+      ).project;
+      expect(cleared).not.toHaveProperty("name");
+      expect(store.db.query("SELECT count(*) n FROM projects").get()).toEqual({ n: 3 });
+    }),
+  30000,
+);
+
+test(
+  "removing a project deletes its threads and never its files, and refuses while a round runs",
+  () =>
+    withStore(async ({ dir, store, actor, ctx, projects, service }) => {
+      const root = join(dir, "removable");
+      mkdirSync(root);
+      writeFileSync(join(root, "keep.txt"), "kept");
+      const project = accepted(
+        registerProject({ ...ctx(), environmentId: actor.environmentId, realPath: root }),
+        "projectRegistered",
+      ).project;
+      const started = accepted(
+        acceptFirstInput({
+          verifiedActor: actor,
+          commandId: id(),
+          transaction: store,
+          threadStart: v.parse(REQUEST_METHODS.startThread.schema.entries.payload, {
+            projectId: project.id,
+            worktreeId: null,
+            content: { text: "hello", references: [], attachments: [] },
+          }),
+        }),
+        "threadStarted",
+      );
+      const remove = (expectedThreadCount: number) =>
+        removeProject(ctx(), { projectId: project.id, expectedThreadCount }).receipt;
+      expect(remove(0)).toMatchObject({
+        failure: { kind: "projectRefused", reason: "threadCountChanged", threadCount: 1 },
+      });
+      expect(remove(1)).toMatchObject({
+        failure: { kind: "projectRefused", reason: "roundRunning" },
+      });
+      const round = readRound(store.db, started.roundId);
+      if (!round) throw Error("Missing round");
+      setRoundPhase(store, round, {
+        kind: "notDelivered",
+        reason: "threadDeleted",
+        lateReceipt: null,
+      });
+      expect(accepted(remove(1), "projectRemoved").removed).toEqual({
+        projectId: project.id,
+        threadIds: [started.threadId],
+      });
+      expect(readThread(store.db, started.threadId)?.deletedAt).toBeNumber();
+      expect(projects().map((p) => p.id)).not.toContain(project.id);
+      expect(readFileSync(join(root, "keep.txt"), "utf8")).toBe("kept");
+      const scratch = accepted(service.scratch(ctx()), "projectRegistered").project;
+      expect(
+        removeProject(ctx(), { projectId: scratch.id, expectedThreadCount: 0 }).receipt,
+      ).toMatchObject({
+        failure: { kind: "projectRefused", reason: "scratch" },
+      });
+    }),
+  30000,
+);
+
+test(
+  "a new project can start as a repository with its starter files committed",
+  () =>
+    withStore(async ({ dir, service, ctx }) => {
+      const command = ctx();
+      const created = accepted(
+        service.create(command, {
+          parentPath: dir,
+          name: "fresh",
+          files: [{ path: "README.md", text: "# fresh\n" }],
+          git: { commit: true },
+        }),
+        "projectCreation",
+      ).creation;
+      if (created.state.kind !== "completed") {
+        expect(created.state).toMatchObject({
+          kind: "failed",
+          stage: "initializing",
+          reason: "gitFailed",
+        });
+        return;
+      }
+      expect(created.state.project.root?.relativeToCheckout).toBe("");
+      expect(git(join(dir, "fresh"), "log", "--format=%s")).toBe("Initial commit");
+      expect(git(join(dir, "fresh"), "ls-files")).toBe("README.md");
+      expect(service.unfinished(command.actor)).toEqual([]);
+    }),
+  30000,
+);

@@ -150,7 +150,6 @@ test("a saved SSH route keeps its priority, profile reference and pin across a r
   ]);
   expect<unknown>(entry?.preferredRouteId).toBe("second");
   expect<unknown>(entry?.pinnedIdentity).toEqual(catalog.environments[0]?.pinnedIdentity);
-  // Two rows with one origin stay distinct while their profile references differ.
   const twoProfiles = {
     ...catalog,
     environments: [
@@ -165,7 +164,6 @@ test("a saved SSH route keeps its priority, profile reference and pin across a r
   };
   const both = migrateRouteCatalog(twoProfiles);
   expect(both.kind === "ready" && both.catalog.environments[0]?.routes).toHaveLength(2);
-  // The route row holds a reference only: login material and commands are not part of its shape.
   for (const extra of [
     { password: "secret" },
     { privateKey: "secret" },

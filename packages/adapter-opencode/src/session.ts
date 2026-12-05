@@ -53,7 +53,7 @@ import type {
 import { deadline, type ServiceOwner } from "./service";
 import {
   page,
-  historyRow,
+  linkRows,
   readSse,
   sessionEvent,
   nativeReceipt,
@@ -61,11 +61,14 @@ import {
   sessionInfo,
   compactionReceipt,
   pendingPermission,
-  pendingForm,
+  nativeForm,
+  modelRef,
   diffList,
+  type PendingForm,
 } from "./wire";
 import { contentKey, recoverHistory, recoveryBufferLimit } from "./recovery";
 import { openToolBridge, type ToolBridge } from "./tools-bridge";
+import { openCodeEventStatus } from "./native";
 type Lease = Awaited<ReturnType<ServiceOwner["borrow"]>>;
 type Event = AdapterEventEnvelope<"opencode">;
 type Send = Extract<AdapterCommand, { kind: "deliverInput" | "steer" }>;
@@ -73,7 +76,7 @@ type Write = { prompt: FrozenPrompt; committed: boolean; buffered: Event[]; comm
 type Result = AdapterCallResult<InvocationResult>;
 type Request =
   | { kind: "permission"; attemptId: AttemptId; native: v.InferOutput<typeof pendingPermission> }
-  | { kind: "form"; attemptId: AttemptId; native: v.InferOutput<typeof pendingForm> };
+  | { kind: "form"; attemptId: AttemptId; native: PendingForm };
 const uncertain = {
   kind: "rejected",
   reason: "unsafeToRetry",
@@ -84,12 +87,16 @@ const denied = (reason: AdapterRejectedReason, message: string | null = null) =>
 const ok = (value: InvocationResult) => ({ kind: "ok", value }) as const;
 const hex = (id: string) => id.replaceAll("-", "");
 export type SessionFacts = {
-  /** The database the service reports. Null when it names none. */
   database: string | null;
-  /** True when the service can read this machine's files and reach its loopback listeners. */
   local: boolean;
   title: string;
   permission: SessionSetup["permission"];
+  linking?: "order" | "fields" | undefined;
+};
+type Live = {
+  started: OpenCodeEvent | null;
+  root: NativeRootTurnId | null;
+  user: NativeItemId | null;
 };
 
 export class OpenCodeSessionHandle {
@@ -107,25 +114,24 @@ export class OpenCodeSessionHandle {
     { event: OpenCodeEvent; item: Event; lastLink?: OpenCodeHistoryLink }
   >();
   private closing?: Promise<void>;
-  // The event cursor of this binding: what was already applied and published.
   private readonly applied = new Set<string>();
   private readonly finals = new Map<string, string>();
   private readonly partials = new Map<string, string>();
-  /** Assistant messages whose parent user item native history named. */
   private readonly assistants = new Map<string, NativeItemId>();
   private readonly requests = new Map<string, Request>();
   private readonly waiting = new Map<string, OpenCodeEvent>();
+  private readonly tools = new Map<string, { name?: string; input?: AdapterJsonValue }>();
+  private live: Live | null = null;
   private readonly diffed = new Set<string>();
+  private readonly answered = new Set<string>();
   private recovery: { buffer: OpenCodeEvent[]; overflowed: boolean } | null = null;
   private recovering: Promise<void> = Promise.resolve();
   private generation = 0;
   private serial: Promise<void> = Promise.resolve();
   private bridge: ToolBridge | null = null;
   root: NativeRootTurnId | null = null;
-  /** The model and variant the service last confirmed for this session. */
   model: { id: string; variant: string | null } | null = null;
   compaction: PendingCompaction | null = null;
-  /** The fresh session a clear allocated. Kept until the binding that names it is replaced. */
   pendingClear: { deliveryId: DeliveryId; nativeSessionId: NativeSessionId } | null = null;
   constructor(
     readonly lease: Lease,
@@ -158,10 +164,12 @@ export class OpenCodeSessionHandle {
     let value: unknown = null;
     try {
       value = text ? JSON.parse(text) : null;
-    } catch {
-      /* A non-JSON body carries nothing this adapter reads. */
-    }
+    } catch {}
     return { status: response.status, value };
+  }
+  private async settle(method: string, path: string, body?: unknown) {
+    const { status } = await this.http(method, path, body);
+    if (status !== 200 && status !== 204) throw Error("Unexpected OpenCode HTTP status " + status);
   }
   async request(path: string, body?: unknown, method = body === undefined ? "GET" : "POST") {
     const { status, value } = await this.http(method, path, body);
@@ -214,7 +222,6 @@ export class OpenCodeSessionHandle {
             handshaken = true;
             backoff = 0;
             this.generation++;
-            // A resubscription buffers from its first frame, then the durable state is read.
             if (connected) this.beginRecovery();
             connected = true;
             ready.resolve();
@@ -242,9 +249,7 @@ export class OpenCodeSessionHandle {
     }
   }
   private run(work: () => Promise<void>) {
-    const next = this.serial.then(work).catch(() => {
-      /* One failed frame leaves the rest of the stream readable. */
-    });
+    const next = this.serial.then(work).catch(() => {});
     this.serial = next;
     return next;
   }
@@ -256,7 +261,6 @@ export class OpenCodeSessionHandle {
       recovery.overflowed = true;
     } else recovery.buffer.push(event);
   }
-  /** The stream ended. Evidence that only it could carry is now unknown until history supplies it. */
   private interrupted() {
     const pending = this.compaction;
     if (!pending) return;
@@ -282,7 +286,6 @@ export class OpenCodeSessionHandle {
       try {
         await this.recover(recovery, generation);
       } finally {
-        // Anything that arrived while the merged result was applied is applied in arrival order.
         for (;;) {
           const rest = recovery.buffer.splice(0);
           if (!rest.length) break;
@@ -292,16 +295,13 @@ export class OpenCodeSessionHandle {
       }
     });
   }
-  /** Resolves when the recovery read of the current stream generation has been applied. */
   recovered() {
     return this.recovering;
   }
-  /** Reads durable history again while live events buffer, as after a resubscription. */
   resync() {
     if (!this.recovery) this.beginRecovery();
     return this.recovering;
   }
-  /** After a resume, lists the requests the service still waits on, by their native IDs. */
   restoreRequests() {
     return this.run(() => this.requestsAfterReconnect());
   }
@@ -368,7 +368,6 @@ export class OpenCodeSessionHandle {
     }
     for (const event of merged.events) await this.onEvent(event, merged.rows).catch(() => {});
   }
-  /** Lists what the service still waits on. A request that vanished can no longer be answered. */
   private async requestsAfterReconnect() {
     const live = new Set<string>();
     try {
@@ -392,18 +391,17 @@ export class OpenCodeSessionHandle {
         await this.request(this.path("/form")),
       );
       for (const raw of forms.data) {
-        const f = v.safeParse(pendingForm, raw);
-        if (!f.success) continue;
-        live.add(f.output.id);
-        if (!this.requests.has(f.output.id) && !this.waiting.has(f.output.id))
+        const f = nativeForm(raw);
+        if (!f) continue;
+        live.add(f.id);
+        if (!this.requests.has(f.id) && !this.waiting.has(f.id))
           await this.onEvent({
-            id: "pending:" + f.output.id,
+            id: "pending:" + f.id,
             type: "form.created",
-            data: { ...f.output, id: v.parse(NativeItemIdSchema, f.output.id) },
+            data: { ...f, id: v.parse(NativeItemIdSchema, f.id) },
           });
       }
     } catch {
-      // Without the list nothing is known about the requests. They stay as they were.
       return;
     }
     for (const [id, request] of this.requests)
@@ -418,7 +416,6 @@ export class OpenCodeSessionHandle {
         );
       }
   }
-  /** True while the service still lists this request as waiting. */
   requestOpen(id: string) {
     return this.requests.has(id) && !this.controller.signal.aborted;
   }
@@ -440,12 +437,11 @@ export class OpenCodeSessionHandle {
     return rows;
   }
   private decoded(rows: readonly unknown[]) {
-    return rows.flatMap((raw) => {
-      const row = historyRow(raw);
-      return row ? [row] : [];
-    });
+    return linkRows(rows);
   }
-  /** Records the relationships and results that native history states outright. */
+  private get ordered() {
+    return this.facts.linking === "order";
+  }
   private learn(rows: readonly OpenCodeHistoryRow[]) {
     for (const row of rows) {
       if (row.type === "assistant" && row.parentID && this.prompts.has(row.parentID))
@@ -479,13 +475,19 @@ export class OpenCodeSessionHandle {
         userItemId: item.parentID,
       });
     }
-    // A relationship history stated earlier still holds when a later page no longer repeats it.
     const known = assistant ? this.assistants.get(assistant) : undefined;
     if (assistant && known && !links.length)
       links.push({
         source,
         relationship: { kind: "item", nativeItemId: assistant },
         userItemId: known,
+      });
+    const live = this.live;
+    if (!links.length && live?.root && live.user && e.type.startsWith("session.execution."))
+      links.push({
+        source,
+        relationship: { kind: "root", nativeRootTurnId: live.root },
+        userItemId: live.user,
       });
     return links;
   }
@@ -504,8 +506,8 @@ export class OpenCodeSessionHandle {
     if (write && !write.committed) write.buffered.push(event);
     else this.emit(event);
   }
-  /** Transient frames of a message whose owner is already known need no further history read. */
   private needsHistory(e: OpenCodeEvent) {
+    if (this.ordered) return false;
     if (e.type.startsWith("session.inbox.")) return this.observations.size > 0;
     const assistant = eventAssistant(e);
     if (assistant && this.assistants.has(assistant))
@@ -518,17 +520,78 @@ export class OpenCodeSessionHandle {
     if (!known && this.needsHistory(e)) {
       try {
         rows = this.decoded(await this.history());
-      } catch {
-        /* Missing history leaves session evidence intact. */
-      }
+      } catch {}
     }
     this.learn(rows);
     this.promote(rows);
-    if (this.compactionEvent(e, observedAt)) {
+    if (await this.compactionEvent(e, observedAt)) {
       this.applied.add(e.id);
       return;
     }
+    if (this.ordered && (await this.follow(e, rows))) return;
+    const closed =
+      e.type === "permission.replied"
+        ? e.data.requestID
+        : e.type === "form.replied" || e.type === "form.cancelled"
+          ? e.data.id
+          : undefined;
+    if (
+      this.ordered &&
+      (openCodeEventStatus(e.type)?.status === "ignored" ||
+        (closed !== undefined && this.answered.delete(closed)))
+    ) {
+      this.applied.add(e.id);
+      return;
+    }
+    await this.translateEvent(e, rows, observedAt);
+    if (this.ordered && /^session\.execution\.(succeeded|failed|interrupted)$/.test(e.type))
+      this.live = null;
+  }
+  private async follow(e: OpenCodeEvent, rows: readonly OpenCodeHistoryRow[]) {
+    const live = this.live;
+    if (e.type === "session.execution.started") {
+      this.live = { started: e, root: null, user: null };
+      this.applied.add(e.id);
+      return true;
+    }
+    if (e.type === "session.inbox.delivered" && live && !live.root && e.data.inboxID) {
+      const prompt = this.prompts.get(e.data.inboxID);
+      if (prompt) {
+        live.root = v.parse(NativeRootTurnIdSchema, prompt.itemId);
+        live.user = prompt.itemId;
+        const started = live.started;
+        live.started = null;
+        if (started) await this.translateEvent(started, rows, Date.now());
+      }
+      return false;
+    }
+    if (live?.started && /^session\.execution\.(succeeded|failed|interrupted)$/.test(e.type)) {
+      const started = live.started;
+      live.started = null;
+      await this.translateEvent(started, rows, Date.now());
+    }
     const assistant = eventAssistant(e);
+    if (live?.user && assistant && !this.assistants.has(assistant))
+      this.assistants.set(assistant, live.user);
+    return false;
+  }
+  private noteTool(e: OpenCodeEvent) {
+    const id = e.data.id;
+    if (!id || !e.type.startsWith("session.tool.")) return undefined;
+    const prior = this.tools.get(id) ?? {};
+    if (e.type === "session.tool.input.started" && e.data.name)
+      this.tools.set(id, { ...prior, name: e.data.name });
+    if (e.type === "session.tool.called" && e.data.input !== undefined)
+      this.tools.set(id, { ...prior, input: e.data.input });
+    return this.tools.get(id);
+  }
+  private async translateEvent(
+    e: OpenCodeEvent,
+    rows: readonly OpenCodeHistoryRow[],
+    observedAt: number,
+  ) {
+    const assistant = eventAssistant(e);
+    const tool = this.noteTool(e);
     const frame: OpenCodeNativeFrame = {
       binding: this.binding,
       lease: this.identity,
@@ -537,6 +600,8 @@ export class OpenCodeSessionHandle {
       historyLinks: this.links(rows, e),
       ...(this.root && { root: this.root }),
       requests: new Map([...this.requests].map(([id, r]) => [id, r.attemptId])),
+      ...(tool?.name !== undefined && { toolName: tool.name }),
+      ...(tool?.input !== undefined && { toolInput: tool.input }),
       ...(assistant &&
         e.data.ordinal !== undefined && {
           contentItemId: v.parse(
@@ -584,11 +649,10 @@ export class OpenCodeSessionHandle {
       if (p.kind === "requestOpened") this.track(e, p.attemptId);
       if (p.kind === "requestClosed") this.requests.delete(p.requestId);
       this.deliver(item);
-      if (p.kind === "usageUpdated" && e.data.files?.length && assistant)
+      if (!this.ordered && p.kind === "usageUpdated" && e.data.files?.length && assistant)
         await this.fileChanges(assistant, p.attemptId);
     }
   }
-  /** Gives a stored session observation its attempt once native history names the relationship. */
   private promote(rows: readonly OpenCodeHistoryRow[]) {
     for (const observation of this.observations.values()) {
       const { item, event } = observation;
@@ -613,7 +677,6 @@ export class OpenCodeSessionHandle {
         },
       });
       observation.lastLink = link;
-      // A request that waited for its owner opens once history names the message it came from.
       const waiting = this.waiting.get(event.data.id ?? "");
       if (waiting && link.relationship.kind === "item") {
         this.waiting.delete(event.data.id ?? "");
@@ -628,10 +691,17 @@ export class OpenCodeSessionHandle {
       const native = v.safeParse(pendingPermission, e.data);
       if (native.success)
         this.requests.set(id, { kind: "permission", attemptId, native: native.output });
-    } else {
-      const native = v.safeParse(pendingForm, e.data);
-      if (native.success) this.requests.set(id, { kind: "form", attemptId, native: native.output });
-    }
+    } else if (e.data.questions)
+      this.requests.set(id, {
+        kind: "form",
+        attemptId,
+        native: {
+          id,
+          sessionID: v.parse(NativeSessionIdSchema, e.data.sessionID),
+          questions: [...e.data.questions],
+          ...(e.data.source && { source: e.data.source }),
+        },
+      });
   }
   private open(e: OpenCodeEvent, attemptId: AttemptId, eventId: string) {
     const id = e.data.id;
@@ -658,21 +728,55 @@ export class OpenCodeSessionHandle {
       }),
     );
   }
-  /** Start is matched by input ID. An end that names only the session cannot settle a delivery. */
-  private compactionEvent(e: OpenCodeEvent, observedAt: number) {
+  private async compactionEvent(e: OpenCodeEvent, observedAt: number) {
     const pending = this.compaction;
     if (!pending || !e.type.startsWith("session.compaction.")) return false;
     if (e.type === "session.compaction.started" && e.data.inputID === pending.inputId) {
       pending.started = true;
       return true;
     }
+    if (e.type === "session.compaction.failed" && e.data.inputID === pending.inputId) {
+      this.compaction = null;
+      const result = observeCompaction(pending, {
+        kind: "failed",
+        at: e.created ?? observedAt,
+        reason: e.data.error?.message ?? e.data.error?.type ?? "operationRejected",
+      });
+      if (result) this.operation(result, e.id);
+      return true;
+    }
     if (e.type === "session.compaction.ended" && this.compaction === pending) {
-      const result = observeCompaction(pending, { kind: "sessionEnd", at: observedAt });
+      const summary =
+        this.ordered && pending.started ? await this.compactionSummary(pending) : null;
+      const result = observeCompaction(
+        pending,
+        summary !== null
+          ? { kind: "ended", at: e.created ?? observedAt, summary }
+          : { kind: "sessionEnd", at: observedAt },
+      );
+      if (result?.state.kind === "completed") this.compaction = null;
       if (result) this.operation(result, e.id);
     }
     return false;
   }
-  /** A step names changed paths. The structured diff of that message says how each one changed. */
+  private async compactionSummary(pending: PendingCompaction) {
+    try {
+      const { data } = v.parse(
+        v.object({
+          data: v.looseObject({
+            id: v.literal(pending.inputId),
+            type: v.literal("compaction"),
+            status: v.literal("completed"),
+            summary: v.string(),
+          }),
+        }),
+        await this.request(this.path("/message/" + encodeURIComponent(pending.inputId))),
+      );
+      return data.summary;
+    } catch {
+      return null;
+    }
+  }
   private async fileChanges(assistant: NativeItemId, attemptId: AttemptId) {
     if (this.diffed.has(assistant)) return;
     this.diffed.add(assistant);
@@ -698,9 +802,7 @@ export class OpenCodeSessionHandle {
             patch: file.patch ?? null,
           }),
         );
-    } catch {
-      /* A path hint without a readable diff is not a change record. */
-    }
+    } catch {}
   }
   async *events() {
     while (!this.controller.signal.aborted) {
@@ -731,7 +833,6 @@ export class OpenCodeSessionHandle {
     this.state = result.state;
     if (write.committed) return true;
     write.committed = true;
-    // A steer's HTTP result is persisted as submitted. Only its inboxID event proves a read.
     if (write.command.kind === "deliverInput") for (const e of result.events) this.emit(e);
     for (const e of write.buffered) this.emit(e);
     write.buffered = [];
@@ -751,9 +852,7 @@ export class OpenCodeSessionHandle {
         const match = matches(row);
         if (match) return match;
       }
-    } catch {
-      /* A promoted user item may still be present in history. */
-    }
+    } catch {}
     try {
       const response = v.parse(
         v.object({
@@ -792,7 +891,6 @@ export class OpenCodeSessionHandle {
       result: found ? { kind: "found", nativeId: write.prompt.itemId } : { kind: "unknown" },
     });
   }
-  /** The native executions of this session in history order, each with the user item it answers. */
   private executions(rows: readonly OpenCodeHistoryRow[]) {
     const seen = new Map<string, { parent: NativeItemId; end: OpenCodeHistoryRow | null }>();
     for (const row of rows) {
@@ -812,15 +910,12 @@ export class OpenCodeSessionHandle {
       const rows = this.decoded(raw);
       const execution = this.executions(rows).get(target);
       let recovered = false;
-      // The caller names the delivery and root it recorded for this attempt. Its native user item
-      // is derived from that delivery, so later history can attach this attempt's facts again.
       const itemId = deliveryId && v.parse(NativeItemIdSchema, "msg_" + hex(deliveryId));
       if (itemId && deliveryId && execution?.parent === itemId && !this.prompts.has(itemId)) {
         this.prompts.set(itemId, {
           itemId,
           deliveryId,
           attemptId: this.attemptId,
-          // A recovered binding does not know the host message. An input never reports it.
           messageId: v.parse(MessageIdSchema, deliveryId),
           subject: "input",
           text: "",
@@ -830,7 +925,6 @@ export class OpenCodeSessionHandle {
         this.promote(rows);
         recovered = true;
       }
-      // An execution with no persisted end is still running, or its outcome is not known here.
       if (!execution?.end) return ok({ kind: "history", rows: [], next: null });
       const end = execution.end,
         endedAt = end.time?.completed ?? Date.now();
@@ -846,11 +940,12 @@ export class OpenCodeSessionHandle {
         data: {
           sessionID: this.binding.nativeSessionId,
           reason: end.reason,
-          ...(end.outcome === "failed" && { error: { type: end.reason ?? "unknown" } }),
+          ...(end.outcome === "failed" && {
+            error: end.error ?? { type: end.reason ?? "unknown" },
+          }),
         },
       });
       this.root = target;
-      // A binding recovered after a restart publishes the persisted final bodies, then the end.
       const bodies: Event[] = [];
       if (recovered && itemId)
         for (const row of rows) {
@@ -894,7 +989,6 @@ export class OpenCodeSessionHandle {
       return denied("operationRejected", "OpenCode history unavailable");
     }
   }
-  /** Stored bytes become a URI the service can read. Bytes that no longer match are not sent. */
   private async files(
     attachments: Send["input"]["attachments"],
     carriers: readonly AdapterAttachment[] = [],
@@ -912,7 +1006,6 @@ export class OpenCodeSessionHandle {
         new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== carrier.digest
       )
         return null;
-      // A remote service cannot open a path on this machine, so it receives the bytes themselves.
       files.push({
         uri: this.facts.local
           ? pathToFileURL(carrier.path).href
@@ -958,15 +1051,12 @@ export class OpenCodeSessionHandle {
       );
       if (this.accept(write, response.data))
         return ok({ kind: "written", deliveryId: c.deliveryId });
-    } catch {
-      /* A lost response can still have committed the frozen item. */
-    }
+    } catch {}
     const found = await this.findReceipt(prompt);
     if (found && this.accept(write, found))
       return ok({ kind: "written", deliveryId: c.deliveryId });
     return uncertain;
   }
-  /** Interrupts only an execution this attempt was proved to own. */
   async stop(c: Extract<AdapterCommand, { kind: "stop" }>): Promise<Result> {
     if (c.attemptId !== this.attemptId || !this.root) return denied("invalidState");
     try {
@@ -983,7 +1073,6 @@ export class OpenCodeSessionHandle {
   }
   async answer(c: Extract<AdapterCommand, { kind: "deliverAnswer" }>): Promise<Result> {
     const request = this.requests.get(c.requestId);
-    // An answer travels under an attempt and delivery of its own, apart from the round's.
     if (!request || c.answer.attemptId !== c.attemptId || c.answer.deliveryId !== c.deliveryId)
       return denied("requestExpired");
     if (c.answer.content.kind !== "message" || !c.reply) return denied("unsupported");
@@ -994,7 +1083,6 @@ export class OpenCodeSessionHandle {
       if (reply.kind !== "approval" || !choices.some((choice) => Bun.deepEquals(choice, reply)))
         return denied("unsupported");
       if (reply.choiceKey === "session") {
-        // This session only is a host rule: the exact resources are allowed, then this request once.
         const { data } = v.parse(sessionInfo, await this.request(this.path("")));
         const rules = [
           ...request.native.resources.map((resource) => ({
@@ -1021,11 +1109,16 @@ export class OpenCodeSessionHandle {
       if (
         !questions.every((q) => {
           const a = answers.get(q.key);
-          return a !== undefined && (!q.options?.length || q.options.includes(a));
+          return (
+            a !== undefined &&
+            (q.custom || !q.options?.length || q.options.some((option) => option.value === a))
+          );
         })
       )
         return denied("unsupported");
-      body = { answers: Object.fromEntries(answers) };
+      body = this.ordered
+        ? { answer: Object.fromEntries(answers) }
+        : { answers: Object.fromEntries(answers) };
     }
     let status: number;
     try {
@@ -1042,8 +1135,8 @@ export class OpenCodeSessionHandle {
       return denied("requestExpired");
     }
     if (status !== 204) return denied("operationRejected", "OpenCode refused the answer");
-    // The 204 belongs to this call: the service took this decision for this request.
     this.requests.delete(c.requestId);
+    this.answered.add(c.requestId);
     this.emit(
       this.envelope(JSON.stringify([this.identity, "answer", c.deliveryId]), {
         kind: "deliveryReceived",
@@ -1058,7 +1151,6 @@ export class OpenCodeSessionHandle {
     );
     return ok({ kind: "written", deliveryId: c.deliveryId });
   }
-  /** Writes the selected mode as rules on this session. Tools already running keep their scope. */
   async setPermission(c: Extract<AdapterCommand, { kind: "setPermission" }>): Promise<Result> {
     const order = ["ask", "edits", "open"];
     if (
@@ -1089,13 +1181,28 @@ export class OpenCodeSessionHandle {
     );
     return ok({ kind: "service", result: { selected: c.selected, effectiveAt: "nextTool" } });
   }
-  /** Switches the model of later provider calls. The step already sent keeps its model. */
   async applyModel(model: SessionSetup["model"]): Promise<{ id: string; variant: string | null }> {
     const variant = typeof model.options.variant === "string" ? model.options.variant : null;
     if (model.id === "default" && variant === null) {
-      // The service's own default is left as it is.
       this.model ??= { id: "default", variant };
       return this.model;
+    }
+    if (this.ordered) {
+      const slash = model.id.indexOf("/");
+      if (slash <= 0) throw Error("OpenCode model IDs name their provider");
+      const ref = {
+        id: model.id.slice(slash + 1),
+        providerID: model.id.slice(0, slash),
+        ...(variant !== null && { variant }),
+      };
+      const { status } = await this.http("POST", this.path("/model"), { model: ref });
+      if (status !== 200 && status !== 204) throw Error("OpenCode refused the model");
+      const { data } = v.parse(sessionInfo, await this.request(this.path("")));
+      const applied = data.model ? modelRef(data.model) : null;
+      if (applied?.id !== model.id || applied.variant !== variant)
+        throw Error("OpenCode confirmed a different model");
+      this.model = applied;
+      return applied;
     }
     const reply = v.parse(
       v.object({
@@ -1120,13 +1227,19 @@ export class OpenCodeSessionHandle {
     }
   }
   async quiet() {
+    if (this.ordered) {
+      const { data } = v.parse(
+        v.object({ data: v.record(v.string(), v.unknown()) }),
+        await this.request("/api/session/active"),
+      );
+      return !(this.binding.nativeSessionId in data);
+    }
     const reply = v.parse(
       v.object({ data: v.object({ active: v.boolean() }) }),
       await this.request(this.path("/active")),
     );
     return !reply.data.active;
   }
-  /** Copies history up to and including the selected execution into a session of its own. */
   async fork(target: NativeRootTurnId | null): Promise<Result> {
     try {
       if (!(await this.quiet())) return denied("invalidState", "OpenCode session is running");
@@ -1136,8 +1249,9 @@ export class OpenCodeSessionHandle {
         const execution = this.executions(rows).get(target);
         if (!execution) return denied("notFound", "Round is not in OpenCode history");
         const at = rows.findIndex((row) => row.id === execution.parent);
-        // The exclusive boundary is the first user item after the selected round.
-        before = rows.slice(at + 1).find((row) => row.type === "user")?.id;
+        before = rows
+          .slice(at + 1)
+          .find((row) => row.type === "user" && (!this.ordered || row.executionID === row.id))?.id;
       }
       const { data } = v.parse(
         sessionInfo,
@@ -1153,10 +1267,6 @@ export class OpenCodeSessionHandle {
       return denied("unsafeToRetry", "OpenCode fork could not be confirmed");
     }
   }
-  /**
-   * Stages the conversation boundary with files=false, then commits it. Files are restored by the
-   * host's checkpoints, so the native revert never touches the working tree.
-   */
   async rewind(
     c: Extract<AdapterCommand, { kind: "rewind" }>,
     mayWrite: () => boolean,
@@ -1181,16 +1291,21 @@ export class OpenCodeSessionHandle {
         boundary = first === undefined ? undefined : before.executions.get(first)?.parent;
       if (!tail(seen, c.roots) || !boundary || !mayWrite() || !(await this.quiet()))
         return outcome("failed");
-      const stage = v.parse(
-        sessionInfo,
-        await this.request(this.path("/revert"), { messageID: boundary, files: false }),
-      );
+      const revertedTo = this.ordered
+        ? v.parse(
+            v.object({ data: v.object({ messageID: v.string() }) }),
+            await this.request(this.path("/revert/stage"), { messageID: boundary, files: false }),
+          ).data.messageID
+        : v.parse(
+            sessionInfo,
+            await this.request(this.path("/revert"), { messageID: boundary, files: false }),
+          ).data.revert?.messageID;
       staged = true;
-      if (stage.data.revert?.messageID !== boundary || !mayWrite()) {
-        await this.request(this.path("/revert"), undefined, "DELETE");
+      if (revertedTo !== boundary || !mayWrite()) {
+        await this.settle("DELETE", this.path("/revert"));
         return outcome("failed");
       }
-      await this.request(this.path("/revert/commit"), {});
+      await this.settle("POST", this.path("/revert/commit"), {});
       const after = await roots();
       return outcome(
         c.roots.slice(c.keep).some((root) => after.executions.has(root)) ? "unknown" : "succeeded",
@@ -1199,7 +1314,6 @@ export class OpenCodeSessionHandle {
       return outcome(staged ? "unknown" : "failed");
     }
   }
-  /** The 200 is an inbox receipt for the preallocated item. Completion needs evidence of its own. */
   async compact(
     deliveryId: DeliveryId,
     request: { instructions: string | null; threadId?: ThreadId },
@@ -1209,7 +1323,6 @@ export class OpenCodeSessionHandle {
       result: Extract<ContextOperationObservation, { action: "compact" }>;
     }>
   > {
-    // The compact route carries no instruction field, so a custom instruction is never written.
     if (request.instructions !== null)
       return denied("unsupported", "OpenCode compaction takes no custom instructions");
     const threadId = request.threadId;
@@ -1217,7 +1330,6 @@ export class OpenCodeSessionHandle {
     const inputId = "msg_" + hex(deliveryId);
     const pending: PendingCompaction = { inputId, deliveryId, threadId, started: false };
     const accepted = () => {
-      this.compaction = pending;
       return {
         kind: "ok",
         value: {
@@ -1239,31 +1351,23 @@ export class OpenCodeSessionHandle {
         receipt.output.data.sessionID === this.binding.nativeSessionId
       );
     };
+    this.compaction = pending;
     try {
       const reply = v.parse(
         v.object({ data: v.unknown() }),
         await this.request(this.path("/compact"), { id: inputId, delivery: "steer" }),
       );
       if (matches(reply.data)) return accepted();
-    } catch {
-      /* A lost response can still have queued the item. */
-    }
+    } catch {}
     try {
       const inbox = v.parse(
         v.object({ data: v.array(v.unknown()) }),
         await this.request(this.path("/inbox")),
       );
       if (inbox.data.some(matches)) return accepted();
-    } catch {
-      /* The item is then looked for when history is next read. */
-    }
-    this.compaction = pending;
+    } catch {}
     return denied("unsafeToRetry", "OpenCode compaction receipt could not be confirmed");
   }
-  /**
-   * Creates the fresh session under an ID derived from the delivery, so a retry finds the session
-   * the first try created instead of creating a second one.
-   */
   async clear(
     deliveryId: DeliveryId,
     threadId: ThreadId | undefined,
@@ -1318,7 +1422,6 @@ export class OpenCodeSessionHandle {
       },
     };
   }
-  /** Registers this attempt's tools as one MCP server the service connects to at this directory. */
   async provideTools(
     tools: readonly { name: string; configuration: AdapterJsonValue }[],
   ): Promise<Result> {
@@ -1328,11 +1431,44 @@ export class OpenCodeSessionHandle {
     if (!bridge) return denied("unsupported", "Unknown tool configuration");
     this.bridge?.close();
     this.bridge = bridge;
-    // The route is experimental. A service that does not take the registration still runs the
-    // turn, without these tools, and the result says so.
     const missing = (registered: false | null) =>
       ok({ kind: "service", result: { registered, connection: null, tools: [] } });
     try {
+      if (this.ordered) {
+        const where = "?location[directory]=" + encodeURIComponent(this.binding.directory);
+        const config = { type: "remote", url: bridge.url, headers: bridge.headers, oauth: false };
+        const put = await this.http(
+          "PUT",
+          "/api/experimental/mcp/" + encodeURIComponent(bridge.name) + where,
+          { config },
+        );
+        const listed = v.safeParse(
+          v.object({
+            data: v.array(
+              v.looseObject({ name: v.string(), status: v.looseObject({ status: v.string() }) }),
+            ),
+          }),
+          put.status === 204 || put.status === 200
+            ? (await this.http("GET", "/api/mcp" + where)).value
+            : null,
+        );
+        const server = listed.success
+          ? listed.output.data.find((entry) => entry.name === bridge.name)
+          : undefined;
+        if (!server) {
+          bridge.close();
+          this.bridge = null;
+          return missing(false);
+        }
+        return ok({
+          kind: "service",
+          result: {
+            registered: true,
+            connection: server.status.status,
+            tools: tools.map((t) => t.name),
+          },
+        });
+      }
       const { status, value } = await this.http("POST", "/api/experimental/mcp", {
         name: bridge.name,
         config: { type: "remote", url: bridge.url, headers: bridge.headers },
@@ -1355,11 +1491,9 @@ export class OpenCodeSessionHandle {
         },
       });
     } catch {
-      // The registration may have been taken. The bridge stays up for a service that did take it.
       return missing(null);
     }
   }
-  /** Session totals as the service keeps them. Step counts arrive as events of their own. */
   async usage(kind: "usage" | "cost"): Promise<Result> {
     try {
       const { data } = v.parse(

@@ -7,6 +7,7 @@ import {
   type DeliveryId,
 } from "@kraka/protocol";
 import { transitionContextOperation } from "../session/context-operations";
+import { resetThreadContext } from "../thread/thread-context";
 import type { EnvironmentStore, WithServices } from "../store/store";
 import type { ThreadSessionBinding } from "../executor/executor-records";
 
@@ -28,7 +29,6 @@ class ContextServices {
   readonly live = new Map<ThreadId, ContextEndpoint>();
   private readonly routes = new Map<DeliveryId, ContextEndpoint>();
   readonly active = new Set<Promise<void>>();
-  /** Test-only gate. A clear waits here after its native proof and before the conditional binding write. */
   bindingCommitHeld: ((delivery: DeliveryId) => Promise<void>) | null = null;
   constructor(readonly store: EnvironmentStore) {}
   register(delivery: DeliveryId, endpoint: ContextEndpoint) {
@@ -67,6 +67,13 @@ class ContextServices {
         this.store.sync.record([], { context: next.value });
         if (next.value.state.kind === "completed" || next.value.state.kind === "failed")
           this.routes.delete(result.deliveryId);
+        if (next.value.state.kind === "completed")
+          resetThreadContext(
+            this.store,
+            next.value.threadId,
+            next.value.action === "compact" ? (next.value.state.afterTokens ?? null) : null,
+            next.value.state.completedAt,
+          );
       }
     })();
     this.store.sync.notify();

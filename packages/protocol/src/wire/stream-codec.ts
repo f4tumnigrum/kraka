@@ -90,7 +90,6 @@ export type PullFrame = (
   capacity: number,
 ) => Extract<TransportFrame, { lane: "data" }> | null;
 
-/** Measure the complete header before asking the source for payload bytes. */
 export function binarySource(options: {
   epoch: TransportFrame["epoch"];
   streamId: number;
@@ -116,7 +115,6 @@ export function binarySource(options: {
       offsetBytes,
       message,
     };
-    // The zero in byteLength occupies one digit. Replace it with the final decimal length.
     const room = capacity - 4 - options.utf8.encode(JSON.stringify(header)).length + 1;
     let n = Math.min(room - 1, options.length - position);
     while (n > 0 && n + String(n).length > room) n--;

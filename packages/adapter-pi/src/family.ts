@@ -1,12 +1,56 @@
-import { isAbsolute } from "node:path";
-import { bindExecutorAdapter, type ExecutorFamily, type FamilyProbe } from "@kraka/environment";
+import { isAbsolute, join } from "node:path";
+import {
+  bindExecutorAdapter,
+  type ExecutorFamily,
+  type FamilyProbe,
+  commonProgramLocations,
+  type ExecutorSetup,
+} from "@kraka/environment";
 import { canonicalJson } from "@kraka/protocol";
 import { createPiAdapter, type PiShared } from "./adapter";
-import { probePi, type PiProbe } from "./discovery";
+import { piMinimumVersion, piVerifiedVersion, probePi, type PiProbe } from "./discovery";
 import type { PiLaunch } from "./launch";
 
+const piSetup: ExecutorSetup = {
+  label: "Pi",
+  command: "pi",
+  installLocations: (home) => [
+    join(home, ".pi", "agent", "bin", "pi"),
+    ...commonProgramLocations(home, "pi"),
+  ],
+  configurationRoot: {
+    variable: "PI_CODING_AGENT_DIR",
+    fallback: (home) => join(home, ".pi", "agent"),
+    stored: "always",
+  },
+  historyRoot: {
+    variable: "PI_CODING_AGENT_SESSION_DIR",
+    fallback: (root) => join(root, "sessions"),
+  },
+  markers: (root) => [
+    join(root, "auth.json"),
+    join(root, "settings.json"),
+    join(root, "models.json"),
+  ],
+  history: {
+    layout: "folderPerProject",
+    directory: (root, history) => history ?? join(root, "sessions"),
+  },
+  install: "curl -fsSL https://pi.dev/install.sh | sh",
+  signIn: { command: "pi auth login", inProgram: "/login" },
+  loginInteractions: [],
+  update: {
+    npm: "npm install -g --ignore-scripts @earendil-works/pi-coding-agent@latest",
+    bun: "bun add -g @earendil-works/pi-coding-agent@latest",
+    homebrew: "brew upgrade pi-coding-agent",
+    standalone: "pi update",
+  },
+  supportedVersion: piMinimumVersion,
+  recommendedVersion: piVerifiedVersion,
+};
 export const piFamily: ExecutorFamily = {
   family: "pi",
+  setup: piSetup,
   traits: {
     sessionPolicy: "reported",
     storedText: "final",
@@ -79,9 +123,7 @@ export const piFamily: ExecutorFamily = {
                 account,
                 continuationKey: canonicalJson([historyRoot, configurationRoot]),
                 handoff: false,
-                // An idle Pi session takes a model at once. A request in flight keeps its own.
                 modelChange: "now" as const,
-                // A Pi session is its file. It is reopened under a fresh epoch for each use.
                 hasLive: (binding) =>
                   binding.family === "pi" &&
                   binding.instanceId === instance.instanceId &&
@@ -108,9 +150,6 @@ export const piFamily: ExecutorFamily = {
           : {}),
         versionAdvisory: null,
         retryAt: Date.now() + 60_000,
-        // The identity a saved session resumes under: who runs it and where its history lives.
-        // The configuration version is left out, so saving the instance again (a new name,
-        // model or permission ceiling) leaves its threads resumable.
         bindingContext: canonicalJson({
           instance,
           credential: reg.credential,

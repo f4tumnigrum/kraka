@@ -50,7 +50,6 @@ const epoch = (value: string) => v.parse(PreviewControlEpochSchema, value);
 const command = (value: string) => v.parse(CommandIdSchema, value);
 const url = (path: string) => v.parse(DevelopmentUrlSchema, "http://127.0.0.1:3000" + path);
 
-/** A loading host whose page is two arrays: the clicks it received and the wait listeners it holds. */
 async function tab() {
   const previews = new DevelopmentPreviews(
     environmentId,
@@ -61,9 +60,7 @@ async function tab() {
   const waits = new PreviewWaits((event) => events.push(event));
   const clicks: string[] = [];
   const received: PreviewOperation[] = [];
-  /** A command named here stops just before its last ownership check until released. */
   const barriers = new Map<string, { reached: () => void; release: Promise<void> }>();
-  /** A command named here has left for the page and reports back only when released. */
   const slow = new Map<string, { started: () => void; finish: Promise<void> }>();
   const samplers: ((vector: readonly boolean[]) => void)[] = [];
   let listeners = 0;
@@ -274,7 +271,6 @@ test("taking and returning control invalidates the queued click", async () => {
   expect(returned?.control).toEqual({ epoch: epoch("3"), owner: executor });
   barrier.release();
 
-  // The executor owns the tab again, yet the click was accepted under an epoch that has passed.
   expect(await queued).toEqual({
     kind: "refused",
     reason: "controlChanged",
@@ -294,14 +290,12 @@ test("a replacement document cannot receive the old element action", async () =>
     kind: "refused",
     reason: "navigationChanged",
   });
-  // Naming the new navigation does not carry an element of the old document across.
   expect(await page.click("old-element", counter, { navigationId: second })).toEqual({
     kind: "refused",
     reason: "navigationChanged",
   });
   const fresh = await page.sample(second);
   page.gate.replaceDocument();
-  // The page replaced its own document: same navigation, and the element went with the old one.
   expect(await page.click("replaced", fresh.counter)).toEqual({
     kind: "refused",
     reason: "snapshotChanged",
@@ -327,7 +321,6 @@ test("host loss ends a wait without waiting for its timeout", async () => {
     kind: "waitListenerRemoved",
     outcome: "hostUnavailable",
   });
-  // The tab is known to be without a host, so a later wait answers at once as well.
   expect(await page.wait(600_000)).toMatchObject({ result: { outcome: "hostUnavailable" } });
 }, 30_000);
 
@@ -364,7 +357,6 @@ test("a repeated action ID reaches the page once and reads back the first outcom
   expect(await page.click("same", counter)).toBe(outcome);
   expect(page.clicks).toEqual(["same"]);
   expect(page.gate.dispatchCount("same")).toBe(1);
-  // The same ID with another intent is a conflict, not a second action.
   expect(
     await page.click("same", counter, {
       action: { kind: "evaluate", expression: "document.title" },
@@ -380,7 +372,6 @@ test("an action already dispatched finishes only against its own operation recor
   await held.started;
   expect(page.operations.state(actor, command("sent"))).toBe("dispatched");
 
-  // The owner takes the tab while the click is already in the page.
   expect(page.human()).toMatchObject({ kind: "changed" });
   const operation = page.received[0];
   if (!operation) throw Error("The host received no operation");
@@ -402,11 +393,9 @@ test("an action already dispatched finishes only against its own operation recor
   held.finish();
   expect(await sent).toMatchObject({ kind: "acted", result: { effect: "completed" } });
   expect(page.operations.state(actor, command("sent"))).toBe("settled");
-  // A late second report of the same operation changes nothing.
   expect(page.operations.settle(operation, { kind: "refused", reason: "hostUnavailable" })).toEqual(
     { kind: "repeated", effect: { kind: "dispatched", result: expect.anything() } },
   );
-  // Nothing else of the executor's reaches the page under the human's epoch.
   expect(await page.click("after", counter)).toMatchObject({
     kind: "refused",
     reason: "controlChanged",
@@ -442,7 +431,6 @@ test("a wait answers only when every condition holds on its own navigation", asy
     result: { navigationId: page.first, outcome: "navigationChanged" },
   });
   expect(page.listeners()).toBe(0);
-  // A wait that names a navigation the tab has left answers without installing anything.
   expect(await page.wait(600_000)).toMatchObject({ result: { outcome: "navigationChanged" } });
   expect(page.samplers).toHaveLength(3);
 }, 30_000);
@@ -492,7 +480,6 @@ test("a dispatch whose first input shows the element cannot take the rest is ref
     await page.gate.run(operation, {
       lookup: async () => ({ kind: "ready", value: null }),
       dispatch: async () => {
-        // The focus was sent and did not take, so the text is never sent after it.
         sent.push("focus");
         throw new PreviewDispatchRefused("elementUnavailable");
       },

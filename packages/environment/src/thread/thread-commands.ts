@@ -10,9 +10,13 @@ import {
   MessageIdSchema,
   RoundSchema,
   type CommandId,
+  type CommandReceipt,
+  type ExecutorInstanceId,
   type SignedRequest,
   REQUEST_METHODS,
+  type Thread,
   type ThreadId,
+  type ThreadModeRequest,
 } from "@kraka/protocol";
 import { type EnvironmentStore, readProject, readThread } from "../store/store";
 import { allocateScratch } from "../project/project-registration";
@@ -39,10 +43,14 @@ export function acceptFirstInput({
   verifiedActor: LocalActor;
   commandId: CommandId;
   threadStart: Start;
-  /** An executor may start work that belongs to no parent. Its message keeps the executor as author. */
   independentRoot?: boolean;
   selected?: (roundId: string) => void;
-  validate?: () => "notFound" | "invalidState" | "unsupported" | null;
+  validate?: () =>
+    | "notFound"
+    | "invalidState"
+    | "unsupported"
+    | { kind: "executorDisabled"; instanceId: ExecutorInstanceId }
+    | null;
   transaction: EnvironmentStore;
 }) {
   const { projectId, worktreeId, content } = threadStart;
@@ -53,7 +61,8 @@ export function acceptFirstInput({
     { kind: "project", projectId },
     () => {
       const invalid = validate?.();
-      if (invalid) return reject(commandId, invalid);
+      if (typeof invalid === "string") return reject(commandId, invalid);
+      if (invalid) return { kind: "rejected" as const, commandId, failure: invalid };
       const project = readProject(transaction.db, projectId);
       const scratch = project?.source?.kind === "scratch" && worktreeId === null;
       if (
@@ -106,8 +115,6 @@ export function acceptFirstInput({
             ? { kind: "projectRoot", directoryId: root.directoryId, generation: root.generation }
             : allocateScratch(transaction.db, transaction.writer, project, threadId);
       if (!directory) return reject(commandId, "invalidState");
-      // Only the thread that claims a new checkout waits for its preparation. A Scratch thread
-      // owns its temporary directory too, and that directory needs none.
       const held =
         directory.kind === "managedWorktree" &&
         "ownerThreadId" in directory &&
@@ -145,6 +152,7 @@ export function acceptFirstInput({
         threadId: thread.id,
         roundId,
         ...content,
+        createdAt: Date.now(),
         version: "1",
         author: verifiedActor.executor
           ? { kind: "executor", id: verifiedActor.executor.executorInstanceId }
@@ -218,6 +226,50 @@ export function renameThread(context: CommandContext & { threadId: ThreadId; tit
   );
 }
 
+export function changeThreadMode(
+  context: CommandContext & { payload: ThreadModeRequest },
+  decide: (
+    thread: Thread,
+  ) => CommandReceipt | { readonly effectiveAt: "now" | "nextTool" | "nextTurn" },
+) {
+  const { payload, transaction, commandId } = context;
+  const { threadId, mode, baseVersion } = payload;
+  return recordCommand(
+    context,
+    REQUEST_METHODS.setThreadMode,
+    payload,
+    { kind: "thread", threadId },
+    () => {
+      const thread = readThread(transaction.db, threadId);
+      if (!thread || thread.deletedAt !== undefined) return reject(commandId, "notFound");
+      if (thread.version !== baseVersion)
+        return {
+          kind: "rejected",
+          commandId,
+          failure: { kind: "threadVersionConflict", threadId, currentVersion: thread.version },
+        };
+      const decided = decide(thread);
+      if ("kind" in decided) return decided;
+      const changed = v.parse(ThreadSchema, {
+        ...thread,
+        requestedMode: mode,
+        version: String(BigInt(thread.version) + 1n),
+      });
+      transaction.db
+        .query("UPDATE threads SET data=? WHERE id=?")
+        .run(JSON.stringify(changed), threadId);
+      transaction.sync.record([{ objectType: "thread", value: changed }]);
+      return {
+        kind: "threadModeSet",
+        threadId,
+        mode,
+        version: changed.version,
+        effectiveAt: decided.effectiveAt,
+      };
+    },
+  );
+}
+
 export function applyThreadChange(
   context: CommandContext,
   payload: Extract<SignedRequest, { method: "thread.changeLifecycle" }>["payload"],
@@ -226,55 +278,48 @@ export function applyThreadChange(
   const { transaction: store, commandId, actor } = context;
   const { threadId, baseVersion, change } = payload,
     target = { kind: "thread" as const, threadId };
-  return recordCommand(
-    context,
-    REQUEST_METHODS.changeThreadLifecycle,
-    payload,
-    target,
-    () => {
-      const thread = readThread(store.db, threadId);
-      if (!thread) return reject(commandId, "notFound");
-      if (thread.version !== baseVersion)
-        return {
-          kind: "rejected",
-          commandId,
-          failure: { kind: "threadVersionConflict", threadId, currentVersion: thread.version },
-        };
-      const source = () =>
-        store.sync
-          .readList(
-            { kind: "list", projectId: thread.projectId },
-            visibility,
-            actor.id,
-            (id) => actor.allows("thread.view", { kind: "thread", threadId: id }),
-            () => false,
-          )
-          .sources.get(threadId);
-      const old = source();
-      if (!old) return reject(commandId, "notFound");
-      const blocked =
-        old.facts.requests.some(
-          (r) => r.request.state.kind === "open" && r.request.body.kind === "approval",
-        ) || old.facts.rounds.some((r) => !r.quota && !isTerminalRoundPhase(r.round.attempt.phase));
-      const lifecycle = changeThreadLifecycle(old.summary.lifecycle, change, Date.now(), blocked);
-      if (!lifecycle) return reject(commandId, "invalidState");
-      if (
-        lifecycle.archivedAt === null &&
-        lifecycle.state.kind === "active" &&
-        store.services.rollbacks.reserves(threadDirectory(store, thread), thread.id)
-      )
-        return reject(commandId, "invalidState");
-      const updated = v.parse(ThreadSchema, {
-        ...thread,
-        lifecycle,
-        version: String(BigInt(thread.version) + 1n),
-      });
-      store.db.query("UPDATE threads SET data=? WHERE id=?").run(JSON.stringify(updated), threadId);
-      store.sync.record([{ objectType: "thread", value: updated }]);
-      const result = source();
-      if (!result) throw Error("Committed lifecycle is missing its summary");
-      return { kind: "threadChanged", summary: result.summary };
-    },
-    ["thread.view"],
-  );
+  return recordCommand(context, REQUEST_METHODS.changeThreadLifecycle, payload, target, () => {
+    const thread = readThread(store.db, threadId);
+    if (!thread) return reject(commandId, "notFound");
+    if (thread.version !== baseVersion)
+      return {
+        kind: "rejected",
+        commandId,
+        failure: { kind: "threadVersionConflict", threadId, currentVersion: thread.version },
+      };
+    const source = () =>
+      store.sync
+        .readList(
+          { kind: "list", projectId: thread.projectId },
+          visibility,
+          actor.id,
+          (id) => actor.allows("thread.view", { kind: "thread", threadId: id }),
+          () => false,
+        )
+        .sources.get(threadId);
+    const old = source();
+    if (!old) return reject(commandId, "notFound");
+    const blocked =
+      old.facts.requests.some(
+        (r) => r.request.state.kind === "open" && r.request.body.kind === "approval",
+      ) || old.facts.rounds.some((r) => !r.quota && !isTerminalRoundPhase(r.round.attempt.phase));
+    const lifecycle = changeThreadLifecycle(old.summary.lifecycle, change, Date.now(), blocked);
+    if (!lifecycle) return reject(commandId, "invalidState");
+    if (
+      lifecycle.archivedAt === null &&
+      lifecycle.state.kind === "active" &&
+      store.services.rollbacks.reserves(threadDirectory(store, thread), thread.id)
+    )
+      return reject(commandId, "invalidState");
+    const updated = v.parse(ThreadSchema, {
+      ...thread,
+      lifecycle,
+      version: String(BigInt(thread.version) + 1n),
+    });
+    store.db.query("UPDATE threads SET data=? WHERE id=?").run(JSON.stringify(updated), threadId);
+    store.sync.record([{ objectType: "thread", value: updated }]);
+    const result = source();
+    if (!result) throw Error("Committed lifecycle is missing its summary");
+    return { kind: "threadChanged", summary: result.summary };
+  });
 }

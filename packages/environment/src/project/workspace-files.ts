@@ -1,3 +1,4 @@
+import { browseHostPath } from "./host-browse";
 import { createHash } from "node:crypto";
 import {
   closeSync,
@@ -25,6 +26,7 @@ import {
   type CommandId,
   type CommandReceipt,
   type PermissionItem,
+  type ProjectId,
   type RequestMethodDefinition,
   type RequestResult,
   type SignedRequest,
@@ -50,7 +52,6 @@ type Hit = WorkspaceSearchResult["hits"][number];
 export const workspaceFileTables =
   "CREATE TABLE IF NOT EXISTS workspace_writes(actor TEXT NOT NULL, command TEXT NOT NULL, intent TEXT NOT NULL, PRIMARY KEY(actor,command));";
 
-/** One listing or search page. A longer result continues from its cursor. */
 export const WORKSPACE_PAGE_ENTRIES = 1_000;
 export const WORKSPACE_SEARCH_PAGE_HITS = 500;
 export const WORKSPACE_SEARCH_BUDGET_MS = 250;
@@ -63,13 +64,10 @@ export type EditorOutcome =
   | { kind: "launched" }
   | { kind: "unknown"; reason: string }
   | { kind: "failed" };
-/** The daemon owns the configured editor. The environment hands it one verified location. */
 export interface HostEditorLauncher {
-  /** Path, line and column stay separate arguments. A host without an editor returns null. */
   command(location: { path: string; line: number; column: number }): EditorCommand | null;
   spawn(command: EditorCommand, cwd: string): Promise<EditorOutcome>;
 }
-/** Emitted at the filesystem write boundary and at editor spawn, scoped to the command. */
 export type WorkspaceFileEvent =
   | { kind: "write"; commandId: CommandId; path: string; bytes: number }
   | { kind: "editorSpawn"; commandId: CommandId; executable: string; argv: string[]; cwd: string };
@@ -90,10 +88,6 @@ type Located =
   | { kind: "absent"; parent: string; name: string }
   | Refused;
 
-/**
- * Resolve one relative path under a real root. Every existing component is checked by its real
- * location, so a link or junction is followed only while its target stays inside the root.
- */
 export function locateInRoot(
   root: string,
   path: string | null,
@@ -109,8 +103,6 @@ export function locateInRoot(
     try {
       real = realpathSync.native(candidate);
     } catch (error) {
-      // Hosts report an unresolvable link with different codes. The entry itself decides:
-      // one that exists without a real location is a dangling link.
       try {
         lstatSync(candidate);
       } catch (absent) {
@@ -130,7 +122,6 @@ export function locateInRoot(
   return { kind: "present", real: current };
 }
 
-/** Largest prefix of at most `limit` bytes that does not end inside a UTF-8 sequence. */
 export function utf8PrefixLength(bytes: Uint8Array, limit: number) {
   const end = Math.min(bytes.length, limit);
   if (end === bytes.length || end === 0) return end;
@@ -160,7 +151,6 @@ function decodeText(bytes: Uint8Array) {
 
 const readFlags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
 
-/** Read up to `limit` bytes through one handle. The reported total is that handle's size. */
 function readBytes(real: string, limit: number) {
   const fd = openSync(real, readFlags);
   try {
@@ -196,7 +186,6 @@ const cursorFor = (entry: { kind: "directory" | "file"; name: string }) =>
 const entryOrder = (a: Entry, b: Entry) =>
   a.kind === b.kind ? ordinal(a.name, b.name) : a.kind === "directory" ? -1 : 1;
 
-/** One directory level. A link is classified by its target only when that target stays in bounds. */
 function listLevel(
   real: string,
   after: string | null,
@@ -248,7 +237,6 @@ export function listWorkspaceDirectory(
   return listLevel(located.real, after, root, excluded);
 }
 
-/** Host browsing reports names and kinds only. It never opens a file. */
 export function listHostDirectory(
   directory: string,
   after: string | null,
@@ -277,7 +265,6 @@ export function readWorkspaceFile(
   let content: ReturnType<typeof readBytes>;
   try {
     if (!statSync(located.real).isFile()) return refused("notFile");
-    // Bytes past the limit let the prefix end on a complete character.
     content = readBytes(located.real, WORKSPACE_FILE_READ_LIMIT_BYTES + 4);
   } catch (error) {
     return refused(errorCode(error) === "ENOENT" ? "missing" : "unreadable");
@@ -332,7 +319,6 @@ function walkFiles(root: string): Candidates {
     for (const item of names) {
       if (++seen > WALK_ENTRY_BUDGET) return { files: files.sort(ordinal), walked: "budget" };
       const path = directory ? directory + "/" + item.name : item.name;
-      // A checkout's Git directory, or the file that points to it, is never a search candidate.
       if (item.name === ".git") continue;
       if (item.isDirectory()) pending.push(path);
       else if (item.isFile() || item.isSymbolicLink()) files.push(path);
@@ -341,7 +327,6 @@ function walkFiles(root: string): Candidates {
   return { files: files.sort(ordinal), walked: "complete" };
 }
 
-/** Tracked files and new files Git does not ignore. A directory outside Git is walked instead. */
 function candidates(root: string): Candidates {
   const listed = gitFiles(root);
   return listed ? { files: [...new Set(listed)].sort(ordinal), walked: "git" } : walkFiles(root);
@@ -429,7 +414,6 @@ export function searchWorkspace(
     let scanned: string | null = null;
     for (const file of found.files) {
       if (after !== null && ordinal(file, after) <= 0) continue;
-      // Every call scans at least one file, so following the cursor always finishes.
       if (scanned !== null && (now() >= deadline || hits.length >= WORKSPACE_SEARCH_PAGE_HITS)) {
         next = searchNext(scanned);
         reasons.add(now() >= deadline ? "timeBudget" : "pageLimit");
@@ -491,10 +475,6 @@ function writeAll(fd: number, bytes: Uint8Array) {
   fsyncSync(fd);
 }
 
-/**
- * Create only an absent file and overwrite only the file whose complete digest was read.
- * The result is `verified` only after the saved bytes are read back.
- */
 export function writeWorkspaceFile(
   root: string,
   request: Payload<"workspace.writeFile">,
@@ -556,7 +536,6 @@ export function writeWorkspaceFile(
   }
   try {
     const opened = fstatSync(fd);
-    // Windows reports no stable file identity through this call, so the type check stands alone there.
     const same =
       process.platform === "win32" || (opened.ino === before.ino && opened.dev === before.dev);
     if (!opened.isFile() || !same) return conflict("replaced");
@@ -588,15 +567,10 @@ type Call<M extends SignedRequest["method"]> = {
 } & Payload<M>;
 
 export class WorkspaceFiles {
-  /** A fixture or host log observes the write boundary and editor spawn. */
   observe?: (event: WorkspaceFileEvent) => void;
   private readonly turns = new Map<string, Promise<unknown>>();
   constructor(private readonly store: EnvironmentStore) {}
 
-  /**
-   * Environment databases, device credentials and secrets never appear in a listing or a read.
-   * A managed checkout lives under the state directory and is itself the authorized root.
-   */
   private excluded(root?: string) {
     let state = this.store.writer.stateDirectory;
     try {
@@ -638,12 +612,34 @@ export class WorkspaceFiles {
       : accepted(commandId, result);
   }
 
-  listHost({ actor, commandId, directory, after }: Call<"host.listDirectory">): CommandReceipt {
+  listHost(
+    { actor, commandId, directory, after, directoriesOnly, prefix }: Call<"host.listDirectory">,
+    extended = false,
+  ): CommandReceipt {
     const target = { kind: "environment", environmentId: this.store.writer.environmentId } as const;
-    // An executor's grant covers its own thread. It never browses the host.
     const missing = actor.executor ? "thread.view" : this.allowed(actor, target, ["thread.view"]);
     if (missing)
       return rejected(commandId, { kind: "missingPermission", permission: missing, target });
+    if (extended) {
+      const browsed = browseHostPath({
+        path: directory,
+        after,
+        directoriesOnly: directoriesOnly ?? false,
+        prefix: prefix ?? "",
+        excluded: this.excluded(),
+        projects: new Map(
+          this.store.db
+            .query<{ id: ProjectId; path: string }, [string]>(
+              "SELECT id,path FROM projects WHERE environment=?",
+            )
+            .all(this.store.writer.environmentId)
+            .map(({ id, path }) => [path, id]),
+        ),
+      });
+      return browsed.kind === "refused"
+        ? this.refusal(commandId, "hostList", browsed.reason)
+        : accepted(commandId, { kind: "hostDirectoryListed", directory: browsed });
+    }
     const listed = listHostDirectory(directory, after, this.excluded());
     return "entries" in listed
       ? accepted(commandId, { kind: "directoryListed", directory: listed })
@@ -686,7 +682,6 @@ export class WorkspaceFiles {
     });
   }
 
-  /** Writes to one file in one directory run in order inside this environment. */
   private inTurn<T>(key: string, run: () => Promise<T>): Promise<T> {
     const turn = (this.turns.get(key) ?? Promise.resolve()).then(run, run);
     const settled = turn.then(
@@ -748,7 +743,6 @@ export class WorkspaceFiles {
 
   write({ actor, commandId, ...request }: Call<"workspace.writeFile">) {
     const { target, path, bytes, digest, expected } = request;
-    // The digest stands for the text, so a receipt never stores a second copy of the file.
     const intent = { target, path, bytes, digest, expected };
     const address = { target, path };
     return this.command(
@@ -764,7 +758,6 @@ export class WorkspaceFiles {
           )
           .get(actor.id, commandId);
         if (interrupted) {
-          // An earlier attempt reached the write boundary. Verify its bytes and never write again.
           const located = locateInRoot(root, path, this.excluded(root));
           const write: WorkspaceWriteResult =
             interrupted.intent === saved && located.kind === "present"

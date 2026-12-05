@@ -1,4 +1,4 @@
-import { isTerminalRoundPhase } from "@kraka/protocol";
+import { comparePositions, isTerminalRoundPhase } from "@kraka/protocol";
 import { decodeJournalRow } from "./journal-row";
 import type { Database } from "bun:sqlite";
 import * as v from "valibot";
@@ -8,6 +8,7 @@ import {
   AttentionFactsSchema,
   ObjectVersionSchema,
   SyncPositionSchema,
+  type ExecutorInstanceId,
   type HistoryRow,
   type ThreadId,
   type PrincipalId,
@@ -148,17 +149,43 @@ export class ListIndex {
         `SELECT s.*,w.position watermark,COALESCE((SELECT created FROM sync_rows r WHERE r.source=s.source AND json_extract(r.key,'$[0]')='thread' LIMIT 1),'0') created_position FROM list_sources s LEFT JOIN list_watermarks w ON s.source=w.source AND w.owner=? WHERE s.thread IS NOT NULL AND (? IS NULL OR json_extract(s.thread,'$.projectId')=?)`,
       )
       .all(actor, scope.projectId, scope.projectId);
+    const worktrees = new Map(
+      this.db
+        .query<{ id: string; branch: string | null; changed: string | null }, []>(
+          "SELECT m.id,json_extract(m.data,'$.claim.branch') branch,c.changed FROM managed_worktrees m LEFT JOIN worktree_changes c ON c.worktree=m.id",
+        )
+        .all()
+        .map((row) => [row.id, row]),
+    );
+    const executors = new Map<string, { instanceId: ExecutorInstanceId; model: string | null }>();
+    for (const { thread, ...executor } of this.db
+      .query<{ thread: string; instanceId: ExecutorInstanceId; model: string | null }, []>(
+        "SELECT json_extract(r.data,'$.threadId') thread,e.instance instanceId,json_extract(e.model,'$.id') model FROM round_executors e JOIN rounds r ON r.id=e.round ORDER BY r.rowid",
+      )
+      .all())
+      executors.set(thread, executor);
     for (const row of rows) {
       if (!canRead(row.source)) continue;
       const thread = v.parse(ThreadSchema, JSON.parse(row.thread));
-      // A deleted thread leaves every list. Its history stays readable by ID.
       if (thread.deletedAt !== undefined) continue;
       const lifecycle = thread.lifecycle ?? active;
+      const worktree = thread.worktreeId === null ? undefined : worktrees.get(thread.worktreeId);
+      const changed =
+        worktree?.changed && comparePositions(worktree.changed, row.changed) > 0
+          ? worktree.changed
+          : row.changed;
       const summary = {
         threadId: thread.id,
         projectId: thread.projectId,
         parentThreadId: thread.lineage.kind === "root" ? null : thread.lineage.parentThreadId,
-        version: v.parse(ObjectVersionSchema, row.changed),
+        version: v.parse(ObjectVersionSchema, changed),
+        threadVersion: thread.version,
+        lineage:
+          thread.lineage.kind === "fork" && thread.lineage.sideChat
+            ? ("sideChat" as const)
+            : thread.lineage.kind,
+        branch: worktree?.branch ?? null,
+        executor: executors.get(thread.id) ?? null,
         title: thread.title,
         createdAt: row.created_at,
         lastActivityAt: row.activity_at,
@@ -213,6 +240,6 @@ export class ListIndex {
       source.facts.rounds.push(v.parse(roundFact, JSON.parse(row.data)));
       if (!row.terminal) source.summary.activeRounds++;
     }
-    return { head, floor, sources, todos };
+    return { head, floor, sources, todos, readAt: Date.now() };
   }
 }

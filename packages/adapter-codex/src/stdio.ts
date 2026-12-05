@@ -1,9 +1,10 @@
 import { failure, NativeError, object } from "./native";
+import { codexRefusal } from "./requests";
 export async function readLines(
   stream: ReadableStream<Uint8Array>,
   onLine: (line: string) => void,
 ) {
-  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const decoder = new TextDecoder("utf-8");
   let pending = "";
   for await (const chunk of stream) {
     pending += decoder.decode(chunk, { stream: true });
@@ -36,6 +37,7 @@ export class CodexConnection {
   private nextId = 1;
   private ordinal = 0;
   private lost: Error | null = null;
+  unreadable = 0;
   onRequest: (method: string, params: unknown, id: string | number, ordinal: number) => boolean =
     () => false;
   onNotice: Notice = () => {};
@@ -52,29 +54,51 @@ export class CodexConnection {
       stdout: "pipe",
       stderr: "ignore",
     });
-    this.reader = readLines(this.child.stdout, (line) => {
-      const frame = object(JSON.parse(line));
-      this.ordinal++;
-      if (typeof frame.method === "string") {
-        if (typeof frame.id === "string" || typeof frame.id === "number") {
-          if (this.onRequest(frame.method, frame.params, frame.id, this.ordinal)) return;
-          void Promise.resolve(
-            this.write({ id: frame.id, error: { code: -32601, message: "Method not supported" } }),
-          ).catch(() => this.fail(new Error("Codex reply write failed")));
-        } else this.onNotice(frame.method, frame.params, this.ordinal, this.clock());
-      } else if (typeof frame.id === "number") {
-        const pending = this.pending.get(frame.id);
-        if (!pending) return;
-        this.pending.delete(frame.id);
-        if ("error" in frame) pending.reject(failure(frame.error, Object.values(launch.env)));
-        else if ("result" in frame)
-          pending.resolve({ result: frame.result, ordinal: this.ordinal });
-        else pending.reject(new Error("Missing RPC result"));
-      }
-    }).then(
+    this.reader = readLines(this.child.stdout, (line) => this.receive(line, launch)).then(
       () => this.fail(new Error("Codex stdout closed")),
       () => this.fail(new Error("Invalid Codex stdio")),
     );
+  }
+  receive(line: string, launch: Pick<Launch, "env">) {
+    let frame: Record<string, unknown>;
+    try {
+      frame = object(JSON.parse(line));
+    } catch {
+      if (line.trim()) this.unreadable++;
+      return;
+    }
+    this.ordinal++;
+    if (typeof frame.method === "string") {
+      if (typeof frame.id === "string" || typeof frame.id === "number") {
+        let handled = false;
+        try {
+          handled = this.onRequest(frame.method, frame.params, frame.id, this.ordinal);
+        } catch {
+          this.unreadable++;
+        }
+        if (!handled) this.refuse(frame.method, frame.id);
+      } else
+        try {
+          this.onNotice(frame.method, frame.params, this.ordinal, this.clock());
+        } catch {
+          this.unreadable++;
+        }
+    } else if (typeof frame.id === "number") {
+      const pending = this.pending.get(frame.id);
+      if (!pending) return;
+      this.pending.delete(frame.id);
+      if ("error" in frame) pending.reject(failure(frame.error, Object.values(launch.env)));
+      else if ("result" in frame) pending.resolve({ result: frame.result, ordinal: this.ordinal });
+      else pending.reject(new Error("Missing RPC result"));
+    }
+  }
+  refuse(method: string, id: string | number) {
+    const refusal = codexRefusal(method);
+    const body = "error" in refusal ? { id, error: refusal.error } : { id, result: refusal.result };
+    (async () => this.write(body))().catch(() => {
+      if (!this.lost) this.fail(new Error("Codex reply write failed"));
+    });
+    return refusal;
   }
   private fail(error: Error) {
     this.lost = error;
@@ -114,7 +138,6 @@ export class CodexConnection {
       this.pending.delete(id);
     }
   }
-  /** Experimental methods and fields are off unless the host opts in here. */
   async initialize(experimental = false) {
     const r = object(
       await this.request(

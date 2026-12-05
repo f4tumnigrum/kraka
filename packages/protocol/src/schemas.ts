@@ -7,11 +7,14 @@ import { attentionSchemas } from "./attention";
 import { checkpointSchemas } from "./checkpoints";
 import { contextOperationSchemas } from "./context-operations";
 import { desktopOpenSchemas } from "./desktop-open";
+import { desktopWorkIpcSchemas } from "./desktop-work-ipc";
+import { deviceAdminSchemas } from "./device-admin";
 import { devicePairingSchemas } from "./device-pairing";
 import { deviceRegistrationSchemas } from "./device-registration";
 import { executorCapabilitySchemas } from "./executor-capabilities";
 import { executorInstanceSchemas } from "./executor-instance";
 import { executorToolSchemas } from "./executor-tools";
+import { executorWarmSchemas } from "./executor-warm";
 import { forgeSchemas } from "./forge";
 import { forgeIssueSchemas } from "./forge-issues";
 import { forgePullSchemas } from "./forge-pulls";
@@ -42,6 +45,7 @@ import { sshProfileSchemas } from "./ssh-profiles";
 import { terminalSchemas } from "./terminal";
 import { threadListSchemas } from "./thread-list";
 import { threadPageSchemas } from "./thread-pages";
+import { threadModeSchemas } from "./thread-mode";
 import { threadSearchSchemas } from "./thread-search";
 import { timelineSchemas } from "./timeline";
 import { toolActivitySchemas } from "./tool-activity";
@@ -57,7 +61,6 @@ import { writingSchemas } from "./writing";
 
 type SchemaTable = Readonly<Record<string, GenericSchema>>;
 
-/** The names a table shares with a table before it. */
 type SharedNames<Tables, Seen = never, Shared = never> = Tables extends readonly [
   infer First,
   ...infer Rest,
@@ -65,10 +68,6 @@ type SharedNames<Tables, Seen = never, Shared = never> = Tables extends readonly
   ? SharedNames<Rest, Seen | keyof First, Shared | (keyof First & Seen)>
   : Shared;
 
-/**
- * Merges the tables into one. A name that two tables use is a type error at the call: merging
- * would keep the later schema and drop the earlier one without a word.
- */
 function merge<const Tables extends readonly SchemaTable[]>(
   tables: Tables &
     ([SharedNames<Tables>] extends [never] ? unknown : { nameInTwoTables: SharedNames<Tables> }),
@@ -76,11 +75,6 @@ function merge<const Tables extends readonly SchemaTable[]>(
   return Object.assign({}, ...tables);
 }
 
-/**
- * Every schema the protocol reference names. Each module lists the schemas it declares in a
- * table of its own, and this file only merges the tables: to name a new schema, add it to the
- * table at the end of its module. A new module adds its table here.
- */
 export const protocolSchemas: SchemaTable = {
   ...merge([
     AccessSchemas,
@@ -91,11 +85,14 @@ export const protocolSchemas: SchemaTable = {
     checkpointSchemas,
     contextOperationSchemas,
     desktopOpenSchemas,
+    desktopWorkIpcSchemas,
+    deviceAdminSchemas,
     devicePairingSchemas,
     deviceRegistrationSchemas,
     executorCapabilitySchemas,
     executorInstanceSchemas,
     executorToolSchemas,
+    executorWarmSchemas,
     forgeSchemas,
     forgeIssueSchemas,
     forgePullSchemas,
@@ -124,6 +121,7 @@ export const protocolSchemas: SchemaTable = {
     sshProfileSchemas,
     terminalSchemas,
     threadListSchemas,
+    threadModeSchemas,
     threadPageSchemas,
     threadSearchSchemas,
     timelineSchemas,
@@ -138,7 +136,5 @@ export const protocolSchemas: SchemaTable = {
     worktreeSchemas,
     writingSchemas,
   ]),
-  // The signed request, and one entry per request method under the method's name, such as
-  // "thread.start". A method name contains a dot, so it cannot be a name from the tables above.
   ...requestSchemas,
 };

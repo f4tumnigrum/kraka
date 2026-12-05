@@ -31,7 +31,6 @@ test("a case over budget is cancelled, unwinds and names the open step", async (
       stage("start the daemon");
       stage("wait for the receipt");
       try {
-        // Stands for a wait that ends only when the cancelled process is gone.
         await new Promise<never>((_, reject) => {
           cancelled.addEventListener("abort", () => reject(Error("daemon exited")));
         });

@@ -1,0 +1,5 @@
+{"kind":"header","family":"replay","protocol":"Kraka replay script v1","sourceRevision":"03e33788","scenario":"question-task","description":"Authored without a native sample: ask one question, hand work to a sub-agent task, and report.","model":{"id":"replay-question","displayName":"Replay: question and sub-agent"},"derivedFrom":[]}
+{"kind":"turn","seq":1,"prompt":"Ask me which label color to use, then let a helper write it."}
+{"kind":"question","seq":2,"id":"sample-question","questions":[{"key":"color","text":"Which label color should I use?","choices":["green","blue"]}]}
+{"kind":"task","seq":3,"id":"sample-task","description":"Write the label text","deltas":["Label: green jar"]}
+{"kind":"text","seq":4,"id":"sample-answer","deltas":["The helper wrote the label."]}

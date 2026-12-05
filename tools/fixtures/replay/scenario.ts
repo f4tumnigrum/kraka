@@ -61,7 +61,6 @@ const terminalFact = v.strictObject({
     nativeReason: v.nullable(v.string()),
   }),
 });
-/** The fixture boundary validates the subset of the adapter contract used by these examples. */
 export const ReplayFactSchema = v.strictObject({
   family: v.literal("replay"),
   instanceId: ExecutorInstanceIdSchema,
@@ -83,7 +82,6 @@ export const ReplayFactSchema = v.strictObject({
   ]),
 }) satisfies v.GenericSchema<unknown, AdapterEventEnvelope<"replay">>;
 
-// Earlier recordings can be inspected without attributing their events to an invented instance or root.
 const legacyFact = v.strictObject({
   ...v.omit(ReplayFactSchema, ["instanceId"]).entries,
   payload: v.variant("kind", [...deliveryAndStart, terminalFact]),
@@ -218,15 +216,12 @@ export const ScenarioSchema = v.variant("format", [
   }),
 ]);
 export type ReplayScenario = v.InferOutput<typeof ScenarioSchema>;
-export type ScenarioEvent = v.InferOutput<typeof ScenarioEventSchema>;
-export type ScenarioMessage = v.InferOutput<typeof ScenarioMessageSchema>;
 
 function unique<T>(ids: readonly T[], field: string) {
   const result = new Set(ids);
   if (result.size !== ids.length) throw new Error(`Duplicate ${field}`);
   return result;
 }
-/** Check addresses and observation labels without executing a scenario or computing any expected message. */
 export function parseScenario(raw: unknown): ReplayScenario {
   assertFakeCredentials(raw);
   const s = v.parse(ScenarioSchema, raw);

@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { pageNext } from "../common-fields";
+import { HostDirectorySchema, HostListSchema } from "../projects";
 import {
   BrowseWorkspaceSchema,
   OpenWorkspaceEditorSchema,
@@ -44,7 +44,12 @@ export const workspaceMethods = {
     "host.listDirectory",
     "thread.view",
     "environment",
-    v.strictObject({ directory: v.string(), after: pageNext }),
+    v.pipe(
+      HostListSchema,
+      v.description(
+        "Before protocol minor 13 the answer is directoryListed. From minor 13 it is hostDirectoryListed, which takes ~, directoriesOnly and prefix.",
+      ),
+    ),
   ),
   openWorkspaceEditor: defineRequestMethod(
     "workspace.openEditor",
@@ -57,6 +62,7 @@ export const workspaceMethods = {
 
 export const workspaceRequestResults = [
   v.strictObject({ kind: v.literal("directoryListed"), directory: WorkspaceDirectorySchema }),
+  v.strictObject({ kind: v.literal("hostDirectoryListed"), directory: HostDirectorySchema }),
   v.strictObject({ kind: v.literal("fileRead"), file: WorkspaceFileReadSchema }),
   v.strictObject({ kind: v.literal("fileWritten"), write: WorkspaceWriteResultSchema }),
   v.strictObject({ kind: v.literal("workspaceMatches"), search: WorkspaceSearchResultSchema }),

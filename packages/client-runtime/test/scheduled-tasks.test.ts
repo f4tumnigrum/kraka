@@ -83,7 +83,6 @@ test("a page installs rows by their own change position and an older page change
   });
   expect(dispatched.tasks.get("task")?.dispatchCount).toBe(1);
   expect(latestTrigger(dispatched, task(6, { lastTrigger: key }))?.round?.state).toBe("queued");
-  // A late copy of the opening page and a repeat of the newest one leave the view as it is.
   for (const page of [
     { position: at(3), tasks: [task(3)], triggers: [] },
     { position: at(6), tasks: [task(6, { dispatchCount: 9 })], triggers: [trigger(5, "failed")] },
@@ -101,7 +100,6 @@ test("a page installs rows by their own change position and an older page change
 
 test("a notice that arrives before the opening page is kept and read after it", () => {
   const early = noteTaskChange(emptyTaskView, { position: at(7) });
-  // Nothing is installed yet, so there is no position to read after.
   expect(owedTaskRead(early)).toBeNull();
   const opened = installTaskPage(early, { position: at(5), tasks: [task(5)], triggers: [] });
   expect(owedTaskRead(opened)).toBe(at(5));

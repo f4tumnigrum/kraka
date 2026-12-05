@@ -1,4 +1,7 @@
 import type {
+  CommandId,
+  DeviceKey,
+  RegisteredDevice,
   EnvironmentId,
   EnvironmentIdentity,
   RouteCatalog,
@@ -23,7 +26,6 @@ export const DEVICE_DATABASE = {
   keys: "keys",
   privateKeyPath: ["environmentId", "keyId"],
 } as const;
-/** Store only a nonextractable private ECDSA P-256 signing handle. Discovery checks its algorithm, usages and a local sign/verify challenge against the recorded public point. */
 export type BrowserKeyRecord = {
   environmentId: EnvironmentId;
   keyId: DeviceKeyId;
@@ -33,10 +35,16 @@ export type BrowserKeyRecord = {
     readonly algorithm: { readonly name: "ECDSA"; readonly namedCurve: "P-256" };
   };
 };
+export interface HeldRenewal {
+  readonly commandId: CommandId;
+  readonly oldKeyId: DeviceKeyId;
+  readonly keyId: DeviceKeyId;
+  readonly publicKey: DeviceKey["publicKey"];
+  readonly proof: string;
+}
 export interface BrowserCredentials extends DeviceCredentialProvider {
   readonly origin: string;
   readonly environmentId: EnvironmentId;
-  /** Atomically store the pending application and the matching private handle staged by createDeviceKey. */
   begin(
     pending: PendingRegistration,
   ): Promise<"stored" | "unchanged" | "conflict" | "commitFailed">;
@@ -49,13 +57,21 @@ export interface BrowserCredentials extends DeviceCredentialProvider {
     identity: EnvironmentIdentity,
     reply: Extract<DevicePairingResult, { kind: "pairing.completed" }>,
   ): Promise<"stored" | "alreadyRegistered" | "conflict" | "commitFailed">;
+  abandon(pending: PendingRegistration): Promise<"removed" | "conflict" | "commitFailed">;
+  renewal(): Promise<HeldRenewal | null>;
+  stageRenewal(device: RegisteredDevice, now: number): Promise<HeldRenewal | null>;
+  adoptRenewal(
+    held: HeldRenewal,
+    deviceKey: DeviceKey,
+  ): Promise<"stored" | "conflict" | "commitFailed">;
+  dropRenewal(held: HeldRenewal): Promise<void>;
+  forget(): Promise<"removed" | "commitFailed">;
 }
 import type { BrowserSocketFactory } from "./control-socket";
 export type { BrowserSocketFactory, SocketEvent } from "./control-socket";
 export interface BrowserPlatform {
   page(): { origin: string; secureContext: boolean; subtleAvailable: boolean };
   verify(publicKey: string, bytes: Uint8Array, signature: Uint8Array): Promise<boolean>;
-  /** Origin-scoped IndexedDB byte records, committed atomically. CryptoKeys use the credentials database. */
   readonly state: LocalStateStore;
   readonly credentials: BrowserCredentials;
   readonly pins: IdentityPinStore;
@@ -70,4 +86,5 @@ export interface BrowserSessionInput {
   routeCatalog: RouteCatalog;
   credentials: BrowserCredentials;
   socketFactory: BrowserSocketFactory;
+  linked?: boolean;
 }

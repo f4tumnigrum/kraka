@@ -20,7 +20,6 @@ const manifests: Manifest[] = [
   { directory: "packages/client", name: "@kraka/client", exports: "./src/index.ts" },
   { directory: "packages/page", name: "@kraka/page" },
 ];
-// A package with two domains behind its root entry, a testing entry, and two other packages.
 const base = {
   "packages/store/src/index.ts": 'export * from "./rows";\nexport * from "./locks";\n',
   "packages/store/src/rows/index.ts":
@@ -36,7 +35,6 @@ const base = {
   "packages/page/src/index.ts": 'export { startPage } from "./page";\n',
   "packages/page/src/page.ts": "export function startPage() {}\n",
 };
-// Everything above has a user here, so a case states only what it changes.
 const users = {
   "tools/use-store.ts":
     'import { openRows, readOne, lock, type Row } from "@kraka/store";\nimport { seed } from "@kraka/store/testing";\n',
@@ -48,7 +46,6 @@ const check = (
   settings: readonly EntrySetting[] = [],
   kept: readonly KeptExport[] = [],
 ) => findExportViolations({ ...base, ...users, ...change }, manifests, settings, kept);
-/** The start of each violation: the place, or the list, and the name. */
 const brief = (violations: string[]) =>
   violations.map((violation) => violation.split(" ").slice(0, 3).join(" "));
 
@@ -252,7 +249,6 @@ describe("one home for every name", () => {
           'export { connect } from "./connect";\nexport { lock } from "@kraka/store";\n',
       }),
     ).toEqual(expected);
-    // Through a module of the package, by re-export or by import and export.
     for (const module of [
       'export { lock } from "@kraka/store";\n',
       'import { lock } from "@kraka/store";\nexport { lock };\n',

@@ -1,4 +1,3 @@
-// Codex app-server v2 fixture, protocol revision bb5b9c6.
 import { createInterface } from "node:readline";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";

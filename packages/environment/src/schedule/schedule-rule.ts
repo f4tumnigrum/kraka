@@ -5,7 +5,6 @@ type Calendar = Extract<StoredRule, { kind: "calendar" }>;
 const dayMs = 86_400_000;
 const formats = new Map<string, Intl.DateTimeFormat>();
 
-/** Local wall time minus UTC at this instant, or null when the zone name does not resolve. */
 export function zoneOffsetMs(zone: string, utcMs: number): number | null {
   let format = formats.get(zone);
   if (!format) {
@@ -41,10 +40,6 @@ export function zoneOffsetMs(zone: string, utcMs: number): number | null {
   return local - Math.floor(utcMs / 1000) * 1000;
 }
 
-/**
- * The UTC instants at which the zone shows this local date and time, earliest first.
- * A skipped hour has none and a repeated hour has two.
- */
 export function localInstants(zone: string, localMs: number): number[] {
   const found = new Set<number>();
   for (const probe of [localMs - dayMs, localMs, localMs + dayMs]) {
@@ -56,13 +51,11 @@ export function localInstants(zone: string, localMs: number): number[] {
   return [...found].sort((a, b) => a - b);
 }
 
-/** The first local slot strictly after the base instant. Null when the zone no longer resolves. */
 export function nextCalendarSlot(rule: Calendar, afterUtcMs: number): number | null {
   const offset = zoneOffsetMs(rule.zone, afterUtcMs);
   if (offset === null) return null;
   const local = new Date(afterUtcMs + offset);
   const midnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
-  // One week covers every weekday choice. Two more days cover a slot lost to a skipped hour.
   for (let day = -1; day <= 9; day++) {
     const date = midnight + day * dayMs;
     if (rule.weekdays && !rule.weekdays.includes(new Date(date).getUTCDay())) continue;
@@ -76,7 +69,6 @@ export function nextCalendarSlot(rule: Calendar, afterUtcMs: number): number | n
 }
 
 export type RuleRefusal = "intervalTooShort" | "instantNotFuture" | "zoneUnresolved";
-/** Freezes the host zone into a local rule and converts a one-time instant to UTC. */
 export function resolveRule(
   input: ScheduleRuleInput,
   wallNow: number,
@@ -111,7 +103,6 @@ export function resolveRule(
   }
 }
 
-/** The first slot of a rule enabled at this instant. A one-time instant already passed has none. */
 export function firstDue(rule: StoredRule, enabledAt: number): number | null {
   switch (rule.kind) {
     case "interval":
@@ -123,12 +114,10 @@ export function firstDue(rule: StoredRule, enabledAt: number): number | null {
   }
 }
 
-/** The slot after one was dispatched, merged or missed at this instant. A one-time rule books nothing more. */
 export function dueAfter(rule: StoredRule, settledAt: number): number | null {
   return rule.kind === "once" ? null : firstDue(rule, settledAt);
 }
 
-/** Only a fixed local time has a grace period. An interval or a one-time slot runs however late it is. */
 export function lateness(rule: StoredRule, dueAt: number, wallNow: number) {
   const lateByMs = wallNow - dueAt;
   return rule.kind === "calendar" && lateByMs > SCHEDULE_LIMITS.lateGraceMs

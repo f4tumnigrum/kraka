@@ -1,5 +1,4 @@
 // Live cases 7; required groups ["1.", "2.", "3.", "4.", "5.", "6.", "7."]
-// Live shell bash
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import {
@@ -86,7 +85,6 @@ async function start(f: ProjectsCase, projectId: string, worktreeId: string | nu
   });
   return accepted(receipt, "threadStarted");
 }
-/** The branch the browser reads for a thread through that thread's own directory binding. */
 async function status(f: ProjectsCase, threadId: string) {
   const binding = stored(f.state, (db) => readThread(db, threadId))?.directory;
   if (!binding) throw Error("Thread has no directory binding");
@@ -137,7 +135,6 @@ test.skipIf(!!skip)(
       ).toEqual(project);
       const listed = (await f.projects()).filter((p) => p.root?.realPath === selected);
       expect(listed).toEqual([project]);
-      // The project's effective defaults are read independently of its registration.
       const defaults = accepted(
         await f.browser.request("settings.read", {
           field: "worktreeSubmodules",
@@ -170,7 +167,6 @@ test.skipIf(!!skip)(
       expect(readFileSync(join(selected, "kept.txt"), "utf8")).toBe("kept");
       expect((await f.projects()).filter((p) => p.id === project.id)).toEqual([initialized]);
 
-      // The replay executor is the one selected for this root. It reports where it really ran.
       const turn = await start(f, project.id);
       await f.ended(turn.roundId);
       const started = await Bun.file(join(f.state, `started-${turn.roundId}`)).json();
@@ -239,7 +235,6 @@ test.skipIf(!!skip)(
       const isolated = await start(f, project.id, worktreeId);
       await f.ended(isolated.roundId);
 
-      // Preparation progressed and the claim was ready in its first generation before the delivery.
       const delivering = f.events.items.findIndex(
         (e) => e.event === "delivering" && e.deliveryId === isolated.deliveryId,
       );
@@ -284,7 +279,6 @@ test.skipIf(!!skip)(
         worktreeId,
         directory: { kind: "managedWorktree", ownerThreadId: isolated.threadId, generation: "1" },
       });
-      // Each executor delivery recorded the directory its thread is bound to.
       expect(peer(f.state, shared.deliveryId).cwd).toBe(root);
       expect(peer(f.state, isolated.deliveryId).cwd).toBe(path);
       expect(path).not.toBe(root);
@@ -294,7 +288,6 @@ test.skipIf(!!skip)(
         expect(readFileSync(join(path, ...file.path.split("/")))).toEqual(
           Buffer.from(file.text, "utf8"),
         );
-      // The browser reads each thread's actual branch through that thread's own binding.
       expect(await status(f, shared.threadId)).toMatchObject({
         kind: "branch",
         head: { kind: "branch", name: rootBranch, tip: seed },
@@ -328,7 +321,6 @@ test.skipIf(!!skip)(
         sequence: 0,
         state: { kind: "queued" },
       });
-      // The pack is held on the relay's pipe. Negotiation progress has already been published.
       const [barrier] = await Promise.all([
         f.relay.blocked(),
         f.witness(operationId, "childStarted"),
@@ -362,14 +354,12 @@ test.skipIf(!!skip)(
       for (const file of files)
         expect(readFileSync(join(destination, ...file.split("/")))).toEqual(blob(remote, file));
 
-      // The browser reads the committed root, then sends. The executor ran in that root.
       const listed = (await f.projects()).find((p) => p.id === project.id);
       expect(listed).toEqual(project);
       const turn = await start(f, project.id);
       await f.ended(turn.roundId);
       expect(peer(f.state, turn.deliveryId).cwd).toBe(destination);
 
-      // An occupied destination is refused with its stage, and keeps its bytes.
       const occupied = join(f.root, "occupied");
       mkdirSync(occupied);
       writeFileSync(join(occupied, "mine.txt"), "mine");
@@ -417,7 +407,6 @@ test.skipIf(!!skip)(
       });
       const answer = creation(await f.browser.request("project.cancelCreation", { operationId }));
       expect(answer.state.kind).toBe("started");
-      // The relay stays blocked until the daemon has accepted the cancellation.
       await f.witness(operationId, "cancelAccepted");
       barrier.release();
       const records = await f.settled(operationId);
@@ -433,7 +422,6 @@ test.skipIf(!!skip)(
             e.creation?.operationId === operationId,
         ),
       ).toBe(false);
-      // Leftover bytes alone never count as a project.
       mkdirSync(destination, { recursive: true });
       writeFileSync(join(destination, "leftover.txt"), "partial");
       expect((await f.projects()).some((p) => p.root?.realPath === destination)).toBe(false);
@@ -465,7 +453,6 @@ test.skipIf(!!skip)(
         version: "1",
         source: { kind: "scratch" },
       });
-      // Selecting No project a second time finds the same single Scratch project.
       expect(
         accepted(await f.browser.request("project.scratch", {}), "projectRegistered").project,
       ).toEqual(scratch);
@@ -483,7 +470,6 @@ test.skipIf(!!skip)(
           directory: { kind: "temporary", ownerThreadId: turn.threadId, generation: "1" },
         });
         writeFileSync(join(path, "marker.txt"), turn.threadId);
-        // The browser resolves the thread to its own directory, which is no repository.
         expect((await status(f, turn.threadId)).kind).toBe("notRepository");
       }
       for (const [index, turn] of turns.entries()) {
@@ -491,7 +477,6 @@ test.skipIf(!!skip)(
         expect(readdirSync(path)).toEqual(["marker.txt"]);
         expect(readFileSync(join(path, "marker.txt"), "utf8")).toBe(turn.threadId);
       }
-      // The original project reads back unchanged beside Scratch.
       const after = await f.projects();
       expect(after.filter((p) => p.id === f.daemon.project.id)).toEqual(before);
       expect(after.filter((p) => p.source?.kind === "scratch")).toEqual([scratch]);
@@ -510,7 +495,6 @@ test.skipIf(!!skip)(
       ).project;
       f.setup(project, [process.execPath, "-e", "process.exit(7)"]);
       const worktreeId = crypto.randomUUID();
-      // The first send is accepted under a valid independent-worktree policy.
       const turn = await start(f, project.id, worktreeId);
       await f.until(
         "the preparing event",
@@ -537,7 +521,6 @@ test.skipIf(!!skip)(
           phase: { kind: "filed", gate: "held" },
         },
       });
-      // The browser is told why the original thread cannot take another instruction.
       const followup = await f.browser.request("input.send", {
         threadId: turn.threadId,
         content: f.daemon.payload.content,
@@ -563,7 +546,6 @@ test.skipIf(!!skip)(
         },
       });
       await idle(f.daemon);
-      // The held input reached no executor.
       expect(f.ledger()).toEqual([]);
       expect(f.events.items.some((e) => e.event === "delivering")).toBe(false);
       expect(
@@ -591,7 +573,6 @@ test.skipIf(!!skip)(
       const worktreeId = crypto.randomUUID();
       const turn = await start(f, project.id, worktreeId);
       await f.ended(turn.roundId);
-      // The thread is settled with its history before its checkout is retired.
       await finishedCapture(f.daemon.client, turn);
       await idle(f.daemon);
       const ready = readClaim(f.state, worktreeId);
@@ -601,7 +582,6 @@ test.skipIf(!!skip)(
       const beforeRestart = f.events.items.length;
 
       const browser = await f.restart(() => {
-        // A confirmed cleanup, built with the prerequisite's transitions: no registration, no directory.
         const operationId = v.parse(CommandIdSchema, crypto.randomUUID());
         const cleaning = transitionWorktree(ready.claim, {
           kind: "clean",
@@ -636,7 +616,6 @@ test.skipIf(!!skip)(
           writer.close(true);
         }
         expect(existsSync(path)).toBe(false);
-        // The repository is gone, so the host has nothing to rebuild the checkout from.
         renameSync(repo.path, repo.path + ".unavailable");
       });
       const send = { threadId: turn.threadId, content: f.daemon.payload.content };
@@ -655,7 +634,6 @@ test.skipIf(!!skip)(
         },
       });
       expect(await browser.request("input.send", send, commandId)).toEqual(refused);
-      // The caller still sees the original history, and nothing started in the missing directory.
       const history = await f.daemon.client.readInputHistory(turn.threadId);
       expect(history.rounds.map((round) => round.id)).toEqual([turn.roundId]);
       expect(history.rounds[0]?.attempt.phase.kind).toBe("finished");

@@ -152,7 +152,6 @@ export async function measureBrowser(
                   environment: owner.identity.id,
                 };
                 if (idle) {
-                  // This fresh access-only directory has no thread or executor workload.
                   noChildren(app.child.pid);
                   await Bun.sleep(Math.max(0, at + 60000 - performance.now()));
                   if (app.child.exitCode !== null || app.child.signalCode !== null)

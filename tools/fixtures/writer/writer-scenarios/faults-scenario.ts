@@ -3,10 +3,6 @@ import { Worker } from "node:worker_threads";
 import { existsSync, writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
-/**
- * The points a test can stop the writer at. Given one of these names, the writer writes
- * `entered-<name>` into its state directory when it gets there and waits for `release-<name>`.
- */
 export const faultPoints = [
   "locked",
   "beforeCommit",
@@ -62,7 +58,6 @@ export const faults: Scenario = ({ state, root, point, adapter }) => {
         sessions.set(opened.value.handle, { cwd: input.setup.workingDirectory, frames: [] });
       return opened;
     };
-    // The peer consumes the actual delivery in the directory handed to the adapter.
     adapter.invoke = (async (...args: Parameters<typeof invoke>) => {
       const command = args[2];
       if (command.kind === "deliverInput") {

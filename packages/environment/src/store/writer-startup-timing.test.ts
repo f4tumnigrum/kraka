@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { measureGit, recordWorkerGit } from "../git/git-timing";
 import { markStartupDetail, measureWriterStartup } from "./writer-startup-timing";
 
-// The timing lines go to standard error. Each case reads the lines its own work printed.
 async function printed(work: () => Promise<unknown>) {
   const original = console.error;
   const lines: string[] = [];

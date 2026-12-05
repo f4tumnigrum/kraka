@@ -11,9 +11,7 @@ import type {
 } from "./native";
 import { historyRow } from "./wire";
 
-/** A recovery read pages at most this far before it reports the rest as a gap. */
 export const recoveryPageLimit = 256;
-/** Events buffered past this count overflow. The dropped tail is a gap that history must cover. */
 export const recoveryBufferLimit = 2048;
 export const contentKey = (assistant: string, ordinal: number, role: "assistant" | "reasoning") =>
   JSON.stringify([assistant, ordinal, role === "assistant" ? "text" : "reasoning"]);
@@ -27,20 +25,12 @@ function eventKey(e: OpenCodeEvent) {
     : null;
 }
 
-/**
- * Merges the persisted pages of one native session with the events buffered since its stream was
- * resubscribed. The caller subscribes and starts buffering before it calls this. Facts merge by
- * native message, ordinal and kind, and a higher row version replaces a lower one. A final body is
- * returned once. Deltas that were never received are reported as a gap, never reconstructed.
- */
 export async function recoverHistory(input: {
   lease: RecoveryLease;
   binding: OpenCodeBinding;
   installedCursor: InstalledCursor;
   readPages: (cursor: string | null) => Promise<HistoryPage>;
-  /** Read after the last page returns, so events that arrive during a held page are included. */
   bufferedEvents: () => readonly OpenCodeEvent[];
-  /** True when buffered events were dropped. History is then the only source for that stretch. */
   overflowed?: boolean;
 }): Promise<RecoveredHistory> {
   const { lease, binding, installedCursor: cursor } = input;
@@ -84,7 +74,6 @@ export async function recoverHistory(input: {
       reason: "Live events overflowed while history was read",
     });
 
-  // History first: a persisted final body is authoritative for its message.
   const finals = new Map<string, RecoveredItem>();
   for (const row of rows.values()) {
     if (row.type !== "assistant" || !row.parts) continue;
@@ -104,7 +93,6 @@ export async function recoverHistory(input: {
       });
     }
   }
-  // Then the buffer. Each native event is kept once, and a final that history settled is dropped.
   const events: OpenCodeEvent[] = [];
   const kept = new Set<string>();
   const received = new Map(cursor.partials);
@@ -117,7 +105,6 @@ export async function recoverHistory(input: {
     if (key && event.type.endsWith(".ended") && event.data.text !== undefined) {
       const settled = finals.get(key);
       if (settled) {
-        // The same final on both paths is one body. History wins a disagreement.
         continue;
       }
       if (cursor.finals.get(key) === event.data.text) continue;
@@ -134,7 +121,6 @@ export async function recoverHistory(input: {
   }
   for (const [key, text] of finalText) {
     if (cursor.finals.get(key) === text) continue;
-    // Every byte of the body must have arrived as a delta for the stream to be whole.
     if ((received.get(key) ?? "") !== text)
       gaps.push({ kind: "delta", subject: key, reason: "Streamed progress was not received" });
   }

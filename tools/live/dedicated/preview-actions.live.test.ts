@@ -35,8 +35,6 @@ if (process.env.KRAKA_BROWSER === "chromium")
 const skipped = await nativeBrowserSkipReason();
 if (skipped && process.env.CI === "true") throw Error(skipped);
 if (skipped) console.info(skipped);
-// A caller that names the directory can clean it after an interrupted run:
-// bun tools/live/dedicated/preview-fixture.ts clean --dir DIR
 const named = process.env.KRAKA_PREVIEW_ACTIONS_DIR;
 if (named) await mkdir(named, { recursive: true });
 const root = named
@@ -50,7 +48,6 @@ afterAll(async () => {
   await cleanPreviewCases(root);
 }, 60_000);
 
-/** Starting a daemon, a shell and a browser outlasts the default test deadline on every runner. */
 const caseDeadlineMs = 150_000;
 const waitMs = 30_000;
 const marker = "actions-service";
@@ -87,7 +84,6 @@ async function withCase(
   run: (fixture: Loaded, page: ReturnType<typeof driver>) => Promise<void>,
 ) {
   const dir = await mkdtemp(join(root, "case-"));
-  // The initializer returns only after the packaged host loaded the page's first navigation.
   const fixture = await startPreviewCase({ dir, actors, page: { marker, path: "/actions" } });
   try {
     const { tab } = fixture;
@@ -110,7 +106,6 @@ async function withCase(
   }
 }
 
-/** The next matching report of the loading host, read from the fixture's private pipe. */
 async function host(
   fixture: PreviewCase,
   label: string,
@@ -124,7 +119,6 @@ async function host(
   );
   return v.parse(hostEvent, found.detail);
 }
-/** The next matching DOM event the page itself reported. */
 async function dom(
   fixture: PreviewCase,
   label: string,
@@ -143,7 +137,6 @@ const domEvents = (fixture: PreviewCase) =>
     .filter((event) => event.kind === "dom")
     .map((event) => v.parse(domEvent, event.detail));
 
-/** The executor's page operations on the case's tab, at the control epoch the case tracks. */
 function driver(fixture: Loaded) {
   const { executor, tab } = fixture;
   const address = tab.address;
@@ -179,7 +172,6 @@ function control(observation: PreviewObservation, name: string) {
   if (found.length !== 1) throw Error(`Expected one control named ${name}, found ${found.length}`);
   return found[0]!;
 }
-/** The page's own text sits at the top left, so its background is read near the opposite corner. */
 function background(png: Uint8Array) {
   const { width, height } = pngPixel(png, 0, 0);
   return pngPixel(png, width - 8, height - 8).rgb;
@@ -235,7 +227,6 @@ test.skipIf(!!skipped)(
         navigationId: state.navigationId,
         controlEpoch: "1",
         dialog: null,
-        // The executor's bridge has no content stream to carry a picture.
         unavailable: ["screenshot"],
       });
       expect(first.text?.value).toContain("Preview actions");
@@ -258,8 +249,6 @@ test.skipIf(!!skipped)(
       expect(logged?.text).toBe("fixture-console " + facts.loggedAt);
       expect(Math.abs((logged?.sampledAt ?? 0) - facts.loggedAt)).toBeLessThan(5_000);
 
-      // The page's script thread is kept busy while the first text arrives. The page has never
-      // held focus, and typing reports done only once the field holds it and has the text.
       await page.done({
         kind: "evaluate",
         expression:
@@ -274,7 +263,6 @@ test.skipIf(!!skipped)(
         kind: "evaluate",
         expression: "(() => { clearInterval(window.busy); })()",
       });
-      // An element that cannot take the focus is refused, not reported as typed into.
       const heading = first.controls?.elements.find((element) => element.tag === "h1");
       if (!heading) throw Error("Missing the heading");
       expect(
@@ -305,7 +293,6 @@ test.skipIf(!!skipped)(
       const counted = await dom(fixture, "the counter's click", (event) => event.type === "click");
       expect(counted).toMatchObject({ target: "counter", value: "1" });
 
-      // The click that opens the prompt stays in flight until the dialog is answered.
       const since = fixture.observations.items.length;
       const asking = page.act({ kind: "click", element: control(first, "Ask").reference });
       const opened = await host(
@@ -353,7 +340,6 @@ test.skipIf(!!skipped)(
         failure: { kind: "previewRefused", reason: "dialogUnavailable" },
       });
 
-      // The page's own ledger and the events it reported are the same list in the same order.
       const evaluated = await page.done({ kind: "evaluate", expression: "window.ledger" });
       if (evaluated.effect !== "completed" || evaluated.value === undefined)
         throw Error("The evaluation returned no value");
@@ -369,7 +355,6 @@ test.skipIf(!!skipped)(
         }),
       ).toMatchObject({ effect: "evaluationFailed", error: { name: "TypeError" } });
 
-      // The viewing device's own subscription carries the picture the read names.
       const shot = accepted(
         await owner.request("preview.read", {
           address,
@@ -467,7 +452,6 @@ test.skipIf(!!skipped)(
         kind: "evaluate",
         expression: "(() => { late.textContent = 'wrong-text'; late.hidden = false; })()",
       });
-      // The element is there with the wrong text. The wait keeps listening and has answered nothing.
       expect(await sample(first.id, [true, true, false], since)).toMatchObject({
         listening: true,
         results: 0,
@@ -509,7 +493,6 @@ test.skipIf(!!skipped)(
         }),
         "actionAccepted",
       );
-      // The answer names the navigation the wait was bound to, not the one that replaced it.
       expect(accepted(await pending.result, "previewWaited").result).toMatchObject({
         commandId: pending.id,
         address,
@@ -546,7 +529,6 @@ test.skipIf(!!skipped)(
         );
       fixture.site.order({ op: "barrier", commandId: queued });
       await barrier("armed");
-      // The click is accepted at epoch 1 and held at the point just before its dispatch.
       const click = page.act(
         { kind: "click", element: control(before, "Counter").reference },
         queued,
@@ -570,7 +552,6 @@ test.skipIf(!!skipped)(
       expect(returned.control).toMatchObject({ epoch: "3", owner: executorOwner });
 
       fixture.site.order({ op: "release", commandId: queued });
-      // The command is drained to its end: the host reports what became of it before the case ends.
       const disposition = await host(
         fixture,
         "the old click's disposition",
@@ -605,7 +586,6 @@ test.skipIf(!!skipped)(
       if (!viewOnly || !service) throw Error("Missing read-only case parts");
       const watch = await viewOnly.watch(address);
       const first = await frame(viewOnly, watch.subscriptionId, 0n);
-      // Sampling needs thread.view alone, so the viewer can name an element it may not act on.
       const seen = accepted(
         await viewOnly.request("preview.read", {
           address,
@@ -656,7 +636,6 @@ test.skipIf(!!skipped)(
         BigInt(first.frame.frameNumber),
         [0, 128, 0],
       );
-      // A frame after the new one arrives only once the viewer acknowledged the new one.
       const next = await frame(viewOnly, watch.subscriptionId, BigInt(fresh.frame.frameNumber));
       expect(BigInt(next.frame.frameNumber)).toBeGreaterThan(BigInt(fresh.frame.frameNumber));
     }),
@@ -698,7 +677,6 @@ test.skipIf(!!skipped)(
         (event) => event.kind === "hostExit" && event.hostGeneration === address.hostGeneration,
         since,
       );
-      // The deadline is two minutes away. Only the lost host can have ended this wait.
       expect(accepted(await waiting, "previewWaited").result).toMatchObject({
         commandId: id,
         address,

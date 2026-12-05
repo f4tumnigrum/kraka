@@ -23,7 +23,7 @@ const schema = v.strictObject({
   build: v.string(),
   manager: v.string(),
   bun: v.literal("1.4.5"),
-  electron: v.literal("38.0.0"),
+  electron: v.literal("45.5.0"),
   executable: v.string(),
   upgradeArtifact: v.strictObject({
     version: v.string(),

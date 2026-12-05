@@ -21,7 +21,6 @@ import {
 } from "@kraka/environment";
 import { scenario, round, thread, message } from "../thread/todo";
 
-// Exercise the writer's decision transaction with two already-verified device principals.
 export async function claudeDecisionStore<H extends object>(
   directory: string,
   session: AdapterSession<"claude-code", H>,

@@ -26,7 +26,6 @@ export type ListenerPreflight =
       hostname: string;
       publishedOrigin: string | null;
     };
-/** TLS observations come from the host loader, with SAN checked against the published hostname. Binding assigns the actual port later. */
 export function checkListener(input: ListenerCheck, parser: OriginParser): ListenerPreflight {
   const tls = input.certificateConfigured;
   if (tls !== input.privateKeyConfigured)

@@ -29,15 +29,12 @@ type RawText = { title: string; rawBody: string };
 type Target = { title?: string | undefined; rawBody?: string | undefined };
 export type PullEditPlan =
   | { kind: "conflict" }
-  /** GitHub already holds every requested value. Nothing is written. */
   | { kind: "satisfied"; target: Target }
   | { kind: "write"; patch: { title?: string; body?: string }; target: Target };
-/** Compares what the person saw with what GitHub holds now, then names the one write still needed. */
 export function planPullEdit(input: {
   seen: RawText;
   changes: ForgeEditPull["changes"];
   current: RawText;
-  /** The creation marker this environment knows the pull request carries. */
   expectedMarker: CommandId | null;
 }): PullEditPlan {
   const { seen, changes, current, expectedMarker } = input;
@@ -46,7 +43,6 @@ export function planPullEdit(input: {
   if (changes.title !== undefined) target.title = changes.title;
   if (changes.body !== undefined) {
     const { marker } = splitPublishMarker(current.rawBody);
-    // A marker that is missing, replaced or repeated means someone rewrote the system line.
     if (
       (expectedMarker !== null && marker !== expectedMarker) ||
       countReservedMarkerText(current.rawBody) !== (marker === null ? 0 : 1)
@@ -82,7 +78,6 @@ type Settled =
   | { disposition: "verified" | "changedAfterWrite"; current: ForgePullText }
   | { disposition: "failed"; reason: string; current?: ForgePullText }
   | { disposition: "verify"; reason: string; current?: ForgePullText };
-/** Matching text is reported as saved. It never says who wrote it. */
 export function settlePullEdit(
   target: Target,
   write: Pick<PullTextEdit, "kind"> & { reason?: string },
@@ -122,10 +117,8 @@ export type PullEditHold = {
   outcome: PullTextEdit["kind"];
 };
 
-/** Edits the title or body of a known pull request, one edit at a time for each pull request. */
 export class ForgePullEdits {
   clock: () => number = Date.now;
-  /** A worker reaches this after its PATCH returned and before it reads back or saves. */
   hold: ((point: PullEditHold) => Promise<void>) | undefined;
   private readonly queues = new Map<string, Promise<unknown>>();
   constructor(private readonly store: EnvironmentStore) {}
@@ -165,7 +158,6 @@ export class ForgePullEdits {
   get draining() {
     return [...this.queues.values()];
   }
-  /** The marker a publication of this environment proved on this pull request, if any. */
   private expectedMarker(request: ForgeEditPull) {
     for (const link of readPullThreadLinks(this.store.db, request.pull)) {
       const step = readPublication(this.store.db, link.commandId)?.book.progress.steps.pullRequest;
@@ -228,7 +220,6 @@ export class ForgePullEdits {
         async (context): Promise<CommandReceipt> => {
           const driver = scopedPullDriver(context, this.clock);
           const first = await driver.readPullText(request.pull);
-          // Nothing was written and nothing is kept, so the same command may be sent again.
           if (first.kind !== "read") return reject(commandId, "invalidState");
           const current = pullText(first);
           if (!first.mayEdit)
@@ -254,7 +245,6 @@ export class ForgePullEdits {
               },
             });
           const attemptId = v.parse(AttemptIdSchema, crypto.randomUUID());
-          // The intent and its one write right are durable before the PATCH leaves.
           const pending = record({
             attemptId,
             target: plan.target,
@@ -313,7 +303,6 @@ export class ForgePullEdits {
     this.write(commandId, { ...origin, attemptId, target, progress });
     return progress;
   }
-  /** A repeated command reads its record. An unsettled write is checked with one GET and never sent again. */
   private async readBack(actor: LocalActor, commandId: CommandId, row: Stored) {
     const { disposition } = row.progress;
     if (row.attemptId === null || (disposition !== "verify" && disposition !== "pending"))
@@ -332,7 +321,6 @@ export class ForgePullEdits {
       row,
     );
   }
-  /** The stored progress of one edit command. This never calls GitHub. */
   operation(actor: Pick<LocalActor, "id">, threadId: ThreadId, operationId: CommandId) {
     const row = this.row(operationId);
     return row && row.owner === actor.id && row.request.threadId === threadId ? row.progress : null;

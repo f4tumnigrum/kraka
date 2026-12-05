@@ -1,4 +1,4 @@
-{"kind":"header","family":"antigravity","protocol":"ACP v1 JSON-RPC 2.0 over stdio","sourceRevision":"agy 1.5.16","scenario":"basic-turn","description":"Open a session and stream a reply around a harmless tool call."}
+{"kind":"header","family":"antigravity","protocol":"ACP v1 JSON-RPC 2.0 over stdio","sourceRevision":"synthetic, written from the agy 1.5.16 release notes and the Antigravity ACP page; not captured","scenario":"basic-turn","description":"Open a session and stream a reply around a harmless tool call."}
 {"kind":"frame","seq":1,"direction":"toExecutor","channel":"stdio","frame":{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}}
 {"kind":"frame","seq":2,"direction":"fromExecutor","channel":"stdio","frame":{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{}}}}
 {"kind":"frame","seq":3,"direction":"toExecutor","channel":"stdio","frame":{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/workspace/sample-almanac","mcpServers":[]}}}

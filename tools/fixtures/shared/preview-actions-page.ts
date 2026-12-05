@@ -1,10 +1,5 @@
-/** The colour patch every case can find again in a capture, in CSS pixels. */
 export const actionsPatch = { left: 480, top: 24, width: 160, height: 96, rgb: [200, 30, 60] };
 
-/**
- * A page whose every observable change goes into `window.ledger` and, in the same order, to the
- * fixture service that serves it. The page never talks to anything but its own origin.
- */
 export function previewActionsPage(marker: string, background: string) {
   const patch = actionsPatch;
   return `<!doctype html>

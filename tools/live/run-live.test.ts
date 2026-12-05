@@ -4,10 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { junitOutcomes } from "./live-cases";
 
-// Each case writes a small suite, runs it through `run-live.ts suite` the way a CI step does,
-// and reads the exit code and what was printed. `bun test` itself writes the junit report, so
-// these also hold the report's shape to what live-cases.ts reads.
-
 const runner = join(import.meta.dir, "run-live.ts");
 const roots: string[] = [];
 afterEach(async () => {
@@ -131,7 +127,6 @@ test("a suite declared by `when` runs only with the variable set to a declared v
   expect(unset.output).toContain(
     "declares its cases by KRAKA_SAMPLE_CASES, which must be one of: native, routed. It is not set",
   );
-  // The suite did not run at all.
   expect(unset.output).not.toContain("(pass)");
   expect(unset.exitCode).toBe(1);
   const other = await runSuite(source, { KRAKA_SAMPLE_CASES: "loopback" });

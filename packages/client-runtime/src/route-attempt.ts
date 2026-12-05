@@ -1,8 +1,8 @@
 import * as v from "valibot";
 import {
   BUSINESS_CLOSE_CODES,
-  BUSINESS_WEBSOCKET_PATH,
   ROUTE_LIMITS as limits,
+  businessSocketTarget,
   ServerHelloSchema,
   SessionRejectedSchema,
   SessionAuthorizedSchema,
@@ -14,6 +14,7 @@ import {
   type AuthorizationExpectation,
   type ClientAuthentication,
   type EnvironmentIdentity,
+  type PairingInviteId,
   type Route,
   type RouteDiagnostic,
   type RouteFailureReason,
@@ -44,7 +45,12 @@ export type RoutePlatform = {
   verify(publicKey: string, canonical: string, signature: string): Promise<boolean>;
   credentials: RouteCredentials;
 };
-export const clientVersion = { major: 1, minor: 3 };
+export const clientVersion = { major: 1, minor: 23 };
+export function businessSocketUrl(endpoint: string, nonce: string, inviteId?: PairingInviteId) {
+  return (
+    endpoint.replace(/^http/i, "ws").replace(/\/$/, "") + businessSocketTarget(nonce, inviteId)
+  );
+}
 type Callbacks = {
   verified(hello: ServerHello): void;
   authorized(authorized: SessionAuthorized): void;
@@ -81,6 +87,7 @@ export class RouteAttempt {
       credentials: RouteCredentials | null;
     },
     private readonly events: Callbacks,
+    private readonly inviteId?: PairingInviteId,
   ) {
     this.timer = new Deadline(host.clock);
     const bytes = host.random.bytes(32);
@@ -89,11 +96,7 @@ export class RouteAttempt {
   }
   open() {
     this.expireIn(limits.identityTimeoutMs);
-    const url =
-      this.route.endpoint.replace(/^http/i, "ws").replace(/\/$/, "") +
-      BUSINESS_WEBSOCKET_PATH +
-      "?nonce=" +
-      this.nonce;
+    const url = businessSocketUrl(this.route.endpoint, this.nonce, this.inviteId);
     try {
       const socket = this.host.dial(url, (event) => this.receive(event));
       this.socket = socket;
@@ -121,7 +124,6 @@ export class RouteAttempt {
     this.events.failed(reason, detail);
   }
   private receive(event: SocketEvent) {
-    // A queued receipt from a once-configured socket can still resolve its own command.
     if (this.phase === "closed") {
       if (event.kind === "frame" && this.authorization && this.configuration)
         this.events.frame(event.value);
@@ -198,7 +200,7 @@ export class RouteAttempt {
   }
   async authenticate(supported: ServerHello["features"] = ["strictSchemas", "signedRequests"]) {
     const hello = this.hello;
-    if (!hello || this.phase !== "verified" || !this.host.credentials) return;
+    if (!hello || this.phase !== "verified" || !this.host.credentials || this.inviteId) return;
     if (this.timer.expired()) return this.fail();
     this.phase = "signing";
     const { principal, signer } = this.host.credentials;

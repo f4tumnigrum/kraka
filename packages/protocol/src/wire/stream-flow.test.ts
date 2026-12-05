@@ -7,7 +7,7 @@ import { binarySource, decodeFrame, encodeFrame, wireBytes } from "./stream-code
 import { FlowSender, applyWindow } from "./stream-flow";
 import { FlowReceiver } from "./stream-receiver";
 import { type FlowWindow, SubscriptionPageSchema } from "./transport";
-import { TRANSPORT_LIMITS } from "./transport-limits";
+import { SERVER_STREAM_FLOOR, TRANSPORT_LIMITS } from "./transport-limits";
 const epoch = v.parse(ConnectionIdSchema, "epoch"),
   sub = v.parse(SubscriptionIdSchema, "a"),
   transferId = v.parse(ContentTransferIdSchema, "x");
@@ -221,4 +221,27 @@ test("a queued Bun write counts once, an unsent reservation survives until drain
   expect(peer.send.snapshot(1)?.sentBytes).toBe(4096);
   peer.close();
   expect(peer.send.pending.data).toBe(0);
+});
+
+test("server-chosen streams come from the top range and never take the next client-chosen id", () => {
+  const sender = new FlowSender(epoch, utf8);
+  const receiver = new FlowReceiver(epoch);
+  const pull = () => null;
+  expect(sender.openOwn(sub, pull)).toBe(1);
+  sender.finish(1);
+  sender.chooseFromTop();
+  const own = sender.openOwn(sub, pull);
+  expect(own).toBe(2_147_483_647);
+  expect(sender.openOwn(sub, pull)).toBe(2_147_483_646);
+  expect(sender.canOpen(2)).toBe(true);
+  expect(sender.open(sub, pull)).toBe(2);
+  receiver.open(1);
+  receiver.open(own);
+  expect(() => receiver.open(own)).toThrow();
+  receiver.open(own - 5);
+  expect(() => receiver.open(own - 1)).toThrow();
+  expect(() => receiver.open(3)).toThrow();
+  receiver.open(2);
+  expect(() => receiver.open(SERVER_STREAM_FLOOR - 1)).toThrow();
+  expect(new FlowSender(epoch, utf8).canOpen(SERVER_STREAM_FLOOR)).toBe(false);
 });

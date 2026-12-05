@@ -36,7 +36,6 @@ export const ReminderKeySchema = v.strictObject({
 });
 export type ReminderKey = v.InferOutput<typeof ReminderKeySchema>;
 
-/** Persisted only on the device, outside the replaceable subscription cache. */
 export const ReminderRecordSchema = v.strictObject({
   deviceId: DeviceIdSchema,
   key: ReminderKeySchema,
@@ -44,7 +43,6 @@ export const ReminderRecordSchema = v.strictObject({
 });
 export type ReminderRecord = v.InferOutput<typeof ReminderRecordSchema>;
 
-/** An address-only hint can be followed only after a fresh authorization check on the source. */
 export const AttentionHintSchema = v.union([
   v.strictObject({
     kind: v.picklist(["approval", "question", "secret"]),
@@ -85,7 +83,6 @@ const sourceFacts = v.strictObject({
   rounds: v.array(roundFact),
 });
 
-/** One authorized read point contains the root and all visible descendants. Positions refer to occurrence, not row refresh. */
 export const AttentionFactsSchema = v.strictObject({
   ...scope,
   through: SyncPositionSchema,
@@ -93,7 +90,6 @@ export const AttentionFactsSchema = v.strictObject({
   descendants: v.array(sourceFacts),
 });
 export type AttentionFacts = v.InferOutput<typeof AttentionFactsSchema>;
-/** A retained occurrence is the original request creation or the end of one particular attempt. */
 export const AttentionOccurrenceSchema = v.variant("kind", [
   v.strictObject({
     kind: v.literal("requestOpened"),

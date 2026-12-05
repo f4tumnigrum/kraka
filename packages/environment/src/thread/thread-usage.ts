@@ -1,11 +1,15 @@
 import * as v from "valibot";
 import {
+  UsageHistorySchema,
   UsageReadSchema,
   TokenCountersSchema,
   type Round,
   type ThreadId,
   type UsageBucket,
+  type UsageHistoryQuery,
 } from "@kraka/protocol";
+import { roundUsage, type PriceTable } from "../executor/account-usage";
+import { aggregateUsage, usageBucketStarts } from "../executor/usage-history";
 import { matchesAdapterEvent } from "../executor/adapter-contract";
 import { type AdapterEventEnvelope } from "../executor/adapter-events";
 import type { ThreadSessionBinding } from "../executor/executor-records";
@@ -41,6 +45,21 @@ export function recordUsageEvent(
   const normalized = Object.fromEntries(
     Object.keys(TokenCountersSchema.entries).map((k) => [k, p.counters[k] ?? null]),
   );
+  const priceSource = p.priceSource === "estimated" ? "providerEstimated" : p.priceSource;
+  const risen =
+    p.cost === null && p.sessionCost && p.currency && priceSource !== "unknown"
+      ? sessionCostRise(
+          p.sessionCost.total,
+          p.sessionCost.fresh
+            ? 0
+            : store.services.accountUsage.sessionCost(
+                { ...binding, nativeSessionId: binding.nativeSessionId },
+                p.currency,
+                priceSource,
+              ),
+        )
+      : null;
+  const amount = p.cost ?? risen;
   store.services.accountUsage.recordUsage({
     instanceId: binding.instanceId,
     threadId: binding.threadId,
@@ -50,35 +69,71 @@ export function recordUsageEvent(
     model: p.model ?? model,
     observedAt: at,
     counters: v.parse(TokenCountersSchema, normalized),
-    amount: p.cost,
-    currency: p.currency,
-    priceSource: p.priceSource === "estimated" ? "providerEstimated" : p.priceSource,
+    amount,
+    currency: amount === null ? null : p.currency,
+    priceSource: amount === null ? "unknown" : priceSource,
   });
   return true;
 }
+function sessionCostRise(total: number, baseline: number | null) {
+  if (baseline === null) return null;
+  return total >= baseline ? Math.round((total - baseline) * 1e9) / 1e9 : total;
+}
+function customRates(store: EnvironmentStore) {
+  const query = {
+    field: "modelRates",
+    target: { kind: "environment", environmentId: store.writer.environmentId },
+    checkout: null,
+  } as const;
+  const snapshot = settingsSnapshot(store, query);
+  const row = snapshot && readSetting(snapshot, query);
+  return row?.field === "modelRates" && row.effective.sourceVersion !== null
+    ? { models: row.effective.value.models, version: row.effective.sourceVersion }
+    : null;
+}
+export function readUsageHistory(
+  store: EnvironmentStore,
+  query: UsageHistoryQuery,
+  observedAt: number,
+  catalog: PriceTable | null = null,
+  covers: (threadId: ThreadId) => boolean = () => true,
+) {
+  const window = usageBucketStarts(query);
+  if (window.kind !== "starts") return window;
+  const [first] = window.starts;
+  if (first === undefined) return { kind: "invalid" } as const;
+  return store.db.transaction(() =>
+    v.parse(
+      UsageHistorySchema,
+      aggregateUsage(
+        query.grain,
+        window.starts,
+        store.services.accountUsage
+          .observedBetween(first, query.to)
+          .filter((record) => covers(record.threadId)),
+        customRates(store),
+        catalog,
+        observedAt,
+      ),
+    ),
+  )();
+}
 export function readThreadUsage(store: EnvironmentStore, threadId: ThreadId) {
   return store.db.transaction(() => {
-    const query = {
-      field: "modelRates",
-      target: { kind: "environment", environmentId: store.writer.environmentId },
-      checkout: null,
-    } as const;
-    const snapshot = settingsSnapshot(store, query);
-    const row = snapshot && readSetting(snapshot, query);
-    const rate =
-      row?.field === "modelRates" && row.effective.sourceVersion !== null
-        ? { models: row.effective.value.models, version: row.effective.sourceVersion }
-        : null;
+    const rate = customRates(store);
     const failures = store.db
       .query<{ round: string; resetAt: number | null }, [string]>(
         `SELECT round,json_extract(data,'$.quota.resetAt') AS resetAt FROM list_attempts
        WHERE source=? AND terminal=1 AND json_type(data,'$.quota')='object' ORDER BY rowid`,
       )
       .all(threadId);
+    const buckets = store.services.accountUsage.buckets(threadId, rate);
     return v.parse(UsageReadSchema, {
       kind: "threadUsage",
       threadId,
-      buckets: store.services.accountUsage.buckets(threadId, rate),
+      buckets,
+      version: store.services.accountUsage.usageVersion(threadId),
+      rounds: roundUsage(buckets),
       limits: failures.map((row) => ({
         roundId: row.round,
         resetAt: row.resetAt,

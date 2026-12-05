@@ -1,52 +1,19 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, posix, relative, resolve } from "node:path";
-import { repositoryRoot } from "../fixtures/shared/repository";
+import { repositoryRoot, workspaceRoots } from "../fixtures/shared/repository";
 import { codeOnly } from "./check-test-timeouts";
-
-// A name a package entry exports is something other packages may build on. One that nothing
-// outside the package takes is surface without a user: it hides which names are the contract,
-// and it keeps code reachable that the package could otherwise change or delete freely.
-//
-// The rule: an entry exports a name only when a file outside the package takes it by name, or
-// the name stands in `keptExports` with the slice that is about to take it.
-//
-// Who counts as taking a name from an entry:
-//   named     `import { name } from "<entry>"`, with or without `type`
-//   reexport  `export { name } from "<entry>"`: the name goes on through another entry
-//   star      `export * from "<entry>"`: every name goes on through another entry
-//   whole     the file holds the entry as a whole (`import * as ns`, `import("<entry>")`,
-//             `typeof import("<entry>")`) and the name stands somewhere in the file as a word.
-//             That covers `ns.name`, a destructured dynamic import and `ns["name"]`, and counts
-//             a few names too many rather than one too few.
-// "<entry>" is the package specifier, or a relative path that resolves to the entry file. A file
-// of the entry's own package (its testing/ directory may load the entry) is not a user: it can
-// import the module. A name spelled only inside a string is not a use either, except for an
-// entry listed in `entrySettings` as taken as text.
-//
-// A type that appears in the signature of an exported function needs no export of its own. The
-// repository emits no declaration files and packages read each other's source, so a caller is
-// type-checked in full either way; the type needs an export on the day a file outside the
-// package writes its name, and on that day it has a user.
-//
-// A second rule keeps one home for every name: an entry does not pass on a name of another
-// workspace package. Whoever needs it takes it from the package that declares it. A testing
-// entry may, because it gathers what a test needs in one import.
 
 export type Files = Readonly<Record<string, string>>;
 
 export type PackageEntry = {
-  /** What another package writes: "@kraka/environment", "@kraka/daemon/testing". */
   specifier: string;
-  /** "packages/environment". */
   directory: string;
-  /** The entry file, from the repository root. */
   file: string;
 };
 
 export type Manifest = {
   directory: string;
   name: string;
-  /** As written in package.json: one file, or a map of subpaths. Absent means src/index.ts. */
   exports?: string | Readonly<Record<string, string>> | undefined;
 };
 
@@ -77,7 +44,6 @@ const candidates = (base: string) => [
   base.replace(/\.js$/, ".ts"),
 ];
 
-/** The file a relative specifier written in `from` names, or null when it names none. */
 export function resolveRelative(files: Files, from: string, specifier: string): string | null {
   if (!/^\.{1,2}(?:\/|$)/.test(specifier)) return null;
   const base = posix.normalize(posix.join(posix.dirname(from), specifier));
@@ -86,7 +52,6 @@ export function resolveRelative(files: Files, from: string, specifier: string): 
 
 type Clause = { name: string; original: string; typeOnly: boolean };
 
-/** The names of `{ a, b as c, type d }`, as written on the far side (`original`) and the near. */
 function clauseNames(braces: string, typeOnly: boolean, exported: boolean): Clause[] {
   const names: Clause[] = [];
   for (const part of braces.slice(1, -1).split(",")) {
@@ -96,7 +61,6 @@ function clauseNames(braces: string, typeOnly: boolean, exported: boolean): Clau
     const rest = typed ? words.slice(1) : words;
     const first = rest[0] as string;
     const last = rest.length === 3 && rest[1] === "as" ? (rest[2] as string) : first;
-    // An import reads `original as local`; an export from reads `original as exported`.
     names.push({ name: exported ? last : first, original: first, typeOnly: typeOnly || typed });
   }
   return names;
@@ -107,14 +71,11 @@ type Statement =
   | { kind: "star"; specifier: string; line: number; as: string | null }
   | { kind: "whole"; specifier: string; line: number };
 
-// Matched on code with string contents blanked, so a specifier is read back from the source by
-// position and nothing inside a string or a comment is taken for a statement.
 const importFrom = /\bimport\s+(type\s+)?([^;'"]*?)\s*\bfrom\s*(["'])( *)\3/g;
 const exportFrom =
   /\bexport\s+(type\s+)?(\*(?:\s+as\s+([\w$]+))?|\{[^}]*\})\s*from\s*(["'])( *)\4/g;
 const importCall = /\bimport\s*\(\s*(["'])( *)\1/g;
 
-/** Every statement of a file that takes something from another module. */
 export function statements(source: string): Statement[] {
   const code = codeOnly(source);
   const found: Statement[] = [];
@@ -158,12 +119,9 @@ export function statements(source: string): Statement[] {
 
 export type Exported = {
   name: string;
-  /** Exported with `type` on its way out. A name without it may still be only a type. */
   typeOnly: boolean;
-  /** The module the entry takes it from, and the name it has there. */
   module: string;
   original: string;
-  /** Where the entry, or the index it goes through, lists it. */
   listedIn: string;
   line: number;
 };
@@ -173,7 +131,6 @@ const declaration =
 const variable = /\bexport\s+(?:declare\s+)?(?:const|let|var)\s+/g;
 const localList = /\bexport\s+(type\s+)?(\{[^}]*\})(?!\s*from\b)/g;
 
-/** The names a module declares and exports itself, with the line of each. */
 export function declaredExports(
   source: string,
 ): { name: string; typeOnly: boolean; line: number }[] {
@@ -187,8 +144,6 @@ export function declaredExports(
       line: lineOf(match.index ?? 0),
     });
   for (const match of code.matchAll(variable)) {
-    // `export const a = …, b = …;`: a further declarator starts after a comma at depth 0 and
-    // reads `name =` or `name:`. A comma between type arguments is followed by neither.
     let depth = 0;
     let expectName = true;
     for (let i = (match.index ?? 0) + match[0].length; i < code.length; i++) {
@@ -196,7 +151,7 @@ export function declaredExports(
       if (expectName) {
         if (/\s/.test(c)) continue;
         const name = /^[\w$]+/.exec(code.slice(i))?.[0];
-        if (!name) break; // a destructuring pattern: not a form an entry may use
+        if (!name) break;
         found.push({ name, typeOnly: false, line: lineOf(i) });
         i += name.length - 1;
         expectName = false;
@@ -219,10 +174,6 @@ export function declaredExports(
   return found;
 }
 
-/**
- * The names an entry file exports and the files it goes through to collect them: the entry
- * itself and every index it takes with `export *`.
- */
 export function entryNames(
   files: Files,
   entryFile: string,
@@ -267,7 +218,6 @@ export function entryNames(
     }
   };
   visit(entryFile);
-  // A module the chain reached through `export *` declares names; it is not an index.
   for (const file of [...chain])
     if (file !== entryFile && declaredExports(files[file] ?? "").length > 0) chain.delete(file);
   return {
@@ -280,11 +230,9 @@ export type Use = {
   file: string;
   line: number;
   how: "named" | "reexport" | "star" | "whole";
-  /** The file belongs to the entry's own package. */
   own: boolean;
 };
 
-/** For each name of an entry, every place another file takes it from the entry. */
 export function entryUses(
   files: Files,
   entry: PackageEntry,
@@ -321,10 +269,6 @@ export function entryUses(
   return uses;
 }
 
-/**
- * Follows a name through re-exports to the module that declares it, or to the package it comes
- * from and the name it has there.
- */
 export function origin(
   files: Files,
   module: string,
@@ -337,7 +281,6 @@ export function origin(
   const declared = declaredExports(source).some((own) => own.name === name);
   for (const statement of statements(source)) {
     if (statement.kind !== "named") continue;
-    // `export { name } from "…"`, or `import { name } from "…"` with a local `export { name }`.
     const clause = statement.names.find((item) =>
       statement.reexport ? item.name === name : declared && item.name === name,
     );
@@ -351,9 +294,7 @@ export function origin(
 }
 
 export type EntrySetting =
-  /** The entry is not checked name by name. */
   | { entry: string; exempt: string }
-  /** A user is any file outside the package that spells the name as a word. */
   | { entry: string; takenAsText: string };
 
 export const entrySettings: readonly EntrySetting[] = [
@@ -380,46 +321,15 @@ export const entrySettings: readonly EntrySetting[] = [
 export type KeptExport = {
   entry: string;
   name: string;
-  /** The slice about to take the name, and where its plan says so. */
   reason: string;
 };
 
-// Only for a name a slice still to be built takes. An entry here fails the check once the name
-// has a user or is no longer exported, so the list cannot outlive its reasons.
-export const keptExports: readonly KeptExport[] = [
-  {
-    entry: "@kraka/adapter-acp",
-    name: "createAcpTransport",
-    reason:
-      "S26 injects the shared ACP transport into the Antigravity adapter: its plan, Depends on, first item (createAcpTransport().open, frames, send, close).",
-  },
-  {
-    entry: "@kraka/adapter-antigravity",
-    name: "AntigravityAdapterFactory",
-    reason:
-      "S26: the type of createAntigravityAdapter, which that slice implements (its plan, Build).",
-  },
-  {
-    entry: "@kraka/adapter-antigravity",
-    name: "AntigravitySessionHandle",
-    reason: "S26: the session handle of the adapter that slice implements (its plan, Build).",
-  },
-  {
-    entry: "@kraka/adapter-antigravity",
-    name: "createAntigravityAdapter",
-    reason:
-      'S26 implements it as the family boundary: its plan, Build, "Types and state machines". Today it is a declaration without a body.',
-  },
-];
+export const keptExports: readonly KeptExport[] = [];
 
 const word = (name: string) => new RegExp(`(?<![\\w$])${name.replace(/\$/g, "\\$")}(?![\\w$])`);
 const isCode = (file: string) => /\.(?:tsx?|m?js)$/.test(file);
 const isTestingEntry = (specifier: string) => specifier.endsWith("/testing");
 
-/**
- * `files` maps every code file of the repository, by its path from the root, to its text.
- * Returns one line per broken rule.
- */
 export function findExportViolations(
   files: Files,
   manifests: readonly Manifest[],
@@ -497,20 +407,22 @@ export async function checkExportUsers(rootDirectory: string): Promise<{
   entries: number;
 }> {
   const files: Record<string, string> = {};
-  for (const directory of ["packages", "tools"]) await codeFiles(rootDirectory, directory, files);
+  for (const directory of [...workspaceRoots, "tools"])
+    await codeFiles(rootDirectory, directory, files);
   const manifests: Manifest[] = [];
-  for (const entry of await readdir(join(rootDirectory, "packages"), { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const path = join(rootDirectory, "packages", entry.name, "package.json");
-    const manifest: unknown = JSON.parse(await readFile(path, "utf8"));
-    if (typeof manifest !== "object" || manifest === null || !("name" in manifest))
-      throw Error(`${relative(rootDirectory, path)} has no name`);
-    manifests.push({
-      directory: `packages/${entry.name}`,
-      name: String(manifest.name),
-      exports: "exports" in manifest ? (manifest.exports as Manifest["exports"]) : undefined,
-    });
-  }
+  for (const root of workspaceRoots)
+    for (const entry of await readdir(join(rootDirectory, root), { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const path = join(rootDirectory, root, entry.name, "package.json");
+      const manifest: unknown = JSON.parse(await readFile(path, "utf8"));
+      if (typeof manifest !== "object" || manifest === null || !("name" in manifest))
+        throw Error(`${relative(rootDirectory, path)} has no name`);
+      manifests.push({
+        directory: `${root}/${entry.name}`,
+        name: String(manifest.name),
+        exports: "exports" in manifest ? (manifest.exports as Manifest["exports"]) : undefined,
+      });
+    }
   return {
     violations: findExportViolations(files, manifests),
     entries: packageEntries(manifests).length,

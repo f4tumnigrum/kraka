@@ -42,9 +42,6 @@ test("an entry that does not compile reports what the compiler said", async () =
 test("a compile that outlasts its limit says so and names the entry", async () => {
   const entry = join(dir, "slow.ts");
   await writeFile(entry, 'console.log("never run");\n');
-  // The compile is ended part way, and Bun leaves its intermediate file in the working
-  // directory when that happens. A child with the case directory as its working directory keeps
-  // that file out of the repository.
   const script = `import { compileExecutable } from ${JSON.stringify(join(import.meta.dir, "compile-executable.ts"))};
     try { await compileExecutable(${JSON.stringify(entry)}, ${JSON.stringify(dir)}, "slow", 1); console.log("compiled"); }
     catch (error) { console.log(error instanceof Error ? error.message : "not an error"); }`;

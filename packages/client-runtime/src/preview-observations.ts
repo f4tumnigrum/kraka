@@ -1,6 +1,5 @@
 import * as v from "valibot";
 import {
-  ContentTransferIdSchema,
   ControlMessageSchema,
   TRANSPORT_LIMITS,
   type CommandReceipt,
@@ -63,7 +62,6 @@ export class PreviewObservations {
     this.observingPorts = true;
   }
 
-  /** A tab snapshot or listener sample too large for one control frame arrives as declared content. */
   declare(message: Extract<ControlMessage, { kind: "transport.content" }>) {
     if (!this.observingPorts && !this.watches.size) return false;
     const staged = [...this.notices.values()].reduce((sum, notice) => sum + notice.bytes.length, 0);

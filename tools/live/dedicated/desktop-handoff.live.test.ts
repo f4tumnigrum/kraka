@@ -7,6 +7,7 @@
 //   "routed installed desktop handoff > handoff 3.",
 //   "routed installed desktop handoff > handoff 4."
 // ]
+import { openHostPage } from "../../fixtures/browser/host-page";
 import type { ThreadCache } from "@kraka/client-runtime";
 import type { InstalledThread } from "@kraka/client-runtime/native-thread";
 import { beforeAll, afterAll, describe, test, expect } from "bun:test";
@@ -220,7 +221,6 @@ async function atPhoneSeal(
             );
             if (row?.objectType !== "todoRequest") return;
             finish();
-            // Invoke in this notification. Another pass can start before a second page.evaluate.
             const todoRequestId = row.value.id,
               threadId = row.value.threadId;
             const receipt: unknown = await (selection.kind === "readAnswer"
@@ -344,7 +344,7 @@ describe.skipIf(!routed)("routed installed desktop handoff", () => {
     await mobile("/routed");
     expect(JSON.parse(await mobile("/route"))[0].gateway).toBe("10.78.42.2");
     phone = await browser.context.newPage();
-    await phone.goto(handoffOrigin);
+    await openHostPage(phone, handoffOrigin);
   }, 120000);
   afterAll(async () => {
     try {

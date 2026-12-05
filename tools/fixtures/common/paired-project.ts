@@ -1,8 +1,3 @@
-// One of three ways a test gets a running environment. This one starts pairing-daemon.ts, which
-// serves the environment's identity and no writer, and pairs devices with it: use it when a case
-// needs devices that connect through a route with their own credentials. A case that then needs
-// work done starts a writer (writer-fixture.ts) or the installed daemon (installed.ts) in the
-// same state directory's host/.
 import { join } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import * as v from "valibot";
@@ -93,8 +88,6 @@ export async function connectDevice(
       traffic,
       configuration: ready.configuration,
       close: selector.close,
-      // The budget is how long the receipt may take. A command that starts processes on the
-      // environment host needs more than the ordinary observation margin.
       async request(input: RouteCommand, budgetMs?: number) {
         stage?.("signed receipt for " + input.method);
         const cmd = device.freeze(input),
@@ -251,7 +244,7 @@ export async function beginApplication(
   inviteId: PairingInviteId,
   permissions: PermissionItem[],
 ) {
-  const record = device.prepare(identity, projectId, inviteId, permissions);
+  const record = device.prepare(identity, { kind: "project", projectId }, inviteId, permissions);
   const socket = await pairingConnection(origin, identity);
   try {
     const pending = await socket.apply(record);

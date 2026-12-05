@@ -23,13 +23,8 @@ const command = v.object({
 export const boundaryFile = (state: string, boundary: string) =>
   join(dirname(state), `schedule-${boundary}.json`);
 export const clockFile = (state: string) => join(dirname(state), "schedule-clock.json");
-/**
- * The real writer with an injected clock and two stop points. The test moves the wall and the
- * monotonic clock together over the private channel and hears when each pass has finished.
- */
 export const scheduledTasks: Scenario = ({ state }) => {
   const start = v.parse(settings, JSON.parse(readFileSync(clockFile(state), "utf8")));
-  // A case can keep every accepted input unclaimed, so a restart finds it exactly as it was filed.
   const dispatch = Promise.withResolvers<void>();
   if (!start.holdDispatch) dispatch.resolve();
   return {
@@ -57,7 +52,6 @@ export const scheduledTasks: Scenario = ({ state }) => {
           };
           tasks.clock = clock;
           let armed: { boundary: string; taskId: string; dueAt: number } | null = null;
-          /** Reports the exact boundary in a file written before the writer stops for good. */
           function stopAt(boundary: string, slot: { taskId: string; dueAt: number }, data: object) {
             if (armed?.boundary !== boundary || armed.taskId !== slot.taskId) return;
             if (armed.dueAt !== slot.dueAt) return;
@@ -89,7 +83,6 @@ export const scheduledTasks: Scenario = ({ state }) => {
                 wall = request.utcMs;
                 monotonic += Math.max(delta, 0);
                 process.send?.({ reply: id });
-                // One tick stands for every 5,000 ms boundary this move crossed.
                 if (monotonic - ticked >= 5_000) {
                   ticked = monotonic;
                   tick?.();

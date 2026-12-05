@@ -119,6 +119,18 @@ function headFrom(fields: Map<string, string>) {
   return null;
 }
 
+function localRemote(
+  fields: Map<string, string>,
+): Extract<GitStatus, { kind: "detailed" }>["remote"] {
+  const upstream = fields.get("branch.upstream");
+  const counts = /^\+(\d+) -(\d+)$/.exec(fields.get("branch.ab") ?? "");
+  const ahead = Number(counts?.[1]),
+    behind = Number(counts?.[2]);
+  return upstream && Number.isSafeInteger(ahead) && Number.isSafeInteger(behind)
+    ? { kind: "local", upstream, ahead, behind }
+    : { kind: "unverified" };
+}
+
 function pathChanges(entries: StatusEntry[]) {
   type DetailedStatus = Extract<GitStatus, { kind: "detailed" }>;
   const staged: DetailedStatus["staged"] = [];
@@ -184,7 +196,6 @@ function lineCounts(
   }
 }
 
-/** Read only inside a caller-resolved physical binding. An invalid binding is never replaced by another path. */
 export function readGitStatus({
   target,
   granularity,
@@ -207,8 +218,9 @@ export function readGitStatus({
       "status",
       "--porcelain=v2",
       "--branch",
-      "--no-ahead-behind",
-      granularity === "branch" ? "--untracked-files=no" : "--untracked-files=all",
+      ...(granularity === "branch"
+        ? ["--no-ahead-behind", "--untracked-files=no"]
+        : ["--untracked-files=all"]),
       "-z",
       "--",
       ".",
@@ -247,7 +259,7 @@ export function readGitStatus({
     staged,
     unstaged,
     untracked,
-    remote: { kind: "unverified" },
+    remote: head.kind === "branch" ? localRemote(fields) : { kind: "unverified" },
   };
 }
 
@@ -267,7 +279,6 @@ function cacheKey({
   return JSON.stringify([environmentId, target.directoryId, target.generation]);
 }
 
-/** Shared cache for live reads and subscriptions. The fingerprint excludes the authorized target. */
 export class GitStatusCache {
   private readonly caches = new Map<GitGranularity, Map<string, CacheEntry>>([
     ["branch", new Map()],
@@ -365,7 +376,7 @@ export class GitStatusCache {
       const remote = this.remote.read(key, path, local.head, () =>
         recordStart(path, "detailed", observe),
       );
-      observation = { ...local, remote };
+      observation = { ...local, remote: remote.kind === "verified" ? remote : local.remote };
     }
     const fingerprint = statusFingerprint(observation),
       sequence = entry ? entry.status.sequence + Number(entry.fingerprint !== fingerprint) : 1;

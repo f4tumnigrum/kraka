@@ -1,11 +1,6 @@
 import { expect, test } from "bun:test";
 import * as protocol from "@kraka/protocol";
 
-// The reference names a schema when the module that declares it lists it in its table. A schema
-// that no table lists can still be in the reference: the generator writes it out inside every
-// named entry that is built from it. A schema the reference neither names nor contains is one a
-// reader of the reference never learns about, so each of those has to be a decision. This list
-// holds the decisions, with the reason for each.
 const outsideReference: Readonly<Record<string, string>> = {
   ActiveReleasePointerSchema:
     "The file that selects the installed release. A host reads it from disk and never sends it.",
@@ -28,7 +23,6 @@ const outsideReference: Readonly<Record<string, string>> = {
   TransportSchema: "A table of schemas, not a schema. It is the table of wire/transport.ts.",
 };
 
-/** A schema, and every object it is built from. The generator writes these out with it. */
 function collectParts(value: unknown, parts: Set<unknown>): void {
   if (typeof value !== "object" || value === null || parts.has(value)) return;
   parts.add(value);
@@ -45,8 +39,6 @@ test("the reference describes every schema the package exports, or the schema is
     .filter(([name, value]) => !described.has(value) && !(name in outsideReference))
     .map(([name]) => name);
 
-  // To fix a name listed here: add the schema to the table at the end of the module that
-  // declares it, or give the reason it stays out in outsideReference above.
   expect(undecided).toEqual([]);
 }, 30000);
 

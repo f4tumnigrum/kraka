@@ -21,17 +21,12 @@ function control(wire: WireMessage): { kind?: unknown; [key: string]: unknown } 
   }
 }
 
-/** What one connection carried: public IDs, method names and counts. Never a proof or a body. */
 export type LinkRouteRecord = {
   serial: number;
-  /** The label of the daemon this connection was forwarded to. */
   target: string;
   hello: { environmentId: string; connectionId: string } | null;
-  /** Incoming `client.authenticate` frames. */
   proofs: number;
-  /** The method of each signed request the client sent, in order. */
   requests: string[];
-  /** Every frame the client sent after the upgrade, of any kind. */
   clientFrames: number;
   closed: boolean;
 };
@@ -49,15 +44,10 @@ type Connection = {
   origin: string | null;
 };
 
-/**
- * The phone's one trusted HTTPS origin, in front of a daemon. It forwards the page and the
- * business WebSocket unchanged, can be pointed at another daemon, and counts what each one received.
- */
 export function linkRoute(options: {
   tls: { cert: string; key: string };
   hostname?: string;
   port?: number;
-  /** The public origin the phone uses, when it differs from the listening address. */
   origin?: string;
 }) {
   let target = { url: "http://127.0.0.1:9", label: "none" };
@@ -112,7 +102,6 @@ export function linkRoute(options: {
       data: {} as Connection,
       open(socket) {
         peers.set(socket, null);
-        // A held route accepts the upgrade and stays silent, like a path that drops every packet.
         if (held) return;
         const { record, url, protocol, origin } = socket.data;
         const upstream = new WebSocket(url, {
@@ -206,11 +195,8 @@ export function linkRoute(options: {
   return {
     origin: options.origin ?? `https://127.0.0.1:${at}`,
     records,
-    /** Each hello and proof as it passes. */
     seen,
-    /** Each `input.send` the client wrote and each receipt that scheduled it. */
     inputs,
-    /** What the connections forwarded to one daemon carried, summed. */
     received(label: string) {
       const mine = records.filter((record) => record.target === label);
       return {
@@ -221,11 +207,9 @@ export function linkRoute(options: {
         clientFrames: mine.reduce((total, record) => total + record.clientFrames, 0),
       };
     },
-    /** Forward new connections to another daemon. Existing ones stay until they are cut. */
     point(url: string, label: string) {
       target = { url, label };
     },
-    /** Keep serving the page but leave every new business connection without a reply. */
     hold() {
       held = true;
     },

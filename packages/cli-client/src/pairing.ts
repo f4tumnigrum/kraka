@@ -17,7 +17,8 @@ import {
   ServerHelloSchema,
   type DeviceRegistration,
   type EnvironmentIdentity,
-  type ProjectId,
+  RegistrationTargetSchema,
+  type RegistrationTarget,
   type PermissionItem,
   type PairingInviteId,
   type PendingRegistration,
@@ -161,7 +162,7 @@ export async function openDeviceCredentials(filename: string) {
       },
       prepare(
         identity: EnvironmentIdentity,
-        projectId: ProjectId,
+        target: RegistrationTarget,
         inviteId: PairingInviteId,
         permissions: PermissionItem[],
       ) {
@@ -173,7 +174,7 @@ export async function openDeviceCredentials(filename: string) {
                 current.kind !== "pendingExchange" ||
                 !sameEnvironmentIdentity(current.identity, identity) ||
                 current.inviteId !== inviteId ||
-                current.target.projectId !== projectId ||
+                canonicalJson(current.target) !== canonicalJson(target) ||
                 canonicalJson(current.requestedPermissions) !== canonicalJson(permissions)
               )
                 throw Error("Device registration conflict");
@@ -185,7 +186,7 @@ export async function openDeviceCredentials(filename: string) {
               deviceId,
               keyId,
               publicKey,
-              target: { kind: "project", projectId },
+              target: v.parse(RegistrationTargetSchema, target),
               requestId: v.parse(PairingRequestIdSchema, crypto.randomUUID()),
               inviteId,
               requestedPermissions: [...permissions],
@@ -238,6 +239,23 @@ export async function openDeviceCredentials(filename: string) {
   }
 }
 export type LocalDevice = Awaited<ReturnType<typeof openDeviceCredentials>>;
+
+export function forgetDeviceIdentity(filename: string, environment: EnvironmentIdentity["id"]) {
+  const db = new Database(filename);
+  try {
+    return db
+      .transaction(() => {
+        if (db.query("SELECT 1 FROM registrations WHERE env<>? LIMIT 1").get(environment))
+          return false;
+        db.run("DELETE FROM local_device");
+        db.run("DELETE FROM registrations");
+        return true;
+      })
+      .immediate();
+  } finally {
+    db.close(true);
+  }
+}
 
 export async function pairingConnection(origin: string, pin: EnvironmentIdentity) {
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -321,7 +339,7 @@ export async function pairingConnection(origin: string, pin: EnvironmentIdentity
         const fields: Omit<PairingExchange, "signature"> = {
           kind: "pairing.exchange",
           method: "pairing.exchange",
-          protocolVersion: hello.protocolVersion,
+          protocolVersion: { major: 1, minor: 0 },
           environmentId: pin.id,
           inviteId: claimed.inviteId,
           requestId: claimed.requestId,

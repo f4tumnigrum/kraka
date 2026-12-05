@@ -67,7 +67,6 @@ const fixtureEvent = v.object({
   color: v.optional(v.nullable(v.string())),
   session: v.optional(TerminalSessionSchema),
   tools: v.optional(v.unknown()),
-  /** What the actions page or the loading host reported, read by the case that asked for it. */
   detail: v.optional(v.unknown()),
 });
 export type PreviewFixtureEvent = v.InferOutput<typeof fixtureEvent>;
@@ -78,10 +77,8 @@ const peerEvent = v.object({
   receipt: v.optional(CommandReceiptSchema),
   reason: v.optional(v.string()),
 });
-/** Every wait names what it is waiting for and outlasts a slow runner's process start. */
 const observationMs = 30_000;
 
-/** Compile the product commands with the fixture entry and the fixture executor family. */
 export async function previewBuild(dir: string) {
   const bin = join(dir, process.platform === "win32" ? "kraka.exe" : "kraka");
   const registry = standInEntries.previewRegistry;
@@ -96,7 +93,6 @@ export async function previewBuild(dir: string) {
       {
         name: "preview-fixture-families",
         setup(build) {
-          // The fixture registry re-exports the real one, so its own import must pass through.
           build.onResolve({ filter: /executor-families\/registry$/ }, (args) =>
             relative(registry, args.importer) === "" ? undefined : { path: registry },
           );
@@ -128,11 +124,6 @@ async function openDevice(endpoint: string, credentials: Credentials) {
     previews,
     ports,
     request: client.request,
-    /**
-     * The environment numbers its streams in order, so a subscription names the next one.
-     * A receipt or notice that takes that number first makes the environment refuse, and the
-     * device asks again with the number it then knows.
-     */
     async watch(address: PreviewAddress) {
       for (let tries = 0; tries < 5; tries++) {
         const subscriptionId = v.parse(SubscriptionIdSchema, crypto.randomUUID());
@@ -148,12 +139,6 @@ async function openDevice(endpoint: string, credentials: Credentials) {
       }
       throw Error("Preview watch found no free stream number");
     },
-    /**
-     * Wait for the tab to report a state, reading every state this device was sent.
-     * `withinMs` is how long the product itself may take before that state exists; the
-     * observation margin is added to it. A tab whose host has left it cannot report a
-     * navigation any more, so that ends the wait at once and says so.
-     */
     async state(
       address: PreviewAddress,
       match: (snapshot: PreviewTabSnapshot) => boolean,
@@ -180,7 +165,6 @@ async function openDevice(endpoint: string, credentials: Credentials) {
         );
       return update.snapshot;
     },
-    /** Every state of the tab this device has been sent so far, oldest first. */
     states(address: PreviewAddress) {
       return previews.items.flatMap((item) =>
         item.kind === "state" && item.snapshot.address.tabId === address.tabId
@@ -195,10 +179,6 @@ async function openDevice(endpoint: string, credentials: Credentials) {
   };
 }
 
-/**
- * One fresh installed environment: the compiled daemon, an owner and two separately paired devices,
- * and one thread whose executor attempt holds a real tool grant.
- */
 export async function startPreviewSite({
   dir,
   bin,
@@ -215,13 +195,10 @@ export async function startPreviewSite({
         certificate: string;
         privateKey: string;
         publicOrigin: string;
-        /** Where this process dials the listener when the public name does not resolve here. */
         connect?: string;
       };
 }) {
   const site = await installedDirectory(dir, bin);
-  // The routed container carries an older Git than the native runners, so this seeds without
-  // the version gate of the checkout fixtures. Bytes are never compared, but keep them as written.
   const repository = { path: join(await realpath(dir), "workspace") };
   git(dir, "init", "-b", "main", repository.path);
   git(repository.path, "config", "core.autocrlf", "false");
@@ -313,10 +290,6 @@ export async function startPreviewSite({
   const clientDir = join(pair.stateDir, "owner");
   const home = join(dir, "shell-home");
   await mkdir(home);
-  // The environment browser needs the user's real home: on macOS a browser started with an
-  // empty one never sends a request. The shell's own startup files are kept out separately.
-  // The daemon starts without SHELL, as under a container's exec or a service manager, so the
-  // terminal has to find the account shell itself.
   const inherited = Object.fromEntries(
     Object.entries(site.env).filter(([name]) => name !== "SHELL"),
   );
@@ -366,7 +339,6 @@ export async function startPreviewSite({
         if (links.get("observer") && !links.get("observer")?.destroyed)
           order("observer", JSON.stringify({ op: "stop" }));
         else running.kill();
-        // The daemon waits for its browser, which the product bounds, and then for the rest.
         await within(
           running.exited,
           PREVIEW_BROWSER_SHUTDOWN_MS + 20_000,
@@ -379,7 +351,6 @@ export async function startPreviewSite({
       for (const wait of exits) wait();
     });
     for (const child of children) await step(() => verifyGone(child));
-    // On Windows the browser's last helpers can release the profile a moment after they exit.
     await step(() => removeFixtureState(join(installed.state, "preview-profiles")));
     for (const socket of sockets) socket.destroy();
     await new Promise<void>((done) => bridge.close(() => done()));
@@ -403,16 +374,12 @@ export async function startPreviewSite({
       if (ready.environmentId !== pair.identity.id) throw Error("Wrong published identity");
       const invitation = await daemon.next(pairingRecord);
       if (invitation.environmentId !== ready.environmentId) throw Error("Wrong invitation");
-      const prompt = await daemon.next(ownerPrompt);
-      if (prompt.deviceId !== owner.device.deviceId) throw Error("Foreign owner prompt");
-      await daemon.input("register " + prompt.confirmationCode);
-      await daemon.next(v.object({ kind: v.literal("owner.registered") }));
+      await daemon.own(owner.device.deviceId);
       endpoint = ready.endpoint;
       const http = new URL(ready.endpoint);
       http.protocol = "http:";
       origin = http.origin;
     } else {
-      // The TLS listener hosts the writer once the paired state names its local owner.
       const signer = {
         kind: "device" as const,
         deviceId: owner.device.deviceId,
@@ -484,7 +451,6 @@ export async function startPreviewSite({
           typeof admin.request
         >[0]);
     } else {
-      // The TLS listener leaves thread and executor commands to the writer's own local endpoint.
       const publication = await readInstancePublication(installed.state);
       if (!publication) throw Error("The TLS daemon published no writer instance");
       const admin = await connectCommands(
@@ -574,14 +540,12 @@ export async function startPreviewSite({
       origin,
       close,
       open,
-      /** One order for the daemon's own fixture controls, sent on the private pipe. */
       order: (message: object) => order("observer", JSON.stringify(message)),
       executor: {
         instanceId: "primary",
         attemptId,
         process: executorIdentity,
         rawPort: executorProcess.port,
-        /** The executor's own signed bridge, with the grant its real attempt installed. */
         async callTool(name: string, payload: unknown, command: CommandId = commandId()) {
           const since = peerEvents.items.length;
           peers.send({ action: "call", attempt: attemptId, name, payload, id: command });
@@ -595,23 +559,19 @@ export async function startPreviewSite({
             throw Error(done.reason ?? "Missing tool receipt for " + name);
           return done.receipt;
         },
-        /** Requests the raw listener read and never answered. */
         rawHeld: () =>
           events.items
             .filter((event) => event.kind === "held" && event.attempt === attemptId)
             .reduce((most, event) => Math.max(most, event.count ?? 0), 0),
-        /** Requests the raw listener answered with bytes that are not HTTP. */
         rawAccepted: () =>
           events.items
             .filter((event) => event.kind === "accepted" && event.attempt === attemptId)
             .reduce((most, event) => Math.max(most, event.count ?? 0), 0),
       },
-      /** Open the thread's terminal and run one startup command on its real PTY. */
       async startService(marker: string) {
         const since = events.items.length;
         let receipt: import("@kraka/protocol").CommandReceipt;
         if (mode.kind === "foreground") {
-          // The installed command line opens the terminal with the registered owner's device.
           const id = v.parse(CommandIdSchema, crypto.randomUUID());
           const child = Bun.spawn(
             [
@@ -639,7 +599,6 @@ export async function startPreviewSite({
           if (!out.trim()) throw Error("Terminal CLI failed (" + code + "): " + err);
           receipt = v.parse(CommandReceiptSchema, JSON.parse(out.trim()));
         } else {
-          // The TLS listener registers no command-line device, so the paired owner asks directly.
           const device = await open("owner");
           receipt = await device.request("terminal.open", {
             threadId,
@@ -668,7 +627,6 @@ export async function startPreviewSite({
           since,
         );
         if (!bound.pid || !bound.port) throw Error("Missing service bind event");
-        // The coordinator reads the start time itself instead of trusting the child or the daemon.
         const identity = { pid: bound.pid, startedAt: await writerStart(bound.pid) };
         children.push(identity);
         return {

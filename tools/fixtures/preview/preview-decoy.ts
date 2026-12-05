@@ -1,5 +1,3 @@
-// Runs inside the phone's network namespace. Its listener answers on the phone's own loopback,
-// on the port the environment service uses on the environment's loopback.
 import { createServer } from "node:http";
 import { rm } from "node:fs/promises";
 

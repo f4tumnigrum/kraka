@@ -32,13 +32,8 @@ type Handle = {
 };
 export const taskPeerVariable = "KRAKA_TASK_PEER";
 export const taskPeerModel = { id: "task-peer-model", options: {} };
-/**
- * A stand-in family whose roots run in the test's own peer process. The peer decides when a root
- * starts, shows a background item and ends, so a case can hold a thread busy for as long as it needs.
- */
 export const taskPeerFamily: ExecutorFamily = {
   family: "codex",
-  // Stands in for Codex, so it is treated as Codex is.
   traits: codexFamily.traits,
   supports: () => true,
   async probe(reg, _cwd, env) {
@@ -49,7 +44,6 @@ export const taskPeerFamily: ExecutorFamily = {
     const declaration = { ...base, family: instance.family };
     const push = (handle: Handle, payload: AdapterEventEnvelope<"codex">["payload"]) =>
       handle.events.push(payload);
-    /** Follows the peer's steps for one root until it ends or the session closes. */
     async function follow(handle: Handle, deliveryId: string, root: string) {
       const nativeRootTurnId = v.parse(NativeRootTurnIdSchema, root);
       for (let after = 0; ; after++) {

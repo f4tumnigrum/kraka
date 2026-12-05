@@ -9,7 +9,6 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
-  statSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -216,7 +215,6 @@ test("pins a working-tree comparison without changing the real index or HEAD", a
   }
 }, 30000);
 
-// A one-second filesystem can give the edit, index entry, and index file the same timestamp.
 test("detects an equal-size edit when copying the scratch index advances its mtime", async () => {
   const repo = repository();
   try {
@@ -414,6 +412,84 @@ test("verifies divergence against a real local upstream without moving HEAD", as
   }
 }, 30000);
 
+test("counts ahead and behind from local refs and notices commits and fetches", () => {
+  const repo = repository();
+  try {
+    const root = join(repo.path, "..");
+    const bare = join(root, "remote.git");
+    const clone = join(root, "clone");
+    const other = join(root, "other");
+    git(repo.path, "init", "-q", "--bare", "-b", "main", bare);
+    git(repo.path, "commit", "--allow-empty", "-qm", "base");
+    git(repo.path, "remote", "add", "origin", bare);
+    git(repo.path, "push", "-q", "origin", "main");
+    git(repo.path, "clone", "-q", bare, clone);
+    git(repo.path, "clone", "-q", bare, other);
+    const status = () =>
+      readGitStatus({ target, granularity: "detailed", authorizedDirectory: clone });
+    const remoteOf = () => {
+      const read = status();
+      if (read.kind !== "detailed") throw Error("Expected detailed status");
+      return read.remote;
+    };
+    expect(remoteOf()).toEqual({ kind: "local", upstream: "origin/main", ahead: 0, behind: 0 });
+    expect(readGitStatus({ target, granularity: "branch", authorizedDirectory: clone })).toEqual({
+      kind: "branch",
+      target,
+      sequence: 1,
+      head: { kind: "branch", name: "main", tip: expect.any(String) },
+    });
+
+    let now = 0;
+    const cache = new GitStatusCache(
+      () => now,
+      undefined,
+      async () => null,
+    );
+    const cached = () =>
+      cache.read({
+        environmentId: "env-local-remote",
+        target,
+        granularity: "detailed",
+        authorizedDirectory: clone,
+      });
+    const first = cached();
+    expect(first).toMatchObject({
+      sequence: 1,
+      remote: { kind: "local", upstream: "origin/main", ahead: 0, behind: 0 },
+    });
+
+    git(clone, "commit", "--allow-empty", "-qm", "local");
+    expect(remoteOf()).toEqual({ kind: "local", upstream: "origin/main", ahead: 1, behind: 0 });
+    now += 1_000;
+    expect(cached()).toMatchObject({ sequence: 2, remote: { ahead: 1, behind: 0 } });
+
+    git(other, "commit", "--allow-empty", "-qm", "theirs");
+    git(other, "push", "-q", "origin", "main");
+    now += 1_000;
+    expect(cached()).toMatchObject({ sequence: 2, remote: { ahead: 1, behind: 0 } });
+    git(clone, "fetch", "-q", "origin");
+    expect(remoteOf()).toEqual({ kind: "local", upstream: "origin/main", ahead: 1, behind: 1 });
+    now += 1_000;
+    expect(cached()).toMatchObject({ sequence: 3, remote: { ahead: 1, behind: 1 } });
+    void cache.close();
+
+    git(clone, "switch", "-q", "-c", "topic");
+    expect(remoteOf()).toEqual({ kind: "unverified" });
+    git(clone, "switch", "-q", "--detach", "main");
+    expect(status()).toMatchObject({ head: { kind: "detached" }, remote: { kind: "unverified" } });
+    git(clone, "switch", "-q", "main");
+    git(bare, "branch", "-q", "gone", "main");
+    git(clone, "fetch", "-q", "origin");
+    git(clone, "switch", "-q", "-c", "orphaned", "--track", "origin/gone");
+    git(bare, "branch", "-q", "-D", "gone");
+    git(clone, "fetch", "-q", "--prune", "origin");
+    expect(remoteOf()).toEqual({ kind: "unverified" });
+  } finally {
+    repo.close();
+  }
+}, 30000);
+
 test("retries partial cleanup without deleting a changed endpoint or following a repointed ref", async () => {
   const repo = repository(),
     cwd = repo.path;
@@ -475,10 +551,8 @@ test.each([false, true])(
       const intent = repo.cleanup.begin(repo.path);
       if (!intent) throw Error("Missing comparison intent");
       if (hasLegacy) {
-        // An upgrade can open a database with an old cleanup intent and no history table rows.
         repo.db.run("DELETE FROM compared_repositories");
       } else {
-        // Completed comparisons must still be known after their intent rows have been released.
         repo.cleanup.release(intent.id);
       }
       const legacy = "refs/kraka/diffs/" + crypto.randomUUID() + "/from";

@@ -22,7 +22,6 @@ export type ThreadScript = {
   line: number;
   side: "LEFT" | "RIGHT";
   resolved?: boolean;
-  /** Oldest first. */
   comments: { id: string; body: string; author: User; at: string; replyTo?: string }[];
 };
 export type PullScript = {
@@ -58,7 +57,6 @@ type Call = { path: string; method: string };
 export function blobId(bytes: Buffer) {
   return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
 }
-/** Scripted trees and blobs for tests that have no repository. Tree IDs are arbitrary. */
 export function scriptedObjects() {
   const trees = new Map<string, TreeEntry[]>();
   const blobs = new Map<string, Buffer>();
@@ -82,7 +80,6 @@ export function scriptedObjects() {
   return {
     trees,
     blobs,
-    /** Registers the files of one commit under that commit's ID. */
     commit(sha: string, files: Directory) {
       const root = trees.get(write(files));
       if (root) trees.set(sha, root);
@@ -92,7 +89,6 @@ export function scriptedObjects() {
   } satisfies PeerObjects & Record<string, unknown>;
 }
 
-/** A scripted GitHub that answers the pull request reads for one repository. */
 export function pullPeer({
   owner,
   name,
@@ -308,10 +304,6 @@ export function pullPeer({
   return {
     pulls,
     checks,
-    /**
-     * Holds the next matching request. `reached` settles with the head the pull request had
-     * when the request arrived. The answer is computed only after `release`.
-     */
     hold(match: (call: Call) => boolean) {
       const hold = {
         match,
@@ -321,7 +313,6 @@ export function pullPeer({
       holds.push(hold);
       return { reached: hold.reached.promise, release: () => hold.released.resolve() };
     },
-    /** Releases every held request so the peer can drain. */
     drain() {
       for (const hold of holds.splice(0)) hold.released.resolve();
     },
@@ -339,7 +330,6 @@ export function pullPeer({
 }
 export type PullPeer = ReturnType<typeof pullPeer>;
 
-/** Stands in for the account service in tests without HTTPS. Every request is recorded in `calls`. */
 export function peerAccounts(
   peer: PullPeer,
   remote: GitHubAccountContext["remote"],

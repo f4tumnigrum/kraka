@@ -1,6 +1,8 @@
 import * as v from "valibot";
 import { AuthorizationFailureSchema } from "../access";
+import { UsageWindowTooWideSchema } from "../account-usage";
 import { AttachmentRefusalSchema } from "../attachments";
+import { ExecutorDisabledSchema, ExecutorRefusedSchema } from "../executor-setup";
 import { BranchOperationRefusalSchema } from "../git-branches";
 import {
   CommandIdSchema,
@@ -11,9 +13,11 @@ import {
 } from "../ids";
 import { TodoRequestSchema } from "../objects";
 import { PreviewRefusalSchema } from "../preview";
+import { ProjectRefusalSchema } from "../projects";
 import { QueueConflictSchema } from "../queue-changes";
 import { ScheduleFailureSchema } from "../scheduled-tasks";
 import { SettingWriteFailureSchema } from "../settings";
+import { ModeLimitedSchema } from "../thread-mode";
 import { WorkspaceRefusalSchema } from "../workspace";
 import { WorktreeViewSchema } from "../worktrees";
 import { accessRequestResults } from "./access-requests";
@@ -37,7 +41,6 @@ import { todoRequestResults } from "./todo-requests";
 import { workspaceRequestResults } from "./workspace-requests";
 import { worktreeRequestResults } from "./worktree-requests";
 
-/** Every domain's results, merged. A result is defined in its domain file. */
 export const RequestResultSchema = v.variant("kind", [
   ...accessRequestResults,
   ...appRequestResults,
@@ -59,7 +62,6 @@ export const RequestResultSchema = v.variant("kind", [
   ...todoRequestResults,
   ...workspaceRequestResults,
   ...worktreeRequestResults,
-  /** The plain acknowledgement. Methods of several domains answer with it, so no domain owns it. */
   v.strictObject({
     kind: v.literal("actionAccepted"),
     supportedFields: v.optional(v.array(v.string())),
@@ -117,6 +119,11 @@ export const CommandReceiptSchema = v.variant("kind", [
       }),
       BranchOperationRefusalSchema,
       WorkspaceRefusalSchema,
+      UsageWindowTooWideSchema,
+      ProjectRefusalSchema,
+      ExecutorDisabledSchema,
+      ExecutorRefusedSchema,
+      ModeLimitedSchema,
     ]),
   }),
   v.strictObject({

@@ -38,11 +38,6 @@ const control = v.variant("action", [
   v.object({ action: v.literal("return"), transferId: ChildResultTransferIdSchema }),
   v.object({ action: v.literal("conflict"), transferId: ChildResultTransferIdSchema }),
 ]);
-/**
- * The writer of the executor tools scenario. It reports attachments, child transfers and
- * delegation, stops a child transfer at the step named by its first parameter, and holds the
- * recovery of transfers when its second parameter is "hold".
- */
 export const executorToolsWriter: ToolWriterScenario = ({ publish, parameters }) => {
   const [stop, hold] = parameters;
   const recovery = Promise.withResolvers<void>();
@@ -127,7 +122,6 @@ export const executorToolsWriter: ToolWriterScenario = ({ publish, parameters })
           nativeEvent(msg.attempt, msg.action, msg.text);
           break;
         case "raiseMode": {
-          // No signed request changes a thread's mode yet. This stands in for the owner doing so.
           const thread = readThread(store.db, msg.threadId);
           if (!thread) throw Error("Missing thread");
           const raised = v.parse(ThreadSchema, {
@@ -166,7 +160,6 @@ export const executorToolsWriter: ToolWriterScenario = ({ publish, parameters })
             msg.project,
           ]);
           break;
-        // The three that wait return a promise. Each starts its work before it returns.
         case "replay":
           return replay(msg.taskId);
         case "conflict":

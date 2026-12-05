@@ -9,18 +9,11 @@ import {
   type NativeSessionId,
 } from "@kraka/protocol";
 
-/** What a session held by a peer process keeps here: its attempt, and whether its input was delivered. */
 export type PeerHandle = {
   attemptId: AttemptId;
   sent: ReturnType<typeof Promise.withResolvers<boolean>>;
 };
 
-/**
- * The session half of a stand-in Codex adapter whose conversations live in a peer process.
- * `open` asks the peer for a session with what `opening` returns. `events` subscribes at the
- * peer, waits for the session's input, and then reports one round that starts and completes;
- * a session closed before any input reports nothing.
- */
 export function peerSession(
   call: PeerCall,
   instance: { instanceId: ExecutorInstanceId; family: "codex" },

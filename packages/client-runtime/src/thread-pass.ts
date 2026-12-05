@@ -1,4 +1,10 @@
-import type { ChildResultTransfer } from "@kraka/protocol";
+import type {
+  ChildOverview,
+  ChildResultTransfer,
+  DescendantRequest,
+  ThreadContext,
+  ThreadSession,
+} from "@kraka/protocol";
 import * as v from "valibot";
 import {
   canonicalJson,
@@ -76,7 +82,7 @@ type Event =
   | { kind: "sealed"; pass: SealedPass }
   | { kind: "repeatInstalled"; seal: Seal }
   | { kind: "reset"; reason: Extract<ControlMessage, { kind: "subscription.reset" }>["reason"] }
-  | { kind: "ended"; revoked: boolean };
+  | { kind: "ended"; revoked: boolean; resumable: boolean };
 function gap(s: ThreadFrameState): Event {
   s.status = "gap";
   s.pending = null;
@@ -162,7 +168,11 @@ export function stageThreadFrame(
     if (s.status !== "gap") s.status = s.installed ? "cached" : "empty";
     return m.kind === "subscription.reset"
       ? { kind: "reset", reason: m.reason }
-      : { kind: "ended", revoked: m.reason === "authorizationRevoked" };
+      : {
+          kind: "ended",
+          revoked: m.reason === "authorizationRevoked",
+          resumable: m.reason === "backlogExceeded" || m.reason === "acknowledgementTimeout",
+        };
   }
   if (m.kind === "subscription.begin") {
     const scope =
@@ -216,7 +226,6 @@ type Membership = {
   members: Record<string, ObjectKey>;
   rollbacks?: Record<string, import("@kraka/protocol").RollbackProgress>;
   publications?: Record<string, import("@kraka/protocol").ForgeProgress>;
-  /** The latest view of each managed checkout this thread is bound to, by worktree ID. */
   worktrees?: Record<string, import("@kraka/protocol").WorktreeView>;
   listRows?: Record<string, ThreadSummary>;
   facts?: Record<string, AttentionFacts>;
@@ -236,7 +245,11 @@ export interface ThreadCache {
   accepted: Record<string, AcceptedInput>;
   returns: Record<string, TextReturnedEvent>;
   childTransfers?: Record<string, ChildResultTransfer>;
+  childOverviews?: Record<string, ChildOverview>;
+  descendantRequests?: Record<string, DescendantRequest>;
   contextOperations?: Record<string, import("@kraka/protocol").ContextOperation>;
+  contexts?: Record<string, ThreadContext>;
+  sessions?: Record<string, ThreadSession>;
   summaries: Record<string, Extract<ObjectChange, { kind: "thread.summary" }>["summary"]>;
 }
 export function emptyThreadCache(): ThreadCache {
@@ -245,8 +258,31 @@ export function emptyThreadCache(): ThreadCache {
 export function scopeKey(head: SyncCursor) {
   return canonicalJson(head.scope);
 }
+const heldBy = (environmentId: string, threadId: string) =>
+  `${JSON.stringify([environmentId, threadId]).slice(0, -1)},`;
+function held<T>(saved: Record<string, T> | undefined, environmentId: string, threadId: string) {
+  const prefix = heldBy(environmentId, threadId);
+  return Object.entries(saved ?? {}).flatMap(([key, value]) =>
+    key.startsWith(prefix) ? [value] : [],
+  );
+}
+export function childOverviewsOf(cache: ThreadCache, environmentId: string, threadId: string) {
+  return held(cache.childOverviews, environmentId, threadId).sort(
+    (a, b) =>
+      comparePositions(a.createdPosition, b.createdPosition) ||
+      (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0),
+  );
+}
+export function descendantRequestsOf(cache: ThreadCache, environmentId: string, threadId: string) {
+  return held(cache.descendantRequests, environmentId, threadId);
+}
+export function threadContextOf(cache: ThreadCache, environmentId: string, threadId: string) {
+  return cache.contexts?.[JSON.stringify([environmentId, threadId])] ?? null;
+}
+export function threadSessionOf(cache: ThreadCache, environmentId: string, threadId: string) {
+  return cache.sessions?.[JSON.stringify([environmentId, threadId])] ?? null;
+}
 export interface ThreadCacheStore {
-  // The host holds one transaction or exclusive namespace lease from reading the value through commit.
   transact<T>(edit: (current: ThreadCache) => { next: ThreadCache; result: T }): Promise<T>;
 }
 export function acceptedInput(
@@ -304,7 +340,8 @@ function updateRow(
       row?.objectType === "timelineItem" &&
       (prior.row.value.kind !== row.value.kind ||
         prior.row.value.createdPosition !== row.value.createdPosition ||
-        canonicalJson(prior.row.value.source) !== canonicalJson(row.value.source))
+        canonicalJson("source" in prior.row.value ? prior.row.value.source : null) !==
+          canonicalJson("source" in row.value ? row.value.source : null))
     )
       throw Error("Timeline origin changed");
   }
@@ -335,8 +372,24 @@ export async function installThreadPass(
       scopes: { ...old.scopes },
       returns: { ...old.returns },
       childTransfers: { ...old.childTransfers },
+      childOverviews: { ...old.childOverviews },
+      descendantRequests: { ...old.descendantRequests },
       summaries: { ...old.summaries },
     };
+    if (begin.mode === "replace" && begin.through.scope.kind === "thread") {
+      const prefix = heldBy(begin.through.environmentId, begin.through.scope.threadId);
+      for (const saved of [cache.childOverviews, cache.descendantRequests])
+        for (const id of Object.keys(saved)) if (id.startsWith(prefix)) delete saved[id];
+      const held = JSON.stringify([begin.through.environmentId, begin.through.scope.threadId]);
+      if (cache.contexts?.[held]) {
+        const { [held]: _replaced, ...others } = cache.contexts;
+        cache.contexts = others;
+      }
+      if (cache.sessions?.[held]) {
+        const { [held]: _replaced, ...others } = cache.sessions;
+        cache.sessions = others;
+      }
+    }
     const scope: Membership = {
       cursor: begin.through,
       members: begin.mode === "replace" ? {} : { ...prior?.members },
@@ -347,7 +400,7 @@ export async function installThreadPass(
       ...(begin.mode === "merge" && prior?.worktrees ? { worktrees: { ...prior.worktrees } } : {}),
       counts: begin.mode === "replace" ? null : (prior?.counts ?? null),
     };
-    const list = begin.through.scope.kind === "list" && begin.through.shapeVersion === 2;
+    const list = begin.through.scope.kind === "list" && begin.through.shapeVersion >= 2;
     if (list) {
       scope.listRows = begin.mode === "merge" ? { ...prior?.listRows } : {};
       scope.facts =
@@ -387,6 +440,11 @@ export async function installThreadPass(
           case "tool.activity":
             saveRow(cache, { objectType: "timelineItem", value: change.item });
             break;
+          case "timeline.reasoning":
+          case "timeline.plan":
+          case "timeline.sessionSwitch":
+            saveRow(cache, { objectType: "timelineItem", value: change.item });
+            break;
           case "executor.observation":
             saveRow(cache, { objectType: "timelineItem", value: change.observation });
             break;
@@ -403,6 +461,68 @@ export async function installThreadPass(
               cache.childTransfers[id] = t;
             else if (earlier.version === t.version && canonicalJson(t) !== canonicalJson(earlier))
               throw Error("Conflicting child result");
+            break;
+          }
+          case "child.overview": {
+            const overview = change.overview;
+            if (
+              begin.through.scope.kind !== "thread" ||
+              overview.parentThreadId !== begin.through.scope.threadId
+            )
+              throw Error("Child overview outside parent");
+            const id = JSON.stringify([
+              begin.through.environmentId,
+              overview.parentThreadId,
+              overview.taskId,
+            ]);
+            const earlier = cache.childOverviews[id];
+            if (!earlier || comparePositions(overview.version, earlier.version) >= 0)
+              cache.childOverviews[id] = overview;
+            break;
+          }
+          case "descendant.request": {
+            const entry = change.request;
+            if (
+              begin.through.scope.kind !== "thread" ||
+              entry.ancestorThreadId !== begin.through.scope.threadId
+            )
+              throw Error("Descendant request outside ancestor");
+            const id = JSON.stringify([
+              begin.through.environmentId,
+              entry.ancestorThreadId,
+              entry.request.id,
+            ]);
+            const earlier = cache.descendantRequests[id];
+            if (earlier && comparePositions(entry.request.version, earlier.request.version) < 0)
+              break;
+            if (entry.request.state.kind === "open") cache.descendantRequests[id] = entry;
+            else delete cache.descendantRequests[id];
+            break;
+          }
+          case "thread.context": {
+            const context = change.context;
+            if (
+              begin.through.scope.kind !== "thread" ||
+              context.threadId !== begin.through.scope.threadId
+            )
+              throw Error("Context state outside thread");
+            const id = JSON.stringify([begin.through.environmentId, context.threadId]);
+            const earlier = cache.contexts?.[id];
+            if (!earlier || comparePositions(context.version, earlier.version) >= 0)
+              cache.contexts = { ...cache.contexts, [id]: context };
+            break;
+          }
+          case "thread.session": {
+            const session = change.session;
+            if (
+              begin.through.scope.kind !== "thread" ||
+              session.threadId !== begin.through.scope.threadId
+            )
+              throw Error("Session binding outside thread");
+            const id = JSON.stringify([begin.through.environmentId, session.threadId]);
+            const earlier = cache.sessions?.[id];
+            if (!earlier || comparePositions(session.version, earlier.version) >= 0)
+              cache.sessions = { ...cache.sessions, [id]: session };
             break;
           }
           case "context.operation": {

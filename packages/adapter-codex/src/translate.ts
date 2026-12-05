@@ -1,10 +1,16 @@
-import type { AdapterEventPayload, PermissionEffectiveAt, RoundEnd } from "@kraka/environment";
+import type {
+  AdapterEventPayload,
+  AdapterJsonValue,
+  PermissionEffectiveAt,
+  RoundEnd,
+} from "@kraka/environment";
 import type {
   AttemptId,
   DeliveryId,
   NativeItemId,
   NativeRootTurnId,
   NativeSessionId,
+  ToolActivityFileChange,
 } from "@kraka/protocol";
 import type { CodexNativeFrame } from "./native";
 type TokenReport = Extract<CodexNativeFrame, { method: "thread/tokenUsage/updated" }>["last"];
@@ -28,19 +34,195 @@ export type CodexTurnState = {
   finals: ReadonlySet<string>;
   tools: ReadonlySet<string>;
   terminal: { observedAt: number | null; outcome: RoundEnd } | null;
-  /** Reasoning items whose published summary has started. Their raw text is then not shown twice. */
   summaries?: ReadonlySet<string>;
-  /** The last plan as received, so a repeated notification is not a second replacement. */
   plan?: string;
-  /** Native child threads named by this root, with the child root once that thread proves one. */
   children?: ReadonlyMap<string, { root: NativeRootTurnId | null; state: ChildState | null }>;
+  model?: string;
+  compaction?: CodexCompactionLimits;
+  compacted?: ReadonlySet<string>;
 };
+export type CodexCompactionLimits = {
+  contextWindow: number | null;
+  limit: number | null;
+  scope: string | null;
+};
+export function autoCompactAt(limits: CodexCompactionLimits | undefined, window: number | null) {
+  if (limits?.scope != null && limits.scope !== "total") return null;
+  const context =
+    limits?.contextWindow ?? (window === null ? null : Math.round((window * 100) / 95));
+  const ceiling = context === null ? null : Math.floor((context * 9) / 10);
+  const configured = limits?.limit ?? null;
+  if (ceiling === null) return configured;
+  return configured === null ? ceiling : Math.min(configured, ceiling);
+}
 type ChildState = Extract<AdapterEventPayload, { kind: "childChanged" }>["state"];
 const planStates = { pending: "pending", inProgress: "active", completed: "complete" } as const;
+type Item = Extract<CodexNativeFrame, { method: "item/started" | "item/completed" }>["item"];
+type FileChange = Extract<Item, { type: "fileChange" }>["changes"][number];
+type Fields = { readonly [key: string]: AdapterJsonValue };
+function isFields(value: AdapterJsonValue | undefined): value is Fields {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function duration(raw: number | null | undefined) {
+  return typeof raw === "number" && Number.isFinite(raw) && raw >= 0
+    ? { facts: { durationMs: raw } }
+    : {};
+}
+function fileRows(content: string, sign: string) {
+  const rows = content.split("\n");
+  if (rows.at(-1) === "") rows.pop();
+  return { count: rows.length, text: rows.map((row) => sign + row + "\n").join("") };
+}
+function movedTo(kind: FileChange["kind"]) {
+  return kind.type === "update" ? kind.movePath || kind.move_path || null : null;
+}
+function nativeDiff(change: FileChange) {
+  return movedTo(change.kind) ? change.diff.replace(/\n*Moved to: [^\n]*\n?$/, "\n") : change.diff;
+}
+function changePatch(change: FileChange) {
+  const file = change.path.replace(/^\/+/, "");
+  const raw = nativeDiff(change);
+  const diff = raw.endsWith("\n") || !raw.length ? raw : raw + "\n";
+  const headed = /^(?:diff --git |--- \S)/.test(diff);
+  const hunked = headed || /^@@ /m.test(diff);
+  if (change.kind.type === "update") {
+    const moved = movedTo(change.kind)?.replace(/^\/+/, "") || file;
+    return headed ? diff : hunked ? `--- a/${file}\n+++ b/${moved}\n${diff}` : null;
+  }
+  if (hunked) return headed ? diff : `--- a/${file}\n+++ b/${file}\n${diff}`;
+  const created = change.kind.type === "add";
+  const rows = fileRows(diff, created ? "+" : "-");
+  const head = created ? `--- /dev/null\n+++ b/${file}\n` : `--- a/${file}\n+++ /dev/null\n`;
+  if (!rows.count) return head;
+  return (
+    head + (created ? `@@ -0,0 +1,${rows.count} @@\n` : `@@ -1,${rows.count} +0,0 @@\n`) + rows.text
+  );
+}
+function fileChanges(changes: readonly FileChange[]): ToolActivityFileChange[] {
+  return changes.flatMap((change) => {
+    const destination = movedTo(change.kind);
+    return change.path
+      ? [
+          {
+            path: change.path,
+            destination,
+            patch: changePatch(change),
+            change:
+              change.kind.type === "add"
+                ? ("created" as const)
+                : change.kind.type === "delete"
+                  ? ("deleted" as const)
+                  : destination
+                    ? ("moved" as const)
+                    : ("modified" as const),
+          },
+        ]
+      : [];
+  });
+}
+function resultText(result: AdapterJsonValue | undefined, error: AdapterJsonValue | undefined) {
+  if (isFields(error) && typeof error.message === "string") return error.message;
+  if (typeof error === "string") return error;
+  if (result === undefined || result === null) return null;
+  const content = isFields(result) ? result.content : undefined;
+  if (Array.isArray(content)) {
+    const texts = content.flatMap((block: AdapterJsonValue) =>
+      isFields(block) && typeof block.text === "string" ? [block.text] : [],
+    );
+    if (texts.length === content.length) return texts.join("\n");
+  }
+  return typeof result === "string" ? result : JSON.stringify(result);
+}
+function settledStatus(status: string | null | undefined, failed = false) {
+  return failed || status === "failed" || status === "declined"
+    ? "failed"
+    : status === "inProgress"
+      ? null
+      : "completed";
+}
+function toolCall(item: Item, start: boolean) {
+  const phase = start ? ("started" as const) : ("ended" as const);
+  if (item.type === "fileChange") {
+    const status = settledStatus(item.status);
+    const changes = start || status === "failed" ? [] : fileChanges(item.changes);
+    const paths = item.changes.flatMap((change) => (change.path ? [change.path] : []));
+    return {
+      tool: { name: "apply_patch", hint: "edit" as const },
+      phase,
+      input: paths.length ? { paths } : null,
+      output: start ? null : { text: null, status },
+      ...(changes.length ? { changes } : {}),
+    };
+  }
+  if (item.type === "mcpToolCall") {
+    const failed = item.error !== undefined && item.error !== null;
+    return {
+      tool: {
+        name: `mcp__${item.server || "server"}__${item.tool || "tool"}`,
+        hint: "other" as const,
+      },
+      phase,
+      input: item.arguments ?? null,
+      output: start
+        ? null
+        : { text: resultText(item.result, item.error), status: settledStatus(item.status, failed) },
+      ...(start ? {} : duration(item.durationMs)),
+    };
+  }
+  if (item.type !== "webSearch") return null;
+  const action = isFields(item.action) ? item.action : {};
+  const query =
+    item.query ||
+    (typeof action.query === "string" ? action.query : "") ||
+    (Array.isArray(action.queries) && typeof action.queries[0] === "string"
+      ? action.queries[0]
+      : "");
+  const input = {
+    ...(query ? { query } : {}),
+    ...(typeof action.url === "string" ? { url: action.url } : {}),
+    ...(typeof action.pattern === "string" ? { pattern: action.pattern } : {}),
+  };
+  const sources = start ? [] : searchSources(action, item.results);
+  return {
+    tool: { name: "webSearch", hint: "webSearch" as const },
+    phase,
+    input: Object.keys(input).length ? input : null,
+    output: start ? null : { text: null, status: "completed" },
+    ...(sources.length ? { facts: { sources } } : {}),
+  };
+}
+function searchSources(action: Fields, results: readonly AdapterJsonValue[] | null | undefined) {
+  const found = new Map<string, string | null>();
+  const add = (url: AdapterJsonValue | undefined, title: AdapterJsonValue | undefined) => {
+    if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return;
+    const named = typeof title === "string" && title.trim() ? title.trim() : null;
+    if (!found.has(url) || (found.get(url) === null && named)) found.set(url, named);
+  };
+  add(action.url, undefined);
+  for (const result of results ?? [])
+    if (isFields(result)) add(result.url ?? result.link ?? result.uri, result.title ?? result.name);
+  return [...found].map(([url, title]) => ({ url, title }));
+}
 function milliseconds(raw: unknown) {
   if (typeof raw !== "number") return null;
   const ms = raw * 1000;
   return Number.isSafeInteger(ms) && ms >= 0 ? ms : null;
+}
+function contextTokens(last: TokenReport) {
+  if (last.total !== null) return last.total;
+  const parts = [last.uncachedInput, last.cacheRead, last.cacheWrite, last.output];
+  return parts.every((part) => part !== null)
+    ? parts.reduce<number>((sum, part) => sum + (part ?? 0), 0)
+    : null;
+}
+function compactedNotice(state: CodexTurnState, observedAt: number | null): AdapterEventPayload {
+  return {
+    kind: "sessionObservation",
+    sourceId: state.sessionId,
+    category: "history",
+    observedAt: observedAt ?? 0,
+    redactedSummary: "Codex compacted the conversation automatically to stay within its context",
+  };
 }
 export function translateCodexFrame(
   frame: CodexNativeFrame,
@@ -53,10 +235,8 @@ export function translateCodexFrame(
   const { attemptId, root } = state;
   const child = state.children?.get(frame.threadId);
   if (child && "turn" in frame && frame.threadId !== state.sessionId && !state.ended) {
-    // A child is registered by its own thread's root. The parent's tool item alone proves no root.
     const { turn } = frame;
     const started = frame.method === "turn/started" || turn.status === "inProgress";
-    // A repeated start of the same root says nothing new.
     if (started && child.root !== null) return { state, events, lookup };
     const reported: ChildState = started
       ? "started"
@@ -160,10 +340,25 @@ export function translateCodexFrame(
           scope,
           counters,
           sourceId: scope === "session" ? state.sessionId : root,
+          ...(state.model ? { model: state.model } : {}),
           cost: null,
           currency: null,
           priceSource: "unknown",
         });
+      }
+      events.push({
+        kind: "contextUpdated",
+        attemptId,
+        usedTokens: contextTokens(frame.last),
+        ...(frame.window == null ? {} : { windowTokens: frame.window }),
+        autoCompactAt: autoCompactAt(state.compaction, frame.window),
+      });
+    } else if (frame.method === "model/rerouted") {
+      if (frame.toModel !== state.model) next = { ...state, model: frame.toModel };
+    } else if (frame.method === "thread/compacted") {
+      if (!state.compacted?.size) {
+        next = { ...state, compacted: new Set([`turn:${frame.turnId}`]) };
+        events.push(compactedNotice(state, observedAt));
       }
     } else if (frame.method === "turn/plan/updated") {
       const items = frame.plan.map((step, i) => ({
@@ -180,7 +375,6 @@ export function translateCodexFrame(
         events.push({ kind: "planChanged", attemptId, items });
       }
     } else if (frame.method === "item/reasoning/summaryPartAdded") {
-      // Parts keep their order. A later part starts a new paragraph of the same item.
       if (frame.summaryIndex > 0 && !state.finals.has(frame.itemId))
         events.push({
           kind: "contentDelta",
@@ -223,6 +417,7 @@ export function translateCodexFrame(
           attemptId,
           callId: frame.itemId,
           relationship: { kind: "root", nativeRootTurnId: root },
+          tool: { name: "commandExecution", hint: "command" },
           phase: "progress",
           input: null,
           output: { text: frame.delta },
@@ -258,7 +453,6 @@ export function translateCodexFrame(
         frame.method === "item/completed" &&
         !state.finals.has(item.id)
       ) {
-        // The published summary is shown when there is one. Reasoning that was not published is not made up.
         const parts = item.summary?.length ? item.summary : (item.content ?? []);
         if (parts.length) {
           next = { ...state, finals: new Set(state.finals).add(item.id) };
@@ -272,6 +466,15 @@ export function translateCodexFrame(
           });
         }
       }
+      if (
+        item.type === "contextCompaction" &&
+        frame.method === "item/completed" &&
+        !state.compacted?.has(item.id) &&
+        !state.compacted?.has(`turn:${root}`)
+      ) {
+        next = { ...state, compacted: new Set(state.compacted).add(item.id) };
+        events.push(compactedNotice(state, observedAt));
+      }
       if (item.type === "collabAgentToolCall" || item.type === "subAgentActivity") {
         const threads =
           item.type === "subAgentActivity" ? [item.agentThreadId] : (item.receiverThreadIds ?? []);
@@ -279,7 +482,6 @@ export function translateCodexFrame(
         for (const thread of threads)
           if (thread !== state.sessionId && !children.has(thread))
             children.set(thread, { root: null, state: null });
-        // Activity the parent reports for a child whose root is already known moves it on.
         const agent = item.type === "subAgentActivity" ? item.agentThreadId : null;
         const working = agent === null ? undefined : children.get(agent);
         if (agent !== null && working?.root && working.state === "started") {
@@ -295,7 +497,6 @@ export function translateCodexFrame(
           });
           next = { ...state, children };
         } else if (children.size !== (state.children?.size ?? 0)) next = { ...state, children };
-        // Without a child root the call is still shown as the tool activity it is.
         const start = frame.method === "item/started",
           tools = new Set(next.tools);
         if (start !== tools.has(item.id)) {
@@ -307,6 +508,10 @@ export function translateCodexFrame(
             attemptId,
             callId: item.id,
             relationship: { kind: "root", nativeRootTurnId: root },
+            tool: {
+              name: item.type === "collabAgentToolCall" && item.tool ? item.tool : item.type,
+              hint: "agent",
+            },
             phase: start ? "started" : "ended",
             input: start
               ? item.type === "subAgentActivity"
@@ -321,14 +526,14 @@ export function translateCodexFrame(
       }
       if (item.type === "fileChange" && frame.method === "item/completed") {
         for (const change of item.changes) {
-          const destination = change.kind.type === "update" ? (change.kind.movePath ?? null) : null;
+          const destination = movedTo(change.kind);
           events.push({
             kind: "fileChanged",
             itemId: item.id,
             attemptId,
             path: change.path,
             destination,
-            patch: change.diff,
+            patch: nativeDiff(change),
             change:
               change.kind.type === "add"
                 ? "created"
@@ -339,6 +544,20 @@ export function translateCodexFrame(
                     : "modified",
           });
         }
+      }
+      const call = toolCall(item, frame.method === "item/started");
+      if (call && (call.phase === "ended" || !next.tools.has(item.id))) {
+        const tools = new Set(next.tools);
+        if (call.phase === "started") tools.add(item.id);
+        else tools.delete(item.id);
+        next = { ...next, tools };
+        events.push({
+          kind: "toolActivity",
+          attemptId,
+          callId: item.id,
+          relationship: { kind: "root", nativeRootTurnId: root },
+          ...call,
+        });
       }
       if (item.type === "commandExecution") {
         const start = frame.method === "item/started",
@@ -352,6 +571,7 @@ export function translateCodexFrame(
             attemptId,
             callId: item.id,
             relationship: { kind: "root", nativeRootTurnId: root },
+            tool: { name: item.type, hint: "command" },
             phase: start ? "started" : "ended",
             input: start ? { command: item.command, ...(item.cwd ? { cwd: item.cwd } : {}) } : null,
             output: start
@@ -362,6 +582,7 @@ export function translateCodexFrame(
                   status: item.status ?? null,
                   truncated: item.truncated ?? false,
                 },
+            ...(start ? {} : duration(item.durationMs)),
           });
         }
       }
@@ -383,7 +604,6 @@ export type CompactionEvidence = {
 export type CompactionOutcome =
   | { kind: "isolated" | "pending" | "completed" | "unknown" }
   | { kind: "failed"; reason: string };
-/** A compact settles on the completed item and the end of the turn that carried it, never on one alone. */
 export function observeCompaction(e: CompactionEvidence): CompactionOutcome {
   const { issued, observed } = e.binding;
   if (issued.nativeSessionId !== observed.nativeSessionId || issued.epoch !== observed.epoch)
@@ -399,7 +619,6 @@ export type CompactionWatch = Omit<CompactionEvidence, "binding"> & {
   binding: CompactionBinding;
   summary: string | null;
   firstKeptEntryId: string | null;
-  /** Ends seen before the compaction item named its turn. */
   turnEnds: readonly { id: NativeRootTurnId; status: TurnEnd }[];
 };
 export function compactionWatch(binding: CompactionBinding, deliveryId: DeliveryId) {
@@ -416,7 +635,6 @@ export function compactionWatch(binding: CompactionBinding, deliveryId: Delivery
   };
   return watch;
 }
-/** Pair maintenance frames with one compact delivery. The business root and foreign bindings never match. */
 export function translateCompactionFrame(
   frame: CodexNativeFrame,
   watch: CompactionWatch,
@@ -488,7 +706,6 @@ export function translateCompactionFrame(
 }
 export type NativeTurnRow = { id: NativeRootTurnId; status: string };
 type Refusal = { kind: "refused"; reason: "ambiguous" | "active" | "mismatch" };
-/** `thread/fork.lastTurnId` keeps the selected ended turn in the child. */
 export function forkBoundary(
   history: readonly NativeTurnRow[],
   target: NativeRootTurnId,
@@ -502,7 +719,6 @@ export function forkBoundary(
   if (history[at]?.status === "inProgress") return { kind: "refused", reason: "active" };
   return { kind: "fork", lastTurnId: target, kept: at + 1 };
 }
-/** `thread/revert.beforeTurnId` names the first turn to remove. Inherited turns before the host's own roots stay. */
 export function revertBoundary(
   history: readonly NativeTurnRow[],
   expected: readonly NativeRootTurnId[],
@@ -539,11 +755,8 @@ export function revertBoundary(
   return { kind: "revert", beforeTurnId: first, remaining };
 }
 export type CodexPolicyState = {
-  /** The mode new approval requests are issued under. */
   effective: string;
-  /** A selected mode waiting for the next turn. */
   queued: string | null;
-  /** Each issued request keeps the mode it was opened with. */
   requests: ReadonlyMap<string, string>;
 };
 export const codexPolicy = (mode: string): CodexPolicyState => ({
@@ -556,7 +769,6 @@ export function policyRequestIssued(state: CodexPolicyState, requestId: string):
     ? state
     : { ...state, requests: new Map(state.requests).set(requestId, state.effective) };
 }
-/** Ordinary policy and sandbox changes wait for the next turn. Only a verified reviewer update reaches later steps. */
 export function policySelected(
   state: CodexPolicyState,
   selected: string,

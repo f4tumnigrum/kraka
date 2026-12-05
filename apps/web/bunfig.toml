@@ -1,0 +1,3 @@
+[serve.static]
+plugins = ["./tailwind-plugin.ts"]
+env = "KRAKA_WEB_*"

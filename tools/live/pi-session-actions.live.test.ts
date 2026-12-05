@@ -59,14 +59,12 @@ test("1. Model settings and imported branch (J-2.4, J-6.5)", async () => {
       changeModel: { kind: "native" },
       setModelOptions: { kind: "native" },
       forkAtRound: { kind: "native" },
-      // The rewind row itself says that the adapter branches and keeps the old file.
       rollbackRounds: {
         kind: "substitute",
         reason: expect.stringMatching(/forks before.*original branch and file are kept/),
       },
       startLogin: { kind: "unsupported" },
     });
-    // The second account root sees none of the first root's sessions.
     const listed = (instanceId: string) =>
       f.rpc(
         0,
@@ -87,7 +85,6 @@ test("1. Model settings and imported branch (J-2.4, J-6.5)", async () => {
       { projectId: f.projectId, source: row.source, expectedBinding: null },
       "nativeSessionImported",
     );
-    // Only the active branch is imported. The newer side branch stays out of the conversation.
     expect(imported).toMatchObject({ imported: 6, skipped: 0 });
     expect(imported.continuation.choice).toEqual({
       kind: "nativeResume",
@@ -142,7 +139,6 @@ test("1. Model settings and imported branch (J-2.4, J-6.5)", async () => {
       return last;
     };
 
-    // Resume the verified file. The first input hangs under the active leaf a3, not under x2.
     const resume = await preview(piModels.chat, "turn Resumed answer.");
     if (resume.kind !== "resumeSession") throw Error(JSON.stringify(resume));
     await switched("resume", resume.id);
@@ -164,7 +160,6 @@ test("1. Model settings and imported branch (J-2.4, J-6.5)", async () => {
       currentBinding: { nativeSessionId: f.source.id, epoch: 1 },
     });
 
-    // Change provider and model with a level that model offers.
     const reasoner = { id: piModels.reasoner, options: { thinkingLevel: "high" } };
     const change = await preview(reasoner, "turn Reasoned answer.");
     expect(change).toMatchObject({ kind: "changeModel", effectiveAt: "now" });
@@ -188,14 +183,12 @@ test("1. Model settings and imported branch (J-2.4, J-6.5)", async () => {
     expect(f.frames("set_thinking_level")).toMatchObject([{ level: "high" }]);
     expect(f.entries(f.source.file).filter((e) => e.type === "model_change")).toHaveLength(1);
 
-    // A level this model does not offer: the model stays, the level is not taken.
     const unavailable = { id: piModels.reasoner, options: { thinkingLevel: "medium" } };
     const partial = await preview(unavailable, "turn Never sent.");
     expect(partial).toMatchObject({ kind: "changeModel" });
     const held = binding(f, threadId);
     const since = f.signals.items.length;
     await switched("level", partial.id);
-    // The process that tried the change has ended. Its readback was stored before it closed.
     await f.step("stdinClosed", since);
     expect(await transition("level")).toMatchObject({
       kind: "changeModel",
@@ -214,7 +207,6 @@ test("1. Model settings and imported branch (J-2.4, J-6.5)", async () => {
       "turn Reasoned answer.",
     ]);
 
-    // Each step is charged to the model its own message names, with Pi's estimated price.
     const usage = await f.rpc(0, "thread.readUsage", { threadId }, "threadUsage");
     expect(usage.buckets).toEqual(
       expect.arrayContaining([
@@ -230,7 +222,6 @@ test("1. Model settings and imported branch (J-2.4, J-6.5)", async () => {
       ]),
     );
 
-    // Fork at the first round. Keeping it whole means forking before the second round's entry.
     const secondEntry = round(w, second.id).phase.receipt?.itemId;
     const { fork: forked } = await f.rpc(
       0,
@@ -262,10 +253,8 @@ test("1. Model settings and imported branch (J-2.4, J-6.5)", async () => {
     expect(childEntries).toContain(receipt.itemId);
     expect(childEntries).not.toContain(secondEntry);
     expect(childEntries).toContain(round(child, input.roundId).phase.receipt?.itemId);
-    // The source thread still points at its own session.
     expect(binding(f, threadId)).toEqual(held);
 
-    // Rewind the second round. The RPC adapter forks before its user entry into a new file.
     const root = f.store.db
       .query<{ directory: string; generation: string }, [string]>(
         "SELECT json_extract(data,'$.directory.directoryId') directory, json_extract(data,'$.directory.generation') generation FROM threads WHERE id=?",
@@ -294,7 +283,6 @@ test("1. Model settings and imported branch (J-2.4, J-6.5)", async () => {
     const forkAt = f.signals.items.length;
     await f.rpc(0, "checkpoint.rollbackDialogue", target, "checkpointRollback", command("rewind"));
     const fork = await f.step("forkRead", forkAt);
-    // The file, the leaf and the first removed user entry the substitute used.
     expect(fork).toMatchObject({
       session: f.source.id,
       file: f.source.file,
@@ -316,12 +304,10 @@ test("1. Model settings and imported branch (J-2.4, J-6.5)", async () => {
         )
       ).progress;
     expect((await progress("dialogue")).dialogue).toMatchObject({ kind: "succeeded" });
-    // Restoring files stays a separate action. This rewind did not ask for it.
     expect((await progress("files")).files).toEqual({ kind: "notRequested" });
     const moved = binding(f, threadId);
     expect(moved.nativeSessionId).not.toBe(held.nativeSessionId);
     expect(f.frames("fork")).toMatchObject([{ entryId: secondEntry }, { entryId: secondEntry }]);
-    // The source file kept every entry, including the rewound round and the side branch.
     expect(readFileSync(f.source.file, "utf8")).toBe(sourceBytes);
     expect(f.entries(f.source.file).map((e) => e.id)).toEqual(
       expect.arrayContaining(["x1", "x2", receipt.itemId, settledSecond.phase.receipt?.itemId]),
@@ -333,7 +319,6 @@ test("1. Model settings and imported branch (J-2.4, J-6.5)", async () => {
   } finally {
     ledger = await f.close();
   }
-  // One fork for the forked thread and one for the rewind, each written once by its own process.
   expect(ledger.filter((r) => r.event === "nativeWrite")).toMatchObject([
     { action: "fork", count: 1 },
     { action: "fork", count: 1 },
@@ -367,11 +352,8 @@ test("2. Reopening a file cannot revive its approval (S-EXEC-024)", async () => 
     const [child] = f.rows().filter((r) => r.event === "uiRequest");
     if (!child) throw Error("Missing native approval");
 
-    // The daemon and its Pi child stop while the approval is still open.
     await f.restart();
-    // The second device opens the thread for the first time, from the restarted daemon.
     w = await f.watch(threadId, 1);
-    // The reopened file cannot speak for the dead process: its round ends with an unknown outcome.
     await w.until(
       () =>
         w.rounds().some((r) => r.id === started.roundId && r.attempt.phase.kind === "endedEarly"),
@@ -383,7 +365,6 @@ test("2. Reopening a file cannot revive its approval (S-EXEC-024)", async () => 
       root: { sessionId: old.nativeSessionId, id: `weak:pi:1:${started.attemptId}` },
     });
 
-    // The same session file is reopened under a fresh epoch.
     const next = await f.rpc(
       0,
       "input.send",
@@ -400,7 +381,6 @@ test("2. Reopening a file cannot revive its approval (S-EXEC-024)", async () => 
     );
     expect(launches.at(-1)?.pid).not.toBe(child.pid);
 
-    // The cached host request names a callback that died with the old process.
     const late = await f.receipt(0, "todo.decide", {
       threadId,
       todoRequestId: cached.id,
@@ -414,7 +394,6 @@ test("2. Reopening a file cannot revive its approval (S-EXEC-024)", async () => 
   } finally {
     ledger = await f.close();
   }
-  // No process, old or new, was ever sent a reply to that callback.
   expect(ledger.filter((r) => r.frame?.type === "extension_ui_response")).toEqual([]);
   expect(ledger.filter((r) => r.frame?.type === "prompt")).toHaveLength(2);
 }, 180_000);
@@ -465,13 +444,11 @@ test("3. Manual compact and a fresh file (S-THREAD-029)", async () => {
     expect(f.frames("compact")).toMatchObject([
       { customInstructions: "Retain the agreed ribbon color." },
     ]);
-    // Neither proof arrives within the command deadline. Pi already stored its summary entry.
     await seen(compact.deliveryId, "unknown");
     expect(second.operation(compact.deliveryId)).toMatchObject({
       version: "2",
       state: { kind: "unknown", acceptedAt: compact.state.acceptedAt },
     });
-    // The manual reply arrives late and twice, next to an unrelated automatic summary.
     f.release("compactReply", { times: 2 });
     await seen(compact.deliveryId, "completed");
     const completed = second.operation(compact.deliveryId);
@@ -490,17 +467,14 @@ test("3. Manual compact and a fresh file (S-THREAD-029)", async () => {
     });
     f.release("compactEvent", { automatic: true });
     await f.step("compactEventWritten");
-    // The round ends after those frames on the same pipe, so they were read before it.
     f.release("turnHeld");
     await finished(w, started.roundId, "the first round to finish");
     await finished(second, started.roundId, "the first round on the second client");
     expect(second.operation(compact.deliveryId)).toEqual(completed);
     expect(w.operation(compact.deliveryId)).toEqual(completed);
-    // The same command reads its first receipt. Nothing was compacted twice.
     expect(await f.receipt(0, "thread.compact", sent, command("compact"))).toEqual(receipt);
     expect(f.frames("compact")).toHaveLength(1);
 
-    // Clear. The fresh binding is held just before its conditional write.
     const reached = Promise.withResolvers<string>(),
       gate = Promise.withResolvers<void>();
     f.store.services.context.bindingCommitHeld = async (deliveryId) => {
@@ -512,7 +486,6 @@ test("3. Manual compact and a fresh file (S-THREAD-029)", async () => {
     expect(clear).toMatchObject({ action: "clear", version: "1", state: { kind: "accepted" } });
     expect(clear.deliveryId).not.toBe(compact.deliveryId);
     expect(await reached.promise).toBe(clear.deliveryId);
-    // Pi already answered with an uncancelled reset and reports a new, empty session.
     const [reset] = f.rows().filter((r) => r.event === "sessionSwitched");
     if (!reset) throw Error("Missing native reset");
     expect(reset).toMatchObject({ leaf: null });
@@ -531,7 +504,6 @@ test("3. Manual compact and a fresh file (S-THREAD-029)", async () => {
     expect(String(fresh.nativeSessionId)).toBe(String(reset.session));
     expect(fresh.epoch).toBe(original.epoch + 1);
 
-    // The next round runs on the empty session, in the same directory.
     const next = await f.rpc(
       0,
       "input.send",
@@ -547,16 +519,13 @@ test("3. Manual compact and a fresh file (S-THREAD-029)", async () => {
       cwd: f.project,
       args: expect.arrayContaining(["--session", String(reset.session)]),
     });
-    // Its native input holds only the new turn. The old conversation stays in its own file.
     const file = (id: unknown) => f.sessionFile(f.roots.first.sessions, String(id));
     expect(f.entries(file(reset.session)).map((e) => e.type)).toEqual(["message", "message"]);
     expect(readFileSync(file(reset.session), "utf8")).not.toContain("jade");
     expect(readFileSync(file(original.nativeSessionId), "utf8")).toContain("jade");
-    // The host still reads the earlier round and its message.
     expect(w.rounds().map((r) => r.id)).toEqual([started.roundId, next.roundId]);
     expect(readFileSync(file(reset.session), "utf8")).not.toContain("jade");
 
-    // Pi calls a thread tool through the trusted extension. The adapter signs it for this attempt.
     const call = crypto.randomUUID();
     const toolAt = f.signals.items.length;
     const tooled = await f.rpc(
@@ -572,7 +541,6 @@ test("3. Manual compact and a fresh file (S-THREAD-029)", async () => {
     );
     const answered = await f.step("toolResult", toolAt);
     expect(answered).toMatchObject({ tool: "kraka_tool" });
-    // The tool listener's own receipt, under the command ID Pi chose.
     expect(JSON.parse(String(answered.text))).toMatchObject({ kind: "accepted", commandId: call });
     await finished(w, tooled.roundId, "the round that called a tool");
     const messages = f.store.db

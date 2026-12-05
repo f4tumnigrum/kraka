@@ -2,6 +2,7 @@ import { ContextOperationSchema, canonicalJson, type ContextOperation } from "@k
 import { decodeJournalRow, encodeJournalRow } from "./journal-row";
 import { markStartupDetail } from "../store/writer-startup-timing";
 import { ListIndex } from "./list-index";
+import { wakeSnoozedThreads } from "./snooze-wake";
 import type { ListScope } from "./list-pass";
 import type { TodoRequest, Round, SyncPosition } from "@kraka/protocol";
 import type { Database } from "bun:sqlite";
@@ -27,6 +28,16 @@ import {
   keyString,
   rowKey,
   roundForProtocol,
+  captureForProtocol,
+  messageForProtocol,
+  todoRequestForProtocol,
+  toolActivityForProtocol,
+  sendsTimelineItem,
+  TIMELINE_DETAIL_MINOR,
+  TOOL_FACTS_MINOR,
+  CHANGE_LINES_MINOR,
+  CHILD_CONTROL_MINOR,
+  USAGE_CONTEXT_MINOR,
   type HistoryPage,
   type HistoryRow,
   type ObjectKey,
@@ -243,17 +254,19 @@ export class ThreadJournal {
     if (changed) this.notify();
   }
   record(
-    rows: readonly HistoryRow[],
+    changed: readonly HistoryRow[],
     extras: {
       removed?: readonly { source: ThreadId; key: ObjectKey; version: string }[];
       returns?: readonly TextReturnedEvent[];
       childTransfer?: ChildResultTransfer;
       context?: ContextOperation;
       captureThread?: ThreadId;
+      round?: string;
       activity?: { item: ToolActivityHistoryItem; round: string | null };
     } = {},
   ) {
     if (!this.db.inTransaction) throw Error("Sync index must share the object write transaction");
+    const rows = wakeSnoozedThreads(this.db, changed);
     if (
       !extras.childTransfer &&
       !extras.context &&
@@ -284,7 +297,9 @@ export class ThreadJournal {
           ? row.value.id
           : "roundId" in row.value
             ? row.value.roundId
-            : null;
+            : row.objectType === "timelineItem"
+              ? (extras.round ?? null)
+              : null;
       put.run(
         source,
         keyString(rowKey(row)),
@@ -393,9 +408,27 @@ export class ThreadJournal {
             .get(source.id);
         const stored = latest && this.activityTransfer(event.threadId, id, latest.version);
         const previous = stored ? { item: stored.item, body: this.activityBody(stored) } : null;
+        const parent =
+          source || event.parentCallId === undefined
+            ? undefined
+            : this.db
+                .query<{ item_id: string }, [string, string, string, number, string, string]>(
+                  "SELECT item_id FROM tool_activity_sources WHERE thread_id=? AND instance_id=? AND session_id=? AND epoch=? AND call_id=? AND attempt_id=?",
+                )
+                .get(
+                  event.threadId,
+                  event.instanceId,
+                  event.nativeSessionId,
+                  event.epoch,
+                  event.parentCallId,
+                  event.attemptId,
+                );
         const next = evolveToolActivity(previous, event, {
           id,
           createdPosition: this.nextPosition(),
+          ...(event.parentCallId === undefined
+            ? {}
+            : { parentItemId: parent ? v.parse(TimelineItemIdSchema, parent.item_id) : null }),
         });
 
         if (!next.changed) return "unchanged";
@@ -424,6 +457,18 @@ export class ThreadJournal {
     if (changed) this.notify();
     return result;
   }
+  timelineItem(threadId: ThreadId, id: TimelineItemId) {
+    const saved = this.db
+      .query<{ payload: string | null }, [string, string]>(
+        "SELECT payload FROM sync_rows WHERE source=? AND key=?",
+      )
+      .get(threadId, keyString({ objectType: "timelineItem", threadId, id }));
+    if (!saved?.payload) return null;
+    const payload: unknown = JSON.parse(saved.payload);
+    if (typeof payload === "string") return null;
+    const row = decodeJournalRow(payload);
+    return row.objectType === "timelineItem" ? row.value : null;
+  }
   recordUnattributedToolChange(event: {
     itemId?: string;
     threadId: ThreadId;
@@ -440,8 +485,13 @@ export class ThreadJournal {
       JSON.stringify(event),
     ]);
   }
-  activityTransfer(threadId: ThreadId, itemId: TimelineItemId, version: string) {
-    return this.activities.transfer(threadId, itemId, version);
+  activityTransfer(
+    threadId: ThreadId,
+    itemId: TimelineItemId,
+    version: string,
+    protocolMinor?: number,
+  ) {
+    return this.activities.transfer(threadId, itemId, version, protocolMinor);
   }
   activityBody(stored: StoredToolActivityVersion) {
     const bytes = stored.read(0, stored.reference.byteLength);
@@ -453,6 +503,7 @@ export class ThreadJournal {
     actor: PrincipalId,
     canRead: (id: ThreadId) => boolean,
     canAnswer: (todo: TodoRequest) => boolean,
+    shapeVersion: 2 | 3 | 4 = 2,
   ) {
     return this.db.transaction(() => {
       const meta = this.meta();
@@ -462,7 +513,7 @@ export class ThreadJournal {
         databaseGeneration: meta.generation,
         visibilityGeneration: visibility,
         scope,
-        shapeVersion: 2,
+        shapeVersion,
         through: meta.head,
       });
       return this.list.read(
@@ -606,7 +657,12 @@ export class ThreadJournal {
         shapeVersion:
           (scope.protocolMinor >= 1 ? 3 : 1) +
           Number(scope.timelineItems) +
-          (scope.directoryDiff ? 4 : 0),
+          (scope.directoryDiff ? 4 : 0) +
+          (scope.protocolMinor >= TIMELINE_DETAIL_MINOR ? 8 : 0) +
+          (scope.protocolMinor >= CHANGE_LINES_MINOR ? 16 : 0) +
+          (scope.protocolMinor >= TOOL_FACTS_MINOR ? 32 : 0) +
+          (scope.protocolMinor >= CHILD_CONTROL_MINOR ? 64 : 0) +
+          (scope.protocolMinor >= USAGE_CONTEXT_MINOR ? 128 : 0),
         through: meta.head,
       });
       const result: ThreadReadView = {
@@ -646,15 +702,25 @@ export class ThreadJournal {
             });
           } else {
             const payload: unknown = JSON.parse(data.payload);
-            const row =
+            const activity =
               typeof payload === "string"
-                ? {
-                    objectType: "timelineItem" as const,
-                    value: this.activities.summary(source, payload, data.version),
-                  }
-                : decodeJournalRow(payload);
+                ? this.activities.summary(source, payload, data.version)
+                : null;
+            if (activity && !sendsTimelineItem(activity, scope.protocolMinor)) continue;
+            const row = activity
+              ? {
+                  objectType: "timelineItem" as const,
+                  value: toolActivityForProtocol(activity, scope.protocolMinor),
+                }
+              : decodeJournalRow(payload);
             if (row.objectType === "round")
               row.value = roundForProtocol(row.value, scope.protocolMinor);
+            if (row.objectType === "message")
+              row.value = messageForProtocol(row.value, scope.protocolMinor);
+            if (row.objectType === "todoRequest")
+              row.value = todoRequestForProtocol(row.value, scope.protocolMinor);
+            if (row.objectType === "checkpointCapture")
+              row.value = captureForProtocol(row.value, scope.protocolMinor);
             if (
               row.objectType === "checkpointCapture" &&
               !scope.directoryDiff &&
@@ -715,7 +781,6 @@ export class ThreadJournal {
     visibility: string,
     principal: string,
     anchor: HistoryPage["anchor"] | null,
-    /** A located source. The fresh page is the bounded window that holds this creation position. */
     around?: Bound,
   ): HistoryPage | null {
     return this.db.transaction(() => {
@@ -786,7 +851,6 @@ export class ThreadJournal {
       }
       let rest = entries.slice(boundedEntries(entries).length);
       if (around) {
-        // Entries run newest first. Start a few entries above the source and keep it inside the window.
         const found = entries.findIndex((item) => orderBounded(item, around) <= 0);
         const at = found < 0 ? Math.max(entries.length - 1, 0) : found;
         let lead = Math.min(at, 20);

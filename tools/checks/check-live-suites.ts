@@ -3,18 +3,6 @@ import { join, resolve } from "node:path";
 import { repositoryRoot } from "../fixtures/shared/repository";
 import { liveDeclarations, liveSuites, ordinarySuites } from "../live/live-cases";
 
-// Holds the workflows and the live suites to each other:
-// - every repository path a workflow or composite action writes out exists;
-// - every live suite states a declaration that can be read;
-// - every live suite is run exactly one way: discovered by run-live, or named in a
-//   `run-live.ts suite <file>` command of a workflow, of a composite action, or of an entry
-//   script under tools/live/ that one of them calls.
-//   A suite neither discovered nor named would never run in CI, and nothing else would say so.
-// - a `bun test` command that names no test file, and so runs the whole workspace, leaves every
-//   live suite out. Such a run would repeat the suites run-live verifies and load the named
-//   ones without what they need, and nothing would hold its outcome to a declaration.
-
-/** The repository paths written out in `text`: those that start with one of the root directories. */
 export function namedPaths(text: string, roots: readonly string[]): string[] {
   if (!roots.length) return [];
   const escaped = roots.map((root) => root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
@@ -24,16 +12,13 @@ export function namedPaths(text: string, roots: readonly string[]): string[] {
   return [...found];
 }
 
-/** The suites `text` hands to `run-live.ts suite`, in a command line or an argument list. */
 export function namedSuites(text: string): string[] {
   const call = /run-live\.ts["'\s,]+suite["'\s,]+(?:\.\/)?([\w./-]+\.live\.test\.ts)/g;
   return [...new Set(Array.from(text.matchAll(call), ([, suite]) => suite ?? ""))];
 }
 
-/** What a whole-workspace run passes to leave the live suites out. */
 export const withoutLiveSuites = '--path-ignore-patterns "**/*.live.test.ts"';
 
-/** The `bun test` commands in `text` that name no test file and do not leave the live suites out. */
 export function workspaceRunsWithLiveSuites(text: string): string[] {
   return text
     .split(/\r?\n/)
@@ -81,7 +66,6 @@ export async function checkLiveSuites(rootDirectory: string): Promise<string[]> 
           violations.push(`${caller} names ${path}, which matches no file.`);
         continue;
       }
-      // An import inside `bun -e` is written without its extension.
       const found = (await kind(join(rootDirectory, path)))
         ? path
         : (await kind(join(rootDirectory, path + ".ts")))

@@ -127,7 +127,6 @@ test("the branch step's preflight names the branch to create, not the one checke
     const read = () =>
       readPublicationPreflight({ lease: checkout, step: "branch", request, intent });
 
-    // The checkout is still on main; the reading is about the ref this step will create.
     expect(git(repo, "symbolic-ref", "HEAD")).toBe("refs/heads/main");
     expect(await read()).toEqual({
       step: "branch",
@@ -136,7 +135,6 @@ test("the branch step's preflight names the branch to create, not the one checke
       expectedBranchAbsent: true,
       checkoutParent: head,
     });
-    // Once the ref exists the reading still names it, and says it is no longer absent.
     git(repo, "branch", "feature/new");
     expect(await read()).toMatchObject({ branch: request.source, expectedBranchAbsent: false });
   } finally {

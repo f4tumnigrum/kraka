@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" color-interpolation="sRGB">
+  <!-- A 12px bevel sampled from 1 - smoothstep(t). Each axis tapers to neutral gray. -->
+  <defs>
+    <linearGradient id="left" gradientUnits="userSpaceOnUse" x2="12" y2="0">
+      <stop stop-color="#ff8000"/>
+      <stop offset=".25" stop-color="#eb8000"/>
+      <stop offset=".5" stop-color="#c08000"/>
+      <stop offset=".75" stop-color="#948000"/>
+      <stop offset="1" stop-color="#808000"/>
+    </linearGradient>
+    <linearGradient id="right" gradientUnits="userSpaceOnUse" x2="12" y2="0">
+      <stop stop-color="#008000"/>
+      <stop offset=".25" stop-color="#148000"/>
+      <stop offset=".5" stop-color="#408000"/>
+      <stop offset=".75" stop-color="#6c8000"/>
+      <stop offset="1" stop-color="#808000"/>
+    </linearGradient>
+    <linearGradient id="top" gradientUnits="userSpaceOnUse" x2="0" y2="12">
+      <stop stop-color="#80ff00"/>
+      <stop offset=".25" stop-color="#80eb00"/>
+      <stop offset=".5" stop-color="#80c000"/>
+      <stop offset=".75" stop-color="#809400"/>
+      <stop offset="1" stop-color="#808000"/>
+    </linearGradient>
+    <linearGradient id="bottom" gradientUnits="userSpaceOnUse" x2="0" y2="12">
+      <stop stop-color="#800000"/>
+      <stop offset=".25" stop-color="#801400"/>
+      <stop offset=".5" stop-color="#804000"/>
+      <stop offset=".75" stop-color="#806c00"/>
+      <stop offset="1" stop-color="#808000"/>
+    </linearGradient>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#left)"/>
+  <svg x="100%" width="50%" height="100%" overflow="visible">
+    <rect width="100%" height="100%" transform="scale(-1 1)" fill="url(#right)"/>
+  </svg>
+  <!-- Averaging the axes puts both components in [64, 192], including at the corners. -->
+  <g opacity=".5">
+    <rect width="100%" height="100%" fill="url(#top)"/>
+    <svg y="100%" width="100%" height="50%" overflow="visible">
+      <rect width="100%" height="100%" transform="scale(1 -1)" fill="url(#bottom)"/>
+    </svg>
+  </g>
+</svg>

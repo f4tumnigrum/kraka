@@ -1,16 +1,25 @@
-import { QuotaSourceSchema } from "../account-usage";
+import { QuotaSourceSchema, ThreadContextSchema, ThreadUsageChangedSchema } from "../account-usage";
+import {
+  DeviceListChangedSchema,
+  DevicePairingChangedSchema,
+  ReachChangedSchema,
+} from "../device-admin";
 import { AppNoteReadSchema } from "../executor-tools";
 import { TextReturnedEventSchema } from "../handoffs";
 import { ContextOperationChangeSchema } from "../context-operations";
 import { ToolActivityDetailFrameSchema } from "../tool-activity";
 import {
   ExecutorSessionObservationSchema,
+  PlanHistoryItemSchema,
+  ReasoningHistoryItemSchema,
+  SessionSwitchHistoryItemSchema,
   ToolActivityHistoryItemSchema,
   TimelineItemSchema,
 } from "../timeline";
-import { ChildResultTransferSchema } from "../executor-tools";
+import { ThreadSessionSchema } from "../session-transitions";
+import { ChildOverviewSchema, ChildResultTransferSchema } from "../executor-tools";
 import { ThreadSummarySchema, ListCountsSchema } from "../thread-list";
-import { GitStatusSchema } from "../workspace";
+import { GitStatusChangedSchema, GitStatusSchema } from "../workspace";
 import { ForgeProgressSchema, ForgeHistorySchema } from "../forge";
 import { RollbackProgressSchema } from "../checkpoints";
 import {
@@ -30,11 +39,14 @@ import { ScheduledTasksChangedSchema } from "../scheduled-tasks";
 import { ListValueChangeSchema } from "./list-wire";
 import { AttentionFactsSchema } from "../attention";
 import {
+  AttemptIdSchema,
   ConnectionChallengeIdSchema,
   ConnectionIdSchema,
   ContentTransferIdSchema,
   HistoryAnchorIdSchema,
+  NativeItemIdSchema,
   ObjectVersionSchema,
+  RoundIdSchema,
   SubscriptionIdSchema,
   SyncCursorSchema,
   SyncPassIdSchema,
@@ -43,6 +55,7 @@ import {
 } from "../ids";
 import {
   CheckpointCaptureSchema,
+  DescendantRequestSchema,
   ObjectKeySchema,
   EnvironmentSchema,
   MessageSchema,
@@ -82,7 +95,6 @@ const dataStreamId = v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxVal
 const anyStreamId = v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(2_147_483_647));
 export const MAX_FRAME_PAYLOAD_BYTES = TRANSPORT_LIMITS.maxDataChunkBytes;
 
-/** The client compares identity.id with the locally stored environment identity before authenticating. */
 export const ServerHelloSchema = v.pipe(
   v.strictObject({
     kind: v.literal("server.hello"),
@@ -101,7 +113,6 @@ export const ServerHelloSchema = v.pipe(
 );
 export type ServerHello = v.InferOutput<typeof ServerHelloSchema>;
 
-/** Expected principal and signer come from the local registration. The version and feature set are negotiated on this connection. */
 export type AuthorizationExpectation = Pick<
   v.InferOutput<typeof SessionAuthorizedSchema>,
   "principal" | "signer" | "protocolVersion" | "features"
@@ -166,6 +177,23 @@ export const ControlMessageSchema = v.union([
     source: QuotaSourceSchema,
     version: safeCounter,
   }),
+  ThreadUsageChangedSchema,
+  v.pipe(
+    v.strictObject({ kind: v.literal("executor.listChanged") }),
+    v.description(
+      "Sent from protocol minor 12 to a session that may read executor.list after an instance was configured, enabled or disabled, signed in or out, or its capability snapshot changed. Read executor.list again.",
+    ),
+  ),
+  DeviceListChangedSchema,
+  DevicePairingChangedSchema,
+  ReachChangedSchema,
+  v.pipe(
+    v.strictObject({ kind: v.literal("project.listChanged") }),
+    v.description(
+      "Sent from protocol minor 12 after a project the session may view was added or changed, or the set of projects it may view changed. Read project.list again.",
+    ),
+  ),
+  GitStatusChangedSchema,
   TerminalGapSchema,
   v.strictObject({
     kind: v.literal("terminal.state"),
@@ -265,7 +293,40 @@ export const ObjectChangeSchema = v.union([
     observation: ExecutorSessionObservationSchema,
   }),
   v.strictObject({ kind: v.literal("tool.activity"), item: ToolActivityHistoryItemSchema }),
+  v.strictObject({ kind: v.literal("timeline.reasoning"), item: ReasoningHistoryItemSchema }),
+  v.strictObject({ kind: v.literal("timeline.plan"), item: PlanHistoryItemSchema }),
+  v.pipe(
+    v.strictObject({
+      kind: v.literal("timeline.sessionSwitch"),
+      item: SessionSwitchHistoryItemSchema,
+    }),
+    v.description("Sent in a thread subscription from protocol minor 11."),
+  ),
   v.strictObject({ kind: v.literal("child.resultTransfer"), transfer: ChildResultTransferSchema }),
+  v.pipe(
+    v.strictObject({ kind: v.literal("child.overview"), overview: ChildOverviewSchema }),
+    v.description(
+      "Sent in a thread subscription from protocol minor 9. A replacing pass carries every delegated child of the thread; a merging pass carries the ones that changed.",
+    ),
+  ),
+  v.pipe(
+    v.strictObject({ kind: v.literal("descendant.request"), request: DescendantRequestSchema }),
+    v.description(
+      "Sent in a thread subscription from protocol minor 9. A replacing pass carries every open request of the thread's delegated descendants; a merging pass carries each one that opened, changed or was settled.",
+    ),
+  ),
+  v.pipe(
+    v.strictObject({ kind: v.literal("thread.context"), context: ThreadContextSchema }),
+    v.description(
+      "Sent in a thread subscription from protocol minor 10. A replacing pass carries the thread's context state when one is known; a merging pass carries it when it changed.",
+    ),
+  ),
+  v.pipe(
+    v.strictObject({ kind: v.literal("thread.session"), session: ThreadSessionSchema }),
+    v.description(
+      "Sent in a thread subscription from protocol minor 11. A replacing pass carries the thread's session binding when it has one; a merging pass carries it when it changed.",
+    ),
+  ),
   v.strictObject({ kind: v.literal("app.noteRead"), observation: AppNoteReadSchema }),
   v.strictObject({ kind: v.literal("thread.summary"), summary: ThreadSummarySchema }),
   v.strictObject({ kind: v.literal("list.counts"), counts: ListCountsSchema }),
@@ -310,7 +371,7 @@ const listPage = v.strictObject({
   ...fullPage.entries,
   through: v.strictObject({
     ...SyncCursorSchema.entries,
-    shapeVersion: v.literal(2),
+    shapeVersion: v.picklist([2, 3, 4]),
     scope: SyncCursorSchema.entries.scope.options[0],
   }),
   changes: v.array(v.union([ListValueChangeSchema, ObjectChangeSchema])),
@@ -338,7 +399,6 @@ export const HistoryPageSchema = v.strictObject({
 });
 export type HistoryPage = v.InferOutput<typeof HistoryPageSchema>;
 
-/** A page is staged independently. Only a subsequently installed, sealed batch advances the cursor. */
 export function readSubscriptionPage(
   raw: unknown,
   installed: v.InferOutput<typeof SyncCursorSchema> | null,
@@ -349,7 +409,6 @@ export function readSubscriptionPage(
     : { kind: "gap" as const, installed };
 }
 
-/** The following WebSocket binary payload is exactly byteLength raw bytes. */
 export const ContentChunkHeaderSchema = v.pipe(
   v.strictObject({
     kind: v.literal("content.chunk"),
@@ -369,12 +428,20 @@ export const ContentChunkHeaderSchema = v.pipe(
 );
 export type ContentChunkHeader = v.InferOutput<typeof ContentChunkHeaderSchema>;
 
-const positiveFrameLength = v.pipe(
-  v.number(),
-  v.safeInteger(),
-  v.minValue(1),
-  v.maxValue(TRANSPORT_LIMITS.maxDataChunkBytes),
-);
+export const RoundLiveFrameSchema = v.strictObject({
+  kind: v.literal("round.live"),
+  subscriptionId: SubscriptionIdSchema,
+  threadId: ThreadIdSchema,
+  roundId: RoundIdSchema,
+  attemptId: AttemptIdSchema,
+  itemId: NativeItemIdSchema,
+  role: v.picklist(["assistant", "reasoning"]),
+  offset: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+  text: v.string(),
+  final: v.boolean(),
+});
+export type RoundLiveFrame = v.InferOutput<typeof RoundLiveFrameSchema>;
+
 export const DataMessageSchema = v.union([
   v.strictObject({
     kind: v.literal("git.status"),
@@ -387,6 +454,7 @@ export const DataMessageSchema = v.union([
   SubscriptionPageSchema,
   HistoryPageSchema,
   ToolActivityDetailFrameSchema,
+  RoundLiveFrameSchema,
   ContentChunkHeaderSchema,
 ]);
 export type DataMessage = v.InferOutput<typeof DataMessageSchema>;
@@ -443,7 +511,6 @@ export function isValidFlowWindow(window: FlowWindow): boolean {
   return window.consumedBytes <= window.limitBytes;
 }
 
-/** Called after parsing the JSON frame header; only binary content frames carry a separate payload. */
 export function readBinaryContent(
   header: TransportFrameHeader,
   payload: Uint8Array,
@@ -469,6 +536,7 @@ export const TransportSchema = {
   ObjectChange: ObjectChangeSchema,
   SubscriptionPage: SubscriptionPageSchema,
   HistoryPage: HistoryPageSchema,
+  RoundLiveFrame: RoundLiveFrameSchema,
   ContentChunkHeader: ContentChunkHeaderSchema,
   DataMessage: DataMessageSchema,
   FlowWindow: FlowWindowSchema,

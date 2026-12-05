@@ -16,19 +16,16 @@ import type { GitHubAccountContext, GitHubResponse, GitHubTextTail } from "./for
 import type { HistoryEvidence } from "./forge-history";
 
 type Failed = Extract<GitHubResponse, { kind: "failed" }>;
-/** The account is limited. Nothing from this read is used, and no failure is counted. */
 export class ForgeWatchLimited extends Error {
   constructor(readonly retryAt: number | null) {
     super("rateLimited");
   }
 }
-/** The read produced nothing usable. The watch counts it as one ordinary failure. */
 export class ForgeWatchReadFailure extends Error {
   constructor(readonly reason: ForgeUnavailableReason) {
     super(reason);
   }
 }
-/** What the wake message says about one event beyond its wire form. All of it is external data. */
 export type EventDetail = {
   name?: string;
   runId?: string;
@@ -38,7 +35,6 @@ export type EventDetail = {
   excerpt?: string;
 };
 export type WatchEvent = { event: ForgeHistoryEvent; detail: EventDetail };
-/** `retainedFrom` is the earliest instant the listing still proves. */
 export type SourceRead = { source: ForgeHistorySource; events: WatchEvent[]; evidence: Evidence };
 type Evidence =
   | { kind: "interrupted"; reason: string }
@@ -47,7 +43,6 @@ export const historyEvidence = (evidence: Evidence, through: number): HistoryEvi
   evidence.kind === "history" ? { ...evidence, retainedThrough: through } : evidence;
 
 export const WATCH_PAGE = 100;
-/** Pages read from one listing before it is reported as not read to its end. */
 export const WATCH_PAGES = 20;
 const id = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 const time = v.pipe(
@@ -59,7 +54,6 @@ const time = v.pipe(
 const user = v.nullish(v.object({ id, login: v.string() }));
 const repositoryPath = ({ remote }: GitHubAccountContext) =>
   `/repos/${remote.owner}/${remote.repository}`;
-/** A permission or shape problem leaves one listing unread. Anything else fails the whole read. */
 const unanswered: readonly ForgeUnavailableReason[] = [
   "forbidden",
   "notVisible",
@@ -69,13 +63,8 @@ function refuse(failure: Failed): never {
   if (failure.reason === "rateLimited") throw new ForgeWatchLimited(failure.retryAt ?? null);
   throw new ForgeWatchReadFailure(failure.reason);
 }
-/** Called after each answered page, so a test can hold a read between its return and its use. */
 export type PageWitness = (page: { path: string; rows: number }) => Promise<void> | void;
 type Listing<T> = { rows: T[]; stopped: string | null; total: number | null };
-/**
- * Reads a listing to its end. A page that cannot be read after an earlier page was, or that the
- * account may not see, stops the listing and keeps the rows already read.
- */
 async function listing<S extends v.GenericSchema>(
   context: GitHubAccountContext,
   path: string,
@@ -104,7 +93,6 @@ async function listing<S extends v.GenericSchema>(
   }
   return { rows: pages, stopped: "incompletePages", total };
 }
-/** One evidence value for several listings: the first interruption, else unread pages, else history. */
 function combine(listings: readonly Listing<unknown>[], retainedFrom: number): Evidence {
   const stopped = listings.find((l) => l.stopped !== null && l.stopped !== "incompletePages");
   if (stopped?.stopped) return { kind: "interrupted", reason: stopped.stopped };
@@ -114,7 +102,6 @@ function combine(listings: readonly Listing<unknown>[], retainedFrom: number): E
     nextPage: listings.some((l) => l.stopped !== null) ? "more" : null,
   };
 }
-/** The platform gives these items no immutable version, so their normalized content is one. */
 const contentVersion = (content: unknown) =>
   createHash("sha256").update(canonicalJson(content)).digest("hex").slice(0, 32);
 
@@ -133,7 +120,6 @@ const pullRow = v.object({
   head: v.object({ sha: GitObjectIdSchema }),
   base: v.object({ repo: v.object({ id }) }),
 });
-/** The pull request as it is now. A current value proves nothing about the time before it. */
 export async function readWatchSample(
   context: GitHubAccountContext,
   number: number,
@@ -241,15 +227,9 @@ function checkRun(row: CheckRunRow, attempt: number | null): ForgeCheckRun {
 export type HeadChecks = {
   read: SourceRead;
   runs: ForgeCheckRun[];
-  /** The platform started a workflow for this head and lists no check for it yet. */
   promised: boolean;
-  /** A digest of the first pages. Null when they do not show every run. */
   fingerprint: string | null;
 };
-/**
- * Every run and status of one head, with each attempt. A rerun whose earlier attempt is no
- * longer listed moves `retainedFrom` to the first attempt still kept.
- */
 export async function readHeadChecks(
   context: GitHubAccountContext,
   headOid: GitObjectId,
@@ -301,7 +281,6 @@ export async function readHeadChecks(
     for (let attempt = 1; attempt <= workflow.run_attempt; attempt++)
       if (!present.has(attempt)) missing = attempt;
     if (missing === 0) continue;
-    // Attempts up to `missing` are gone. Only what the later attempts started is still proved.
     const later = kept.filter((job) => job.run_attempt > missing && job.started_at != null);
     retainedFrom = Math.max(
       retainedFrom,
@@ -402,12 +381,6 @@ const timelineRows = v.array(
   }),
 );
 const pullStates = { closed: "closed", merged: "merged", reopened: "open" } as const;
-/**
- * Reviews, closing, merging and reopening from the issue timeline. A row whose event is
- * `mergeable_state_changed` is the platform's own dated record of a conflict change: its
- * `mergeable_state` is `dirty` or `clean`. A host that publishes no such row leaves conflict
- * history unproved, and the caller reports that as a gap when the current state moved.
- */
 export async function readTimeline(
   context: GitHubAccountContext,
   number: number,
@@ -476,7 +449,6 @@ const commentRows = v.array(
   }),
 );
 export const WATCH_EXCERPT_CHARACTERS = 240;
-/** Conversation and inline review comments changed at or after `since`. The account's own are left out. */
 export async function readDiscussion(
   context: GitHubAccountContext,
   number: number,
@@ -513,7 +485,6 @@ export async function readDiscussion(
         },
         detail: {
           author: row.user?.login || "ghost",
-          // The marker line a review command ends its text with is not the commenter's text.
           excerpt: readForgeReviewBody(body).body.slice(0, WATCH_EXCERPT_CHARACTERS),
         },
       });
@@ -522,17 +493,14 @@ export async function readDiscussion(
   return { source: "discussion", events, evidence: combine(listings, since) };
 }
 
-/** The last 100 lines the platform still serves, within 64 KiB of UTF-8 text. */
 export function logTail(tail: GitHubTextTail) {
   const all = tail.text.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
-  // The first kept line of a cut download began before the cut.
   const whole = tail.omitted ? all.slice(1) : all;
   let omittedLines = tail.omitted || whole.length > FORGE_LOG_TAIL_LINES;
   let omittedBytes = tail.omitted;
   const lines = whole.slice(-FORGE_LOG_TAIL_LINES);
   while (lines.length && Buffer.byteLength(lines.join("\n")) > FORGE_LOG_TAIL_BYTES) {
     if (lines.length === 1) {
-      // One line longer than the cap keeps its end, cut on a character boundary.
       const bytes = Buffer.from(lines[0] ?? "");
       let start = bytes.length - FORGE_LOG_TAIL_BYTES;
       while (start < bytes.length && ((bytes[start] ?? 0) & 0xc0) === 0x80) start++;
@@ -546,7 +514,6 @@ export function logTail(tail: GitHubTextTail) {
   }
   return { text: lines.join("\n"), lines: lines.length, omittedLines, omittedBytes };
 }
-/** The log of one job. Null with a reason when the account cannot read it. */
 export async function readRunLog(
   context: GitHubAccountContext,
   runId: string,

@@ -5,6 +5,8 @@ import {
   ToolActivityContentSchema,
   ToolActivityHistoryItemSchema,
   ToolActivityReferenceSchema,
+  toolActivityForProtocol,
+  TOOL_FACTS_MINOR,
   keyString,
   rowKey,
   type ThreadId,
@@ -20,6 +22,11 @@ const sha = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).d
 const prefix = (item: ToolActivityHistoryItem) =>
   Buffer.from(`{"item":${JSON.stringify(item)},"body":`);
 const suffix = Buffer.from("}");
+function extraFields(body: ToolActivityBody) {
+  const { streams, sources } = body;
+  if (streams === undefined && sources === undefined) return null;
+  return Buffer.from("," + JSON.stringify({ streams, sources }).slice(1, -1));
+}
 
 type SourceEvent = Pick<
   ToolActivityEvent,
@@ -105,7 +112,10 @@ export class ToolActivityStorage {
         identity_id INTEGER NOT NULL,preview_id INTEGER NOT NULL,body_parts TEXT NOT NULL,
         body_size INTEGER NOT NULL,wire_digest BLOB NOT NULL,PRIMARY KEY(source,version)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS tool_activity_events(
-        source_key BLOB PRIMARY KEY,payload_digest BLOB NOT NULL) WITHOUT ROWID;`);
+        source_key BLOB PRIMARY KEY,payload_digest BLOB NOT NULL) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS tool_activity_extras(
+        source INTEGER NOT NULL,version TEXT NOT NULL,part_id INTEGER NOT NULL,
+        wire_digest BLOB NOT NULL,PRIMARY KEY(source,version)) WITHOUT ROWID;`);
     const storage = new ToolActivityStorage(db);
     if (legacy) storage.migrate();
     return storage;
@@ -122,7 +132,7 @@ export class ToolActivityStorage {
     );
   }
   recordEvent(event: ToolActivityEvent): "new" | "unchanged" | "conflict" {
-    const { at: _at, ...fact } = event;
+    const { at: _at, tool: _tool, facts: _facts, parentCallId: _parent, ...fact } = event;
     const key = sourceKey(event),
       digest = sha(JSON.stringify(fact));
     const previous = this.db
@@ -136,6 +146,7 @@ export class ToolActivityStorage {
   }
   save(call: number, item: ToolActivityHistoryItem, body: ToolActivityBody) {
     const { phase, inputSummary, outputSummary, version } = item;
+    const { tool, status, exitCode, changedFiles, endedAt, facts, parentItemId } = item;
     const identity = {
       sourceId: item.source.sourceId,
       eventId: item.source.eventId,
@@ -145,9 +156,24 @@ export class ToolActivityStorage {
     };
     const identityId = this.part(Buffer.from(JSON.stringify(identity)));
     const previewId = this.part(
-      Buffer.from(JSON.stringify({ phase, inputSummary, outputSummary })),
+      Buffer.from(
+        JSON.stringify({
+          phase,
+          inputSummary,
+          outputSummary,
+          tool,
+          status,
+          exitCode,
+          changedFiles,
+          endedAt,
+          facts,
+          parentItemId,
+        }),
+      ),
     );
-    const bytes = Buffer.from(JSON.stringify(body));
+    const { streams: _streams, sources: _sources, ...plain } = body;
+    const bytes = Buffer.from(JSON.stringify(plain));
+    const extra = extraFields(body);
     const ids: number[] = [];
     for (let start = 0; start < bytes.length; start += blockSize)
       ids.push(this.part(bytes.subarray(start, start + blockSize)));
@@ -161,6 +187,19 @@ export class ToolActivityStorage {
       bytes.length,
       digest,
     ]);
+    if (extra)
+      this.db.run("INSERT INTO tool_activity_extras VALUES(?,?,?,?)", [
+        call,
+        version,
+        this.part(extra),
+        createHash("sha256")
+          .update(prefix(item))
+          .update(bytes.subarray(0, -1))
+          .update(extra)
+          .update(suffix)
+          .update(suffix)
+          .digest(),
+      ]);
     return digest;
   }
   summary(threadId: ThreadId, itemId: string, version: string) {
@@ -174,29 +213,60 @@ export class ToolActivityStorage {
     threadId: ThreadId,
     itemId: TimelineItemId,
     version: string,
+    protocolMinor = Number.MAX_SAFE_INTEGER,
   ): StoredToolActivityVersion | null {
     const row = this.db
       .query<
-        SummaryParts & { body_parts: string; body_size: number; wire_digest: Uint8Array },
+        SummaryParts & {
+          body_parts: string;
+          body_size: number;
+          wire_digest: Uint8Array;
+          extra: Uint8Array | null;
+          extra_digest: Uint8Array | null;
+        },
         [string, string, string]
-      >(`SELECT ${fields},v.body_parts,v.body_size,v.wire_digest ${joins}`)
+      >(
+        `SELECT ${fields},v.body_parts,v.body_size,v.wire_digest,
+          (SELECT x.bytes FROM tool_activity_extras e JOIN tool_activity_parts x ON x.id=e.part_id
+            WHERE e.source=v.source AND e.version=v.version) extra,
+          (SELECT e.wire_digest FROM tool_activity_extras e
+            WHERE e.source=v.source AND e.version=v.version) extra_digest ${joins}`,
+      )
       .get(threadId, itemId, version);
     if (!row) return null;
-    const item = summaryFrom(row, version),
+    const saved = summaryFrom(row, version),
+      item = toolActivityForProtocol(saved, protocolMinor),
       head = prefix(item),
       ids = v.parse(manifestSchema, JSON.parse(row.body_parts));
-    const reference = v.parse(ToolActivityReferenceSchema, {
-      threadId,
-      itemId,
-      version,
-      byteLength: head.length + row.body_size + suffix.length,
-      sha256: Buffer.from(row.wire_digest).toString("hex"),
-    });
     if (ids.length !== Math.ceil(row.body_size / blockSize))
       throw Error("Incomplete activity body");
     const get = this.db.query<{ bytes: Uint8Array }, [number]>(
       "SELECT bytes FROM tool_activity_parts WHERE id=?",
     );
+    const extra = protocolMinor >= TOOL_FACTS_MINOR && row.extra ? Buffer.from(row.extra) : null,
+      bodyLength = extra ? row.body_size - 1 : row.body_size,
+      tail = extra ? Buffer.concat([extra, suffix, suffix]) : suffix,
+      stored = extra ? row.extra_digest : row.wire_digest;
+    if (!stored) throw Error("Missing activity body digest");
+    let digest = Buffer.from(stored);
+    if (!head.equals(prefix(saved))) {
+      const hash = createHash("sha256").update(head);
+      let hashed = 0;
+      for (const id of ids) {
+        const part = get.get(id);
+        if (!part) throw Error("Missing activity body block");
+        hash.update(part.bytes.subarray(0, bodyLength - hashed));
+        hashed += part.bytes.length;
+      }
+      digest = hash.update(tail).digest();
+    }
+    const reference = v.parse(ToolActivityReferenceSchema, {
+      threadId,
+      itemId,
+      version,
+      byteLength: head.length + bodyLength + tail.length,
+      sha256: digest.toString("hex"),
+    });
     let loaded: number | undefined,
       block: Uint8Array = new Uint8Array(0);
     return {
@@ -211,7 +281,7 @@ export class ToolActivityStorage {
             bodyOffset = offset - head.length;
           let bytes: Uint8Array;
           if (bodyOffset < 0) bytes = head.subarray(offset);
-          else if (bodyOffset === row.body_size) bytes = suffix;
+          else if (bodyOffset >= bodyLength) bytes = tail.subarray(bodyOffset - bodyLength);
           else {
             const id = ids[Math.floor(bodyOffset / blockSize)];
             if (id === undefined) throw Error("Invalid activity block");
@@ -221,7 +291,10 @@ export class ToolActivityStorage {
               block = part.bytes;
               loaded = id;
             }
-            bytes = block.subarray(bodyOffset % blockSize);
+            bytes = block.subarray(
+              bodyOffset % blockSize,
+              (bodyOffset % blockSize) + bodyLength - bodyOffset,
+            );
           }
           const take = bytes.subarray(0, length - written);
           if (!take.length) throw Error("Short activity body");

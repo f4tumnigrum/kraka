@@ -56,12 +56,7 @@ export function observeNativeThread(options: {
   installed(record: InstalledThread): void;
   failed(error: Error): void;
   snapshot?(state: SessionSnapshot): void;
-  /** Sanitized trust and authentication details of the route, as the supervisor reported them. */
   diagnostic?(diagnostic: RouteDiagnostic): void;
-  /**
-   * Called at each dial of a host-owned transport such as an SSH forward. `closed` settles a socket
-   * that ended before its hello with what the host observed, for example a refused remote connect.
-   */
   transport?(): { closed(): Promise<"connectionRefused" | undefined> };
 }) {
   const { registration, route, threadId, store } = options;
@@ -70,7 +65,6 @@ export function observeNativeThread(options: {
   let currentInstallation: ThreadInstallation | undefined;
   let authorization: Extract<SessionSnapshot, { phase: "sendable" }>["authorization"] | undefined;
   let installedHead: SyncCursor | null = null;
-  // The answer to this connection's open request: accepted, or the reason the thread is unreadable.
   let openReceipt: "accepted" | { rejected: string } | null = null;
   const sockets = new Map<string, ThreadReplica>();
   const set = (s: SessionSnapshot) => {
@@ -372,7 +366,6 @@ export function observeNativeThread(options: {
     snapshot: () => phase,
     current: () =>
       !!active && phase.phase === "sendable" && currentInstallation?.state.status === "current",
-    /** What this session learned about its own right to read the thread, for link resolution. */
     authorization: () => ({
       receipt: openReceipt,
       permissions: currentInstallation?.state.permissions ?? [],

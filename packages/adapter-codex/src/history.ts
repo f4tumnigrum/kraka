@@ -52,7 +52,6 @@ function summary(raw: unknown, home: string | null): NativeDiscoveredSession | n
   return {
     nativeSessionId: t.id,
     directory: t.cwd,
-    // A persisted thread names its rollout file. Without one the account's history root is the source.
     historySource: t.path ?? home ?? "codex",
     title: t.name || t.preview || null,
     createdAt: unixSeconds(t.createdAt),
@@ -61,7 +60,6 @@ function summary(raw: unknown, home: string | null): NativeDiscoveredSession | n
 }
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value) ?? "");
 
-/** Reads thread metadata and turns from the selected account. It never starts a thread or a turn. */
 export async function discoverCodexHistory(
   launch: Launch,
   probe: CodexProbe,
@@ -131,7 +129,6 @@ export async function discoverCodexHistory(
       }
       for (const entry of parsed.output.items) {
         const decoded = v.safeParse(item, entry);
-        // Tool calls, reasoning and approvals are not visible conversation text.
         if (!decoded.success) continue;
         const value = decoded.output;
         if (value.type === "agentMessage") {

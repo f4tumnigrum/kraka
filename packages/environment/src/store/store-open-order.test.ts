@@ -10,9 +10,6 @@ import { openStore } from "../store-features/composition";
 import { openWriter } from "./writer";
 import * as registry from "../store-features/registry";
 
-// What opening the store does with its features, written down as it is: which hooks run, in
-// which order, on a fresh database, on one opened again, and on one still in the first format.
-
 type Hook = {
   order: number;
   run?: (...args: never[]) => unknown;
@@ -20,7 +17,6 @@ type Hook = {
 };
 type Feature = Partial<Record<"schema" | "services" | "initialize", Hook>>;
 
-/** Records every hook call of every registered feature, and each service a feature creates, until `stop` is called. */
 function recordHooks() {
   const calls: string[] = [];
   const created: string[] = [];
@@ -32,7 +28,6 @@ function recordHooks() {
       const method = kind === "services" ? "create" : "run";
       const original = hook[method] as (...args: unknown[]) => unknown;
       (hook as Record<string, unknown>)[method] = (...args: unknown[]) => {
-        // The journal creates sync_meta: a schema hook that sees it ran after the journal opened.
         const journal =
           kind === "schema" &&
           (args[0] as Database).query("SELECT 1 FROM sqlite_master WHERE name='sync_meta'").get();
@@ -171,7 +166,6 @@ const freshOrder = [
   ...services.map((name) => `services ${name}`),
   ...initialize.map((name) => `initialize ${name}`),
 ];
-// On a database opened before, the journal's tables already exist when the first hook runs.
 const reopenedOrder = [
   ...[...schemaBeforeJournal, ...schemaAfterJournal].map((name) => `schema after journal ${name}`),
   ...services.map((name) => `services ${name}`),
@@ -234,8 +228,6 @@ test(
       try {
         expect(calls).toEqual(freshOrder);
         expect(Object.keys(store.services)).toEqual(serviceNames);
-        // The services are merged by name, and a later one would replace an earlier one without a
-        // word. No two features create the same name: every created name is one of the store's.
         expect(created).toEqual(serviceNames);
         expect(new Set(created).size).toBe(created.length);
         expect(store.db.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
@@ -282,7 +274,6 @@ test(
   "a database in the first format is migrated in the open that finds it, and opens again unchanged",
   () =>
     withState((dir, open) => {
-      // The first format, as openStore itself writes it before the input-attempts step.
       const old = new Database(join(dir, "environment.sqlite"), { create: true, strict: true });
       old.exec(`
 CREATE TABLE header (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL);
@@ -300,14 +291,12 @@ CREATE INDEX unfinished ON deliveries(round) WHERE pending=1;
       old.close(true);
 
       const migrated = opened(open);
-      // The journal's tables are new in this open, so the hooks split around it as on a fresh one.
       expect(migrated.calls).toEqual(freshOrder);
       expect(migrated.store.db.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
       expect(header(migrated.store.db)).toEqual({
         format: 2,
         ledger: [{ id: "input-attempts", from: 1, to: 2 }],
       });
-      // The step rebuilds the table without the UNIQUE on round, and keeps its rows.
       expect(migrated.store.db.query("SELECT * FROM deliveries").all()).toEqual([
         { id: "delivery-kept", round: "round-kept", pending: 0, frozen: null },
       ]);

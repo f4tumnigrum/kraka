@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
 import {
   crossPackageExceptions,
   findBoundaryViolations,
   findCrossPackageImports,
+  findPlacementViolations,
   hasRuntimeTranslatorImport,
   loadWorkspacePackages,
   scanCrossPackageImports,
@@ -107,7 +107,7 @@ describe("workspace package boundaries", () => {
     ];
 
     expect(findBoundaryViolations(packages, clientRuntimeOptions)).toContain(
-      "@kraka/web-interface may depend only on @kraka/protocol and @kraka/client-runtime. Found @kraka/environment.",
+      "@kraka/web-interface may depend only on @kraka/protocol, @kraka/client-runtime and @kraka/interface-core. Found @kraka/environment.",
     );
   });
 
@@ -241,15 +241,20 @@ describe("workspace package boundaries", () => {
   });
 });
 
-test("only the browser host can compile with DOM and shared packages cannot import it", () => {
+test("only browser-only interface packages compile with DOM, and shared packages cannot import the browser host", () => {
   const host: WorkspacePackage = {
     name: "@kraka/browser-host",
     kraka: { kind: "library", role: "interface", runtime: ["browser"] },
     dependencies: { "@kraka/protocol": "workspace:*", "@kraka/client-runtime": "workspace:*" },
   };
-  const configs = { [host.name]: { lib: ["ES2022", "DOM"], types: [] } };
+  const page: WorkspacePackage = {
+    name: "@kraka/web",
+    kraka: { kind: "application", role: "interface", runtime: ["browser"] },
+  };
+  const dom = { lib: ["ES2022", "DOM"], types: [] };
+  const configs = { [host.name]: dom, [page.name]: dom };
   expect(
-    findBoundaryViolations([...validPackages, host], clientRuntimeOptions, {}, [], configs),
+    findBoundaryViolations([...validPackages, host, page], clientRuntimeOptions, {}, [], configs),
   ).toEqual([]);
   expect(
     findBoundaryViolations(
@@ -265,6 +270,124 @@ test("only the browser host can compile with DOM and shared packages cannot impo
       "@kraka/protocol": { lib: ["DOM"] },
     }),
   ).toContain("@kraka/protocol must compile without DOM libraries.");
+  const shared: WorkspacePackage = {
+    ...page,
+    kraka: { ...page.kraka, runtime: ["browser", "electron-main"] },
+  };
+  expect(
+    findBoundaryViolations([...validPackages, shared], clientRuntimeOptions, {}, [], configs),
+  ).toEqual(["@kraka/web must compile without DOM libraries."]);
+});
+
+test("only the web interface may depend on and import the browser host", () => {
+  const host: WorkspacePackage = {
+    name: "@kraka/browser-host",
+    kraka: { kind: "library", role: "interface", runtime: ["browser"] },
+    dependencies: { "@kraka/protocol": "workspace:*", "@kraka/client-runtime": "workspace:*" },
+  };
+  const page: WorkspacePackage = {
+    name: "@kraka/web",
+    kraka: { kind: "application", role: "interface", runtime: ["browser"] },
+    dependencies: { "@kraka/browser-host": "workspace:*", "@kraka/client-runtime": "workspace:*" },
+  };
+  const other: WorkspacePackage = {
+    name: "@kraka/other-page",
+    kraka: { kind: "application", role: "interface", runtime: ["browser"] },
+    dependencies: { "@kraka/browser-host": "workspace:*" },
+  };
+  const dom = { lib: ["ES2022", "DOM"], types: [] };
+  const configs = { [host.name]: dom, [page.name]: dom, [other.name]: dom };
+  expect(
+    findBoundaryViolations(
+      [...validPackages, host, page],
+      clientRuntimeOptions,
+      { [page.name]: [host.name, "@kraka/client-runtime"] },
+      [],
+      configs,
+    ),
+  ).toEqual([]);
+  expect(
+    findBoundaryViolations(
+      [...validPackages, host, page, other],
+      clientRuntimeOptions,
+      { [other.name]: [host.name] },
+      [],
+      configs,
+    ),
+  ).toEqual([
+    "@kraka/other-page must not import browser host types.",
+    "@kraka/other-page may depend only on @kraka/protocol, @kraka/client-runtime and @kraka/interface-core. Found @kraka/browser-host.",
+    "@kraka/other-page source may import only @kraka/protocol, @kraka/client-runtime and @kraka/interface-core. Found @kraka/browser-host.",
+  ]);
+  expect(
+    findBoundaryViolations(
+      [...validPackages, { ...host, dependencies: { "@kraka/web": "workspace:*" } }, page],
+      clientRuntimeOptions,
+      { [host.name]: [page.name] },
+      [],
+      configs,
+    ),
+  ).toEqual([
+    "@kraka/browser-host may depend only on @kraka/protocol, @kraka/client-runtime and @kraka/interface-core. Found @kraka/web.",
+    "@kraka/browser-host source may import only @kraka/protocol, @kraka/client-runtime and @kraka/interface-core. Found @kraka/web.",
+  ]);
+});
+
+test("the interface core stands alone: no workspace package and no interface framework", () => {
+  const core = (dependencies: Record<string, string>): WorkspacePackage => ({
+    name: "@kraka/interface-core",
+    kraka: { kind: "library", role: "interface-core", runtime: ["browser", "electron-main"] },
+    dependencies,
+  });
+  const page: WorkspacePackage = {
+    name: "@kraka/web",
+    kraka: { kind: "application", role: "interface", runtime: ["browser"] },
+    dependencies: { "@kraka/interface-core": "workspace:*" },
+  };
+  expect(findBoundaryViolations([...validPackages, core({}), page], clientRuntimeOptions)).toEqual(
+    [],
+  );
+  expect(
+    findBoundaryViolations(
+      [...validPackages, core({ "@kraka/protocol": "workspace:*", react: "19.3.1" })],
+      clientRuntimeOptions,
+    ),
+  ).toEqual([
+    "@kraka/interface-core must not depend on another workspace package. Found @kraka/protocol.",
+    "@kraka/interface-core must not depend on interface frameworks. Found react.",
+  ]);
+});
+
+test("applications live in apps/ and libraries in packages/, each under its own name", () => {
+  const at = (path: string, kind: "application" | "library", name: string) => ({
+    path,
+    manifest: { name, kraka: { kind, runtime: ["bun"], role: "test" } } as WorkspacePackage,
+  });
+  const workspaces = ["apps/*", "packages/*"];
+  expect(
+    findPlacementViolations(
+      [
+        at("apps/daemon", "application", "@kraka/daemon"),
+        at("packages/protocol", "library", "@kraka/protocol"),
+      ],
+      workspaces,
+    ),
+  ).toEqual([]);
+  expect(
+    findPlacementViolations(
+      [
+        at("packages/daemon", "application", "@kraka/daemon"),
+        at("apps/protocol", "library", "@kraka/protocol"),
+        at("packages/wire", "library", "@kraka/protocol"),
+      ],
+      ["packages/*"],
+    ),
+  ).toEqual([
+    "The root package.json must list the workspaces apps/*, packages/*. Found packages/*.",
+    "@kraka/daemon is an application and belongs in apps/daemon. Found packages/daemon.",
+    "@kraka/protocol is a library and belongs in packages/protocol. Found apps/protocol.",
+    "@kraka/protocol is a library and belongs in packages/protocol. Found packages/wire.",
+  ]);
 });
 
 describe("relative imports across packages", () => {
@@ -298,7 +421,6 @@ describe("relative imports across packages", () => {
     ).toEqual([
       "tools/case.test.ts:2 imports ../packages/environment/src/store by relative path. packages/environment/src/store.ts belongs to packages/environment; import it by package name, through an entry its package.json declares.",
     ]);
-    // A package may not reach into tools/ or into another package either.
     expect(
       check({
         "packages/daemon/src/case.test.ts":
@@ -407,7 +529,6 @@ describe("relative imports across packages", () => {
         'import { openAccessHost } from "../../packages/daemon/src/connection/access";\n',
     };
     expect(check(sources, [exception])).toEqual({ violations: [], unused: [] });
-    // Another file of the same package is not covered.
     expect(
       check(
         {
@@ -418,7 +539,6 @@ describe("relative imports across packages", () => {
         [exception],
       ).violations.map((violation) => violation.split(" ")[0]),
     ).toEqual(["tools/fixtures/writer.ts:1"]);
-    // Neither is another importer.
     expect(
       check(
         {
@@ -428,7 +548,6 @@ describe("relative imports across packages", () => {
         [exception],
       ).violations,
     ).toHaveLength(1);
-    // "packages" stands for an importer in any package.
     expect(
       check(
         {
@@ -551,14 +670,12 @@ describe("relative imports across packages", () => {
         "packages/adapter-pi/testing/site.ts",
       ])
         expect(scan({ [file]: lines })).toEqual([`${file}:2 imports @kraka/cli-client,`]);
-      // A package's own name and a type-only import are judged the same way.
       expect(
         scan({
           "packages/environment/src/case.test.ts":
             'import { openStore } from "@kraka/environment";\nimport type { Site } from "@kraka/adapter-pi";\n',
         }),
       ).toEqual(["packages/environment/src/case.test.ts:2 imports @kraka/adapter-pi,"]);
-      // Source files answer to the role rules, and tools/ may import any package.
       expect(
         scan({
           "packages/adapter-pi/src/adapter.ts": lines,
@@ -586,7 +703,6 @@ describe("relative imports across packages", () => {
     expect(unused).toEqual([]);
     expect(violations).toEqual([]);
     expect(crossPackageExceptions.every((entry) => /\S/.test(entry.removal))).toBe(true);
-    // Step 4 emptied the list. A new entry has to be argued for here as well.
     expect(crossPackageExceptions).toEqual([]);
   });
 });

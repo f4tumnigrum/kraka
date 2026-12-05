@@ -1,4 +1,4 @@
-{"kind":"header","family":"antigravity","protocol":"ACP v1 JSON-RPC 2.0 over stdio","sourceRevision":"agy 1.5.16","scenario":"compact","description":"Submit the advertised compact command in an existing conversation."}
+{"kind":"header","family":"antigravity","protocol":"ACP v1 JSON-RPC 2.0 over stdio","sourceRevision":"synthetic, written from the agy 1.5.16 release notes and the Antigravity ACP page; not captured","scenario":"compact","description":"Submit the advertised compact command in an existing conversation."}
 {"kind":"frame","seq":1,"direction":"toExecutor","channel":"stdio","frame":{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}}
 {"kind":"frame","seq":2,"direction":"fromExecutor","channel":"stdio","frame":{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"sessionCapabilities":{"resume":{}}}}}}
 {"kind":"frame","seq":3,"direction":"toExecutor","channel":"stdio","frame":{"jsonrpc":"2.0","id":2,"method":"session/resume","params":{"sessionId":"sample-agy-compact","cwd":"/workspace/sample-almanac","mcpServers":[]}}}

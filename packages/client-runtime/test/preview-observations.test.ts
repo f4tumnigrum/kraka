@@ -13,7 +13,6 @@ import {
   SubscriptionIdSchema,
   type CommandReceipt,
   type PreviewFrame,
-  type PreviewTabSnapshot,
   type TransportFrame,
 } from "@kraka/protocol";
 import { FlowPeer } from "@kraka/protocol";

@@ -25,7 +25,7 @@ import {
   NativeSessionIdSchema,
   NativeRootTurnIdSchema,
 } from "@kraka/protocol";
-import { Callbacks, serverRequest, type AnswerDelivery } from "./requests";
+import { approvalWithItem, Callbacks, serverRequest, type AnswerDelivery } from "./requests";
 import { notification } from "./native";
 import { translateCodexFrame, type CodexTurnState } from "./translate";
 const params = {
@@ -74,6 +74,80 @@ test("a file rejection uses the offered file decision and original string RPC ID
   expect((await table.replyToNative(delivery(c), write)).kind).toBe("ok");
   expect((await table.replyToNative(delivery(c), write)).kind).toBe("rejected");
   expect(writes).toEqual([{ id: "4001", data: { decision: "decline" } }]);
+}, 30000);
+test("an approval states its command, directory, paths and reason, and a question its options", () => {
+  const address = { threadId: "native", turnId: "root", itemId: "call" };
+  const stated = serverRequest(
+    "item/commandExecution/requestApproval",
+    { ...address, command: "rm -rf build", cwd: "/work", reason: "Outside the sandbox" },
+    1,
+  );
+  expect(stated?.opened.body).toMatchObject({
+    kind: "approval",
+    tool: "command",
+    detail: {
+      title: null,
+      command: "rm -rf build",
+      cwd: "/work",
+      paths: [],
+      reason: "Outside the sandbox",
+    },
+  });
+  const bare = serverRequest("item/commandExecution/requestApproval", address, 2);
+  if (!bare) throw Error("Missing callback");
+  const unknown = { title: null, command: null, cwd: null, paths: [], reason: null };
+  expect(bare.opened.body).toMatchObject({ kind: "approval", detail: unknown });
+  expect(approvalWithItem(bare.opened, undefined)).toBe(bare.opened);
+  expect(approvalWithItem(bare.opened, { command: "bun test", cwd: "/repo" }).body).toMatchObject({
+    detail: { ...unknown, command: "bun test", cwd: "/repo" },
+  });
+  const patch = serverRequest(
+    "item/fileChange/requestApproval",
+    { ...address, grantRoot: "/repo", reason: null },
+    3,
+  );
+  if (!patch) throw Error("Missing callback");
+  expect(patch.opened.body).toMatchObject({
+    tool: "file",
+    detail: { ...unknown, paths: ["/repo"] },
+  });
+  expect(
+    approvalWithItem(patch.opened, { command: "ignored", paths: ["a.ts", "/repo"] }).body,
+  ).toMatchObject({ detail: { ...unknown, paths: ["a.ts", "/repo"] } });
+
+  const asked = serverRequest(
+    "item/tool/requestUserInput",
+    {
+      ...address,
+      questions: [
+        {
+          id: "tone",
+          header: "Tone",
+          question: "Which tone?",
+          isSecret: false,
+          options: [{ label: "Formal", description: "Plain and exact" }, { label: "Casual" }],
+        },
+        { id: "note", question: "Any note?", isSecret: false, options: null },
+      ],
+    },
+    4,
+  );
+  expect(asked?.opened.body).toEqual({
+    kind: "question",
+    questions: [
+      {
+        key: "tone",
+        text: "Which tone?",
+        choices: ["Formal", "Casual"],
+        header: "Tone",
+        options: [
+          { label: "Formal", description: "Plain and exact" },
+          { label: "Casual", description: null },
+        ],
+      },
+      { key: "note", text: "Any note?", choices: [] },
+    ],
+  });
 }, 30000);
 test("a closed callback cannot answer a later request with the same number", async () => {
   const old = new Callbacks(),

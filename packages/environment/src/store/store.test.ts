@@ -12,6 +12,9 @@ import {
   HandoffContextSchema,
   NativeSessionIdSchema,
   ExecutorInstanceIdSchema,
+  MessageSchema,
+  ThreadSchema,
+  type Message,
 } from "@kraka/protocol";
 import { openWriter, confirmWriter } from "./writer";
 import { readReceipt, readThread, readRound, readMessage } from "./store";
@@ -21,6 +24,7 @@ import { registerProject } from "../project/project-register-command";
 import { removeFixtureState } from "../../../../tools/fixtures/shared/replay-process";
 import { settled } from "../../../../tools/fixtures/shared/settled";
 import { setRoundPhase } from "../thread/round-phase";
+import { earlierSettledPage } from "../thread/list-pass";
 import { threadDirectory } from "../worktree/thread-directory";
 import { freezeDelivery, frozenDelivery } from "../executor/frozen-delivery";
 
@@ -108,8 +112,6 @@ test("opening a fresh writer commits its complete schema and initial rows once",
         expect(store.db.query("SELECT version FROM setting_version").get()).toEqual({
           version: "0",
         });
-        // SQLite marks the last WAL frame of each committed transaction with a nonzero database size.
-        // This fresh WAL has never been reset. Read it while the original connection is still open.
         const wal = readFileSync(join(dir, "environment.sqlite-wal"));
         const frameBytes = 24 + wal.readUInt32BE(8);
         expect((wal.length - 32) % frameBytes).toBe(0);
@@ -297,5 +299,101 @@ test(
       } finally {
         legacy.stop();
       }
+    }),
+);
+
+test(
+  "a snoozed thread wakes for a new failure or a message the user sends, and only once for each",
+  { timeout: 60000 },
+  () =>
+    withWriter(async (f) => {
+      const accepted = acceptFirstInput(f.input);
+      if (accepted.kind !== "accepted" || accepted.result.kind !== "threadStarted")
+        throw new Error("Missing thread");
+      const { threadId, roundId } = accepted.result;
+      const snooze = (until: number) =>
+        f.store.db.transaction(() => {
+          const thread = readThread(f.store.db, threadId);
+          if (!thread) throw new Error("Missing thread");
+          const value = v.parse(ThreadSchema, {
+            ...thread,
+            version: String(BigInt(thread.version) + 1n),
+            lifecycle: {
+              archivedAt: null,
+              state: {
+                kind: "active",
+                pinnedAt: null,
+                pinPosition: null,
+                manualPosition: null,
+                snoozedUntil: until,
+              },
+            },
+          });
+          f.store.db
+            .query("UPDATE threads SET data=? WHERE id=?")
+            .run(JSON.stringify(value), threadId);
+          f.store.sync.record([{ objectType: "thread", value }]);
+        })();
+      const snoozedUntil = () => {
+        const state = readThread(f.store.db, threadId)?.lifecycle?.state;
+        return state?.kind === "active" ? state.snoozedUntil : undefined;
+      };
+      const record = (message: Message) =>
+        f.store.db.transaction(() =>
+          f.store.sync.record([{ objectType: "message", value: message }]),
+        )();
+      const said = (id: string, author: Message["author"]) =>
+        v.parse(MessageSchema, {
+          id,
+          threadId,
+          roundId: null,
+          author,
+          text: id,
+          references: [],
+          attachments: [],
+          version: "1",
+        });
+      const later = Date.now() + 3_600_000;
+      snooze(later);
+      record(
+        said("from-executor", { kind: "executor", id: v.parse(ExecutorInstanceIdSchema, "codex") }),
+      );
+      expect(snoozedUntil()).toBe(later);
+      const version = readThread(f.store.db, threadId)?.version;
+      const mine = said("from-person", { kind: "person", id: f.actor.id });
+      record(mine);
+      expect(snoozedUntil()).toBeNull();
+      expect(String(readThread(f.store.db, threadId)?.version)).toBe(
+        String(BigInt(version ?? "0") + 1n),
+      );
+      snooze(later);
+      record(mine);
+      expect(snoozedUntil()).toBe(later);
+      const round = readRound(f.store.db, roundId);
+      if (!round) throw new Error("Missing round");
+      const failed = v.parse(RoundPhaseSchema, {
+        kind: "endedEarly",
+        reason: "failed",
+        root: { id: "root", sessionId: "native", beganAt: 1 },
+        receipt: null,
+        endedAt: 99,
+      });
+      const ended = setRoundPhase(f.store, round, failed);
+      expect(snoozedUntil()).toBeNull();
+      snooze(later);
+      setRoundPhase(f.store, ended, failed);
+      expect(snoozedUntil()).toBe(later);
+      const view = () =>
+        f.store.sync.readList(
+          { kind: "list", projectId: null },
+          "visibility",
+          f.actor.id,
+          () => true,
+          () => false,
+        );
+      expect(earlierSettledPage(view(), null)?.counts.snoozed).toBe(1);
+      snooze(Date.now() - 1);
+      expect(earlierSettledPage(view(), null)?.counts.snoozed).toBe(0);
+      expect(snoozedUntil()).toBeLessThan(Date.now());
     }),
 );

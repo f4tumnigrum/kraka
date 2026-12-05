@@ -6,7 +6,6 @@ import type {
   SecretTarget,
 } from "@kraka/protocol";
 
-/** Resolve the current target from the live request. A public receipt alone cannot authorize file delivery. */
 export function secretFileGrant(
   receipt: SecretReceipt,
   target: SecretTarget,

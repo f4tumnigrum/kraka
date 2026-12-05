@@ -7,6 +7,7 @@ import {
   EnvironmentIdSchema,
   HistoryAnchorIdSchema,
   ProjectIdSchema,
+  registrationProject,
   RouteIdSchema,
   RouteSchema,
   ThreadPageQuerySchema,
@@ -220,7 +221,6 @@ function printThreadPage(page: Awaited<ReturnType<ReturnType<typeof listConnecti
 }
 
 type ListValues = { endpoint?: string; project?: string };
-/** Opens a signed list connection to one registered environment and waits for its first snapshot. */
 export async function withListConnection<T>(
   environmentValue: string,
   dir: string,
@@ -256,7 +256,7 @@ export async function withListConnection<T>(
     const projectValue = values.project ?? process.env.KRAKA_PROJECT,
       projectId = projectValue
         ? v.parse(ProjectIdSchema, projectValue)
-        : registration.target.projectId;
+        : registrationProject(registration.target);
     const nonce = base64url(crypto.getRandomValues(new Uint8Array(32))),
       url = new URL(websocketEndpoint(endpoint));
     url.search = new URLSearchParams({ nonce }).toString();
@@ -266,9 +266,6 @@ export async function withListConnection<T>(
     );
     try {
       const ready = Promise.withResolvers<ListReading>(),
-        // The installed daemon serves three kinds of connection on /ws and tells them apart by
-        // subprotocol. Without one it answers as the device control connection, whose hello is
-        // not a transport frame.
         socket = new WebSocket(url, "kraka.thread.v1");
       socket.binaryType = "arraybuffer";
       const encoder = new TextEncoder(),

@@ -51,7 +51,6 @@ export const PORT_LIMITS = {
   forwardHighWaterBytes: 1_048_576,
 } as const;
 
-/** A service identity expires when its listener, process start, or environment generation changes. */
 export const PortServiceSchema = v.strictObject({
   environmentId: EnvironmentIdSchema,
   environmentGeneration: EnvironmentGenerationSchema,
@@ -95,7 +94,6 @@ export const PortOwnershipSchema = v.variant("kind", [
   }),
 ]);
 export type PortOwnership = v.InferOutput<typeof PortOwnershipSchema>;
-/** Listening establishes an OS observation. Web verification requires a separate configured URL probe. */
 export const PortObservationSchema = v.strictObject({
   environmentId: EnvironmentIdSchema,
   environmentGeneration: EnvironmentGenerationSchema,
@@ -128,7 +126,6 @@ export const PortUrlProbeResultSchema = v.strictObject({
   ]),
 });
 
-/** Exchange once on this device connection. Recheck ownership before dialing the environment loopback service. */
 export const PortAuthorizationTicketSchema = v.strictObject({
   id: PortTicketIdSchema,
   token: v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{43}$/)),

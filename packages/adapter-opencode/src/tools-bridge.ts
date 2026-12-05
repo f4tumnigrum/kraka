@@ -39,7 +39,6 @@ function known(name: string): name is keyof typeof EXECUTOR_TOOL_METHODS {
   return Object.hasOwn(EXECUTOR_TOOL_METHODS, name);
 }
 
-/** One signed connection to the environment's tool listener, under the grant of this attempt. */
 function signedClient(settings: v.InferOutput<typeof configuration>) {
   const key = createPrivateKey(settings.privateKey);
   const pending = new Map<string, ReturnType<typeof Promise.withResolvers<CommandReceipt>>>();
@@ -87,7 +86,6 @@ function signedClient(settings: v.InferOutput<typeof configuration>) {
     return opened.promise;
   }
   return {
-    /** Requests leave in sequence order. The receipt is the listener's own signed-path result. */
     send(method: string, payload: unknown, commandId: CommandReceipt["commandId"]) {
       const result = queue.then(async () => {
         const proof = await connect();
@@ -127,10 +125,6 @@ function signedClient(settings: v.InferOutput<typeof configuration>) {
   };
 }
 
-/**
- * Serves the environment's tools as one MCP server on a loopback port. OpenCode connects to it
- * with the bearer token it was registered with, and every call is signed with this attempt's key.
- */
 export function openToolBridge(tools: readonly { name: string; configuration: unknown }[]) {
   const first = v.safeParse(configuration, tools[0]?.configuration);
   if (
@@ -187,7 +181,6 @@ export function openToolBridge(tools: readonly { name: string; configuration: un
       const parsed = v.safeParse(message, await request.json().catch(() => null));
       if (!parsed.success) return new Response(null, { status: 400 });
       const { id, method, params } = parsed.output;
-      // A notification has no ID and takes no reply.
       if (id === undefined) return new Response(null, { status: 202 });
       try {
         return Response.json({ jsonrpc: "2.0", id, result: await answer(method, params) });

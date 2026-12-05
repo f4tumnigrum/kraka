@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import * as v from "valibot";
 import {
   MessageIdSchema,
+  ObjectVersionSchema,
   QueuePositionSchema,
   RoundIdSchema,
   RoundSchema,
@@ -297,4 +298,103 @@ test("a reorder checks the whole queue version and the exact set of waiting rows
   expect(planQueuedChange(editable, reorder(["first", "first"]), null).receipt.kind).toBe(
     "rejected",
   );
+});
+test("send now moves a waiting round ahead of every waiting round without the queue version, and keeps the running round first", () => {
+  const working = {
+    ...row("working", "1"),
+    attempt: { deliveryId: "working", attemptId: "working", phase: { kind: "working" } },
+  } as unknown as EditableQueue["rows"][number];
+  const green = row("green", "2");
+  const red = {
+    ...row("red", "3"),
+    attempt: {
+      deliveryId: "red",
+      attemptId: "red",
+      phase: { kind: "notDelivered", reason: "userCancelled", lateReceipt: null },
+    },
+  } as unknown as EditableQueue["rows"][number];
+  const pale = row("pale", "4");
+  const queue: EditableQueue = {
+    ...editable,
+    rows: [working, green, red, pale],
+    version: v.parse(ObjectVersionSchema, "41"),
+  };
+  const sendNow = (roundId: string, baseVersion = "7") =>
+    v.parse(REQUEST_METHODS.sendQueuedNow.schema, {
+      ...signed,
+      method: "input.sendQueuedNow",
+      payload: { threadId: queue.threadId, roundId, baseVersion },
+    });
+  const sent = planQueuedChange(queue, sendNow("pale"), null);
+  expect(sent.receipt).toMatchObject({
+    kind: "accepted",
+    result: {
+      kind: "queueUpdated",
+      update: {
+        version: "42",
+        change: {
+          kind: "reordered",
+          positions: [
+            { roundId: "working", place: "1" },
+            { roundId: "pale", place: "2" },
+            { roundId: "green", place: "3" },
+          ],
+        },
+      },
+    },
+  });
+  const order = sent.queue.rows
+    .filter((r) => r.attempt.phase.kind === "filed")
+    .sort((a, b) => Number(a.place) - Number(b.place))
+    .map((r) => r.id);
+  expect(order.map(String)).toEqual(["pale", "green"]);
+  const again = planQueuedChange(sent.queue, sendNow("pale", "8"), null);
+  expect(again.receipt.kind).toBe("accepted");
+  expect(planQueuedChange(sent.queue, sendNow("pale", "7"), null).receipt).toMatchObject({
+    kind: "rejected",
+    failure: { kind: "queueConflict", roundId: "pale", currentVersion: "8", reason: "changed" },
+  });
+  expect(planQueuedChange(queue, sendNow("red"), null).receipt).toMatchObject({
+    kind: "rejected",
+    failure: { kind: "queueConflict", roundId: "red", reason: "leftQueue" },
+  });
+});
+test("send now releases a held queue, and refuses while the head's delivery is uncertain", () => {
+  const held = (id: string, place: string) =>
+    ({
+      ...row(id, place),
+      attempt: { deliveryId: id, attemptId: id, phase: { kind: "filed", gate: "held" } },
+    }) as unknown as EditableQueue["rows"][number];
+  const sendNow = (queue: EditableQueue, roundId: string) =>
+    planQueuedChange(
+      queue,
+      v.parse(REQUEST_METHODS.sendQueuedNow.schema, {
+        ...signed,
+        method: "input.sendQueuedNow",
+        payload: { threadId: queue.threadId, roundId, baseVersion: "7" },
+      }),
+      null,
+    );
+  const paused: EditableQueue = { ...editable, rows: [held("first", "1"), held("second", "2")] };
+  const released = sendNow(paused, "second");
+  expect(released.receipt.kind).toBe("accepted");
+  expect(
+    released.queue.rows.map((r): unknown[] => [
+      r.id,
+      r.place,
+      r.attempt.phase.kind === "filed" && r.attempt.phase.gate,
+    ]),
+  ).toEqual([
+    ["first", "2", "eligible"],
+    ["second", "1", "eligible"],
+  ]);
+  const uncertain = {
+    ...row("unsure", "1"),
+    attempt: { deliveryId: "unsure", attemptId: "unsure", phase: { kind: "uncertain" } },
+  } as unknown as EditableQueue["rows"][number];
+  const blocked: EditableQueue = { ...editable, rows: [uncertain, held("second", "2")] };
+  expect(sendNow(blocked, "second").receipt).toMatchObject({
+    kind: "rejected",
+    failure: { kind: "queueHeld" },
+  });
 });

@@ -7,7 +7,14 @@ import {
   type Query,
   type SDKUserMessage,
   type CanUseTool,
+  type ModelInfo,
 } from "@anthropic-ai/claude-agent-sdk";
+import {
+  claudeAccountKey,
+  claudeEffort,
+  claudeModelMatches,
+  claudeSignIn,
+} from "./instance-services";
 import type {
   AdapterAttachment,
   AdapterEventPayload,
@@ -20,6 +27,7 @@ import type {
 } from "@kraka/environment";
 import {
   ContextOperationObservationSchema,
+  InstancePermissionSchema,
   NativeSessionIdSchema,
   type ContextOperationObservation,
   type DeliveryId,
@@ -27,7 +35,7 @@ import {
   type ThreadId,
 } from "@kraka/protocol";
 import * as v from "valibot";
-import { ClaudeApprovals, ok, rejected } from "./approvals";
+import { ClaudeApprovals, claudeApprovable, ok, rejected } from "./approvals";
 import { claudeHistoryAct } from "./history";
 import {
   decodeClaudeCodeFrame,
@@ -40,13 +48,15 @@ import { claudeToolBridge, claudeToolServer } from "./tools-bridge";
 import {
   emptyClaudeTasks,
   runningClaudeWorkflow,
+  linkClaudeTask,
+  claudeSignInStartup,
   translateClaudeCodeFrame,
   translateClaudeTask,
   type ClaudeTurnState,
 } from "./translate";
 
 export const sdkMode = { ask: "default", edits: "acceptEdits", open: "bypassPermissions" } as const;
-/** The local limit on handing a named stop to the SDK. It never changes a member's state. */
+const askRules = ["Bash", "Edit", "Write", "MultiEdit"];
 export const namedStopDeliveryMs = 15000;
 const deadline = "Control deadline elapsed";
 export async function within<T>(work: Promise<T>, ms: number) {
@@ -85,11 +95,6 @@ type Block =
       source: { type: "base64"; media_type: (typeof images)[number]; data: string };
     };
 type Content = string | Block[];
-/**
- * The message as the CLI receives it. An image travels as its bytes and a text file as its content.
- * Any other file is named by its path, which this CLI reads on the same machine. Bytes that no
- * longer match the digest recorded at upload are not sent.
- */
 async function content(
   text: string,
   attachments: AdapterInput["attachments"],
@@ -128,7 +133,6 @@ async function content(
   return blocks;
 }
 type Binding = AdapterSessionBinding<"claude-code"> & { nativeSessionId: NativeSessionId };
-/** One slash command written for one context delivery. It stays open for late native proof. */
 type ContextWrite = {
   deliveryId: DeliveryId;
   threadId: ThreadId;
@@ -146,10 +150,13 @@ export class ClaudeCodeSessionHandle {
   readonly family = "claude-code";
   readonly connection: Query;
   readonly controller = new AbortController();
-  readonly approvals: ClaudeApprovals;
   readonly input: AsyncGenerator<SDKUserMessage>;
   readonly records: AdapterEventEnvelope<"claude-code">[] = [];
   readonly sdkVersion: string;
+  private current: Binding;
+  private attempt: Input["attemptId"];
+  private approver: ClaudeApprovals;
+  private readonly gone = Promise.withResolvers<void>();
   init: ClaudeInit | null = null;
   state: ClaudeTurnState | null = null;
   interruptIntent: Stop | null = null;
@@ -158,6 +165,7 @@ export class ClaudeCodeSessionHandle {
   private readonly outbox: Outgoing[] = [];
   private inputWake = Promise.withResolvers<void>();
   private readonly policyReady = Promise.withResolvers<boolean>();
+  cliVersion: string | null;
   private readonly children = new Set<ChildProcessWithoutNullStreams>();
   private readonly childClosures = new Set<Promise<void>>();
   private readonly consumed = new Map<string, string>();
@@ -170,7 +178,6 @@ export class ClaudeCodeSessionHandle {
   private delivery: Input | null = null;
   private delivered = false;
   private readonly steered = new Map<string, DeliveryId>();
-  /** The latest cumulative estimate and round counters the CLI reported with a result. */
   private reported: {
     cost: number | null;
     counters: Readonly<Record<string, number | null>> | null;
@@ -180,25 +187,44 @@ export class ClaudeCodeSessionHandle {
   private tools: ReturnType<typeof claudeToolBridge> = null;
   private handed = false;
   private early: { raw: unknown; observedAt: number }[] = [];
+  private offered: readonly ModelInfo[] = [];
+  private account: string | null = null;
+  private chain: Promise<void> = Promise.resolve();
+  private readonly unread = new Set<string>();
 
   get processId() {
     return this.child?.pid ?? null;
   }
+  get binding() {
+    return this.current;
+  }
+  get attemptId() {
+    return this.attempt;
+  }
+  get approvals() {
+    return this.approver;
+  }
+  get ended() {
+    return this.gone.promise;
+  }
+  get nativeSessionId() {
+    return this.current.nativeSessionId;
+  }
 
   constructor(
-    readonly binding: Binding,
-    readonly attemptId: Input["attemptId"],
+    binding: Binding,
+    attemptId: Input["attemptId"],
     private setup: OpenSessionInput<"claude-code">["setup"],
     readonly executable: string,
     sdkVersion: string,
-    readonly cliVersion: string,
-    /** True when this query continues a conversation the CLI saved earlier. */
+    cliVersion: string | null,
     readonly resumed = false,
   ) {
+    this.current = binding;
+    this.attempt = attemptId;
+    this.cliVersion = cliVersion;
     this.sdkVersion = sdkVersion;
-    this.approvals = new ClaudeApprovals(binding, attemptId, (source, event) =>
-      this.publish(source, [event]),
-    );
+    this.approver = this.approvalsFor(binding, attemptId);
     this.input = this.inputs();
     const canUseTool: CanUseTool = async (name, input, options) => {
       if (
@@ -208,7 +234,7 @@ export class ClaudeCodeSessionHandle {
         !this.state?.answered ||
         this.state.ended ||
         options.agentID ||
-        !this.init?.tools.includes(name)
+        !(this.init?.tools.includes(name) || claudeApprovable.includes(name))
       )
         return { behavior: "deny", message: "Request unavailable" };
       return this.approvals.open(name, input, options);
@@ -218,7 +244,78 @@ export class ClaudeCodeSessionHandle {
       options: this.options({ abortController: this.controller, canUseTool }, true),
     });
   }
-  /** Every query of this handle starts the same executable, account, directory, model and mode. */
+  private approvalsFor(binding: Binding, attemptId: Input["attemptId"]) {
+    return new ClaudeApprovals(
+      binding,
+      attemptId,
+      (source, event) => {
+        if (event.kind === "permissionApplied") this.selectMode(event.mode);
+        this.publish(source, [event]);
+      },
+      this.setup.permission.ceiling,
+    );
+  }
+  usable() {
+    const child = this.child;
+    return (
+      !this.closed &&
+      !this.failure &&
+      !this.records.length &&
+      !this.delivery &&
+      !this.state &&
+      !this.compacting &&
+      !this.clearing &&
+      !this.approver.pending.size &&
+      (!child || (child.exitCode === null && child.signalCode === null))
+    );
+  }
+  adopt(binding: Binding, attemptId: Input["attemptId"]) {
+    const { family, instanceId, nativeSessionId } = this.current;
+    if (
+      !this.usable() ||
+      binding.family !== family ||
+      binding.instanceId !== instanceId ||
+      binding.nativeSessionId !== nativeSessionId
+    )
+      return false;
+    this.current = binding;
+    this.attempt = attemptId;
+    this.approver = this.approvalsFor(binding, attemptId);
+    this.records.length = 0;
+    this.state = null;
+    this.interruptIntent = null;
+    this.delivery = null;
+    this.delivered = false;
+    this.steered.clear();
+    this.namedStops.clear();
+    this.reported = { cost: null, counters: null };
+    this.compacting = null;
+    this.clearing = null;
+    return true;
+  }
+  followable() {
+    const turn = this.state;
+    return (
+      !this.closed &&
+      !this.failure &&
+      !this.interruptIntent &&
+      !this.setup.purpose &&
+      !!turn?.ended &&
+      this.records.some(
+        (record) =>
+          record.payload.kind === "roundEnded" &&
+          record.payload.attemptId === this.attempt &&
+          record.payload.outcome.reason === "completed",
+      )
+    );
+  }
+  get sessionSetup() {
+    return this.setup;
+  }
+  kill() {
+    for (const child of this.children)
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+  }
   private options(extra: Options, main: boolean): Options {
     const { setup, executable, binding } = this,
       mode = setup.permission.selected;
@@ -226,6 +323,7 @@ export class ClaudeCodeSessionHandle {
       cwd: setup.workingDirectory,
       additionalDirectories: [...setup.additionalDirectories],
       model: setup.model.id,
+      ...claudeEffort(setup.model.options.effort),
       env: { ...setup.environment },
       ...(this.resumed
         ? { resume: binding.nativeSessionId }
@@ -234,10 +332,28 @@ export class ClaudeCodeSessionHandle {
       permissionMode: sdkMode[mode],
       allowDangerouslySkipPermissions: mode === "open",
       includePartialMessages: true,
+      extraArgs: { "thinking-display": "summarized" },
       settingSources: [],
-      ...(mode === "ask"
-        ? { settings: { permissions: { ask: ["Bash", "Edit", "Write", "MultiEdit"] } } }
-        : {}),
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: askRules.join("|"),
+            hooks: [
+              async (input) =>
+                this.setup.permission.selected === "ask" &&
+                input.hook_event_name === "PreToolUse" &&
+                askRules.includes(input.tool_name)
+                  ? {
+                      hookSpecificOutput: {
+                        hookEventName: "PreToolUse" as const,
+                        permissionDecision: "ask" as const,
+                      },
+                    }
+                  : {},
+            ],
+          },
+        ],
+      },
       spawnClaudeCodeProcess: (options) => {
         const trace = traceClaudeChild(executable, "query");
         const child = spawn(options.command, options.args, {
@@ -246,7 +362,10 @@ export class ClaudeCodeSessionHandle {
           stdio: "pipe",
           windowsHide: true,
         });
-        if (main) this.child = child;
+        if (main) {
+          this.child = child;
+          child.once("exit", () => this.gone.resolve());
+        }
         this.children.add(child);
         const closed = Promise.withResolvers<void>();
         this.childClosures.add(closed.promise);
@@ -283,7 +402,6 @@ export class ClaudeCodeSessionHandle {
     this.inputWake.resolve();
     this.inputWake = Promise.withResolvers<void>();
   }
-  /** The write counts once the SDK has taken the message from the stream. */
   private async write(uuid: string, content: Content, priority?: "next" | "later") {
     this.start();
     const picked = Promise.withResolvers<boolean>();
@@ -312,7 +430,7 @@ export class ClaudeCodeSessionHandle {
     }
     if (!this.handed) {
       this.handed = true;
-      for (const e of this.early.splice(0)) this.accept(e.raw, e.observedAt);
+      for (const e of this.early.splice(0)) this.enqueue(e.raw, e.observedAt);
     }
     return "picked" as const;
   }
@@ -337,7 +455,6 @@ export class ClaudeCodeSessionHandle {
     const { threadId, deliveryId } = write;
     return v.parse(ContextOperationObservationSchema, { action, threadId, deliveryId, state });
   }
-  /** A write whose native proof has not arrived can only be reported as unknown. */
   private uncertain(source: string, observedAt: number) {
     for (const [action, write] of [
       ["compact", this.compacting],
@@ -366,6 +483,7 @@ export class ClaudeCodeSessionHandle {
     this.wakeInput();
     for (const waiting of this.outbox.splice(0)) waiting.picked.resolve(false);
     this.publish("lost", [{ kind: "sessionLost", failure }]);
+    this.gone.resolve();
     this.controller.abort();
   }
   private fresh(source: string, raw: unknown) {
@@ -378,7 +496,6 @@ export class ClaudeCodeSessionHandle {
     this.consumed.set(source, signature);
     return true;
   }
-  /** Task, compaction and reset frames settle their own records. None of them ends the parent round. */
   private observe(frame: ClaudeSessionFrame) {
     const at = frame.observedAt;
     switch (frame.kind) {
@@ -389,15 +506,22 @@ export class ClaudeCodeSessionHandle {
           attemptId: this.attemptId,
           root: turn.input.root,
         });
-        this.state = { ...turn, tasks: next.tasks };
-        this.publish(frame.source, next.events);
+        const linked = linkClaudeTask(frame, { ...turn, tasks: next.tasks });
+        this.state = linked.state;
+        this.publish(frame.source, [...next.events, ...linked.events]);
         return;
       }
       case "boundary": {
         const write = this.compacting;
-        // An automatic boundary, or one that names another input, proves nothing about this delivery.
-        if (!write || !frame.manual || (frame.input !== null && frame.input !== write.input))
+        if (!frame.manual) {
+          const turn = this.state;
+          if (turn?.answered && !turn.ended)
+            this.publish(frame.source, [
+              { kind: "contextUpdated", attemptId: this.attemptId, usedTokens: frame.afterTokens },
+            ]);
           return;
+        }
+        if (!write || (frame.input !== null && frame.input !== write.input)) return;
         this.compacting = null;
         this.publish(frame.source, [
           {
@@ -407,6 +531,8 @@ export class ClaudeCodeSessionHandle {
               completedAt: Math.max(at, write.acceptedAt),
               summary: frame.summary,
               firstKeptEntryId: frame.firstKeptEntryId,
+              ...(frame.beforeTokens === null ? {} : { beforeTokens: frame.beforeTokens }),
+              ...(frame.afterTokens === null ? {} : { afterTokens: frame.afterTokens }),
             }),
           },
         ]);
@@ -435,7 +561,6 @@ export class ClaudeCodeSessionHandle {
         const write = action === "compact" ? this.compacting : action ? this.clearing : null;
         if (!action || !write || (frame.input !== null && frame.input !== write.input)) return;
         if (frame.failed === null) {
-          // The command ran. Only its boundary or reset can say what it did.
           if (write.uncertain) return;
           write.uncertain = true;
           this.publish(frame.source, [
@@ -464,7 +589,38 @@ export class ClaudeCodeSessionHandle {
       }
     }
   }
-  private accept(raw: unknown, observedAt: number) {
+  private enqueue(raw: unknown, observedAt: number) {
+    this.chain = this.chain.then(() => this.accept(raw, observedAt));
+    return this.chain;
+  }
+  private async contextUsage() {
+    try {
+      const usage = await within(this.connection.getContextUsage({ detail: "summary" }), 3000);
+      return {
+        kind: "contextUpdated" as const,
+        attemptId: this.attemptId,
+        usedTokens: usage.totalTokens,
+        windowTokens: usage.maxTokens,
+        autoCompactAt: usage.isAutoCompactEnabled ? (usage.autoCompactThreshold ?? null) : null,
+      };
+    } catch {
+      return null;
+    }
+  }
+  private startupFailure(payload: {
+    startup_failure_reason?: string | undefined;
+    errors?: string[] | undefined;
+  }) {
+    const message =
+      [payload.startup_failure_reason, ...(payload.errors ?? [])].filter(Boolean).join(": ") ||
+      "Claude stopped before the session started";
+    this.lose(
+      claudeSignInStartup(payload.startup_failure_reason)
+        ? { kind: "authentication", message }
+        : { kind: "operationRejected", message },
+    );
+  }
+  private async accept(raw: unknown, observedAt: number) {
     try {
       if (this.failure) return;
       const session = decodeClaudeSessionFrame(raw, observedAt);
@@ -479,14 +635,23 @@ export class ClaudeCodeSessionHandle {
         if (frame.payload.kind === "init") throw Error("Foreign init");
         return;
       }
+      if (frame.payload.kind === "result" && !this.init && frame.payload.is_error) {
+        this.startupFailure(frame.payload);
+        return;
+      }
+      if (frame.payload.kind === "unknown") {
+        if (this.unread.has(frame.payload.name)) return;
+        this.unread.add(frame.payload.name);
+      }
       if (frame.payload.kind !== "init" && !this.state) return;
+      if (frame.parent !== null && this.consumed.has(frame.source)) return;
       if (!this.fresh(frame.source, raw)) return;
       if (frame.payload.kind === "init") {
         const init = frame.payload.value;
+        this.cliVersion = init.claude_code_version;
         if (
-          init.claude_code_version !== this.cliVersion ||
           init.permissionMode !== sdkMode[this.setup.permission.selected] ||
-          init.model !== this.setup.model.id ||
+          !claudeModelMatches(init.model, this.setup.model.id, this.offered) ||
           realpathSync.native(init.cwd) !== realpathSync.native(this.setup.workingDirectory)
         )
           throw Error("CLI init disagrees with session setup");
@@ -506,16 +671,25 @@ export class ClaudeCodeSessionHandle {
         return;
       }
       if (!this.init || !this.state) throw Error("SDK output before init");
-      const next = translateClaudeCodeFrame(frame, this.state);
+      const next = translateClaudeCodeFrame(frame, { ...this.state, account: this.account });
+      let events = next.events;
       if (frame.payload.kind === "result") {
-        const usage = next.events.find((e) => e.kind === "usageUpdated");
+        const usage = events.find((e) => e.kind === "usageUpdated");
         this.reported = {
           cost: frame.payload.total_cost_usd ?? null,
           counters: usage?.kind === "usageUpdated" ? usage.counters : null,
         };
+        const ending = events.findIndex((e) => e.kind === "roundEnded");
+        const context = ending < 0 ? null : await this.contextUsage();
+        if (context)
+          events = [
+            ...events.slice(0, ending).filter((e) => e.kind !== "contextUpdated"),
+            context,
+            ...events.slice(ending),
+          ];
       }
       this.state = next.state;
-      this.publish(frame.source, next.events);
+      this.publish(frame.source, events);
       if (this.state.ended) this.approvals.close();
     } catch {
       this.lose({ kind: "protocolError", message: "Invalid Claude SDK session evidence" });
@@ -525,19 +699,22 @@ export class ClaudeCodeSessionHandle {
     this.reader ??= this.read();
   }
   private async read() {
-    void within(this.connection.initializationResult(), 10000).catch(() =>
-      this.lose({ kind: "transportError", message: "Claude SDK initialization failed" }),
+    void within(this.connection.initializationResult(), 10000).then(
+      (info) => {
+        this.offered = info.models;
+        this.account = claudeSignIn(info.account) === "yes" ? claudeAccountKey(info.account) : null;
+      },
+      () => this.lose({ kind: "transportError", message: "Claude SDK initialization failed" }),
     );
     try {
       for await (const raw of this.connection) {
         const observedAt = Date.now();
         if (this.closed || this.failure) break;
-        if (this.handed) this.accept(raw, observedAt);
+        if (this.handed) await this.enqueue(raw, observedAt);
         else this.early.push({ raw, observedAt });
       }
-    } catch {
-      // Classify termination from the owned child and the state of its pipe below.
-    }
+    } catch {}
+    await this.chain;
     const code = this.child?.exitCode ?? null,
       signal = this.child?.signalCode ?? null;
     this.lose(
@@ -591,8 +768,8 @@ export class ClaudeCodeSessionHandle {
       blocks: new Map(),
       tools: new Map(),
       tasks: emptyClaudeTasks,
+      fresh: !this.resumed,
     };
-    // Frames buffered before the pickup are translated against this turn.
     const pickup = this.write(command.input.id, body);
     this.state = turn;
     const written = await pickup;
@@ -622,7 +799,6 @@ export class ClaudeCodeSessionHandle {
       return rejected("unsafeToRetry");
     }
   }
-  /** Stops one running coordinator by its task and run. The parent round is never interrupted. */
   async stopChild(command: StopChild) {
     const turn = this.state,
       { childId, run } = command.request;
@@ -633,7 +809,6 @@ export class ClaudeCodeSessionHandle {
       return rejected("invalidState", "Workflow run is not running");
     const key = JSON.stringify([childId, live]),
       sent = this.namedStops.get(key);
-    // One run receives one native stop. A different delivery never resends it.
     if (sent !== undefined)
       return sent === command.deliveryId
         ? ok({ kind: "written" as const, deliveryId: sent })
@@ -667,7 +842,6 @@ export class ClaudeCodeSessionHandle {
         this[slot] = null;
         return rejected("operationRejected");
       }
-      // The SDK may still take the message. Its proof can settle this delivery later.
       if (written === "late") return rejected("unsafeToRetry");
     }
     const accepted = { kind: "accepted" as const, acceptedAt: (prior ?? write).acceptedAt };
@@ -717,7 +891,6 @@ export class ClaudeCodeSessionHandle {
       session: this.binding.nativeSessionId,
     };
   }
-  /** Copies the conversation through the end of one round. The copy must match what the source held. */
   async fork(command: Native) {
     if (this.closed || this.failure || !command.target) return rejected("invalidState");
     if (this.busy) return rejected("invalidState", "Session has active work");
@@ -745,12 +918,10 @@ export class ClaudeCodeSessionHandle {
     ]);
     return ok({ kind: "nativeBinding" as const, nativeSessionId: forked.output });
   }
-  /** Starts the saved conversation again at one entry and waits for the CLI to accept the start. */
   private async truncate(boundary: string) {
     const controller = new AbortController(),
       end = Promise.withResolvers<void>();
     const before = new Set(this.childClosures);
-    // This query takes no input. Its stream ends when the query is closed.
     const idle: AsyncIterable<SDKUserMessage> = {
       [Symbol.asyncIterator]: () => ({
         async next() {
@@ -778,7 +949,6 @@ export class ClaudeCodeSessionHandle {
       });
     }
   }
-  /** The dialogue is rewound only when the session's own history no longer holds the dropped rounds. */
   async rewind(command: Rewind) {
     if (this.closed || this.failure) return rejected("invalidState");
     if (this.busy) return rejected("invalidState", "Session has active work");
@@ -806,7 +976,6 @@ export class ClaudeCodeSessionHandle {
     if (after?.kept && after.remaining === 0) return done("succeeded");
     return done(started ? "unknown" : "failed");
   }
-  /** The CLI's own file restore. Its result says nothing about the dialogue. */
   async rewindFiles(userMessageId: string, dryRun = false) {
     if (this.closed || this.failure) return null;
     try {
@@ -834,7 +1003,6 @@ export class ClaudeCodeSessionHandle {
       return rejected("unsafeToRetry");
     }
   }
-  /** Delivers a message into the running round, or behind it. The reply that lists it marks it read. */
   async steer(command: Steer) {
     const turn = this.state,
       id = command.input.id;
@@ -867,7 +1035,13 @@ export class ClaudeCodeSessionHandle {
     if (written === "late") return rejected("unsafeToRetry");
     return ok({ kind: "written" as const, deliveryId: command.deliveryId });
   }
-  /** Asks the CLI for another mode. Only the mode it names in reply is reported as applied. */
+  private selectMode(mode: string) {
+    const permission = v.safeParse(InstancePermissionSchema, {
+      ceiling: this.setup.permission.ceiling,
+      selected: mode,
+    });
+    if (permission.success) this.setup = { ...this.setup, permission: permission.output };
+  }
   async setPermission(command: SetPermission) {
     if (this.closed || this.failure) return rejected("invalidState");
     const selected = modes.find((mode) => mode === command.selected);
@@ -878,13 +1052,13 @@ export class ClaudeCodeSessionHandle {
     try {
       const reply = await within(this.connection.setPermissionMode(sdkMode[selected]), 10000);
       const actual = modes.find((mode) => sdkMode[mode] === reply?.mode);
+      if (actual) this.selectMode(actual);
       this.publish("permission/" + command.deliveryId, [
         {
           kind: "permissionApplied",
           attemptId: this.attemptId,
           mode: actual ?? selected,
           enforcement: "native",
-          // Without the CLI's own answer, when the mode takes effect is not known.
           effectiveAt: actual ? "nextTool" : "unknown",
           toolId: null,
         },
@@ -900,7 +1074,6 @@ export class ClaudeCodeSessionHandle {
     this.start();
     return (await within(this.connection.initializationResult(), 10000)).models;
   }
-  /** Already produced messages keep their model. The next round runs on the new one. */
   async changeModel(command: ChangeModel) {
     const { model } = command.request;
     if (this.closed || this.failure) return rejected("invalidState");
@@ -915,7 +1088,6 @@ export class ClaudeCodeSessionHandle {
       return rejected("unsafeToRetry");
     }
   }
-  /** Only a level the model catalog offers is accepted. */
   async setModelOptions(command: ModelOptions) {
     const { options } = command.request,
       level = options.effort;
@@ -932,7 +1104,6 @@ export class ClaudeCodeSessionHandle {
       return rejected("unsafeToRetry");
     }
   }
-  /** The CLI's own counters and its dollar estimate, as last reported with a result. */
   usage(scope: "round" | "session") {
     return ok({
       kind: "service" as const,
@@ -964,6 +1135,7 @@ export class ClaudeCodeSessionHandle {
   }
   private async shutdown() {
     this.closed = true;
+    this.gone.resolve();
     clearTimeout(this.initTimer);
     this.approvals.close();
     this.tools?.close();

@@ -28,7 +28,6 @@ const entry = "forgeReview";
 const source = "line one\nline two\nline three\n";
 type Device = PullScenario["first"];
 
-/** A pull request by another user, so the logged-in account may review it. */
 function seed(f: PullScenario, files: Record<string, string | null>) {
   const head = f.push(7, f.base, files, "Pull request head");
   f.peer.pulls.set(7, {
@@ -43,7 +42,6 @@ function seed(f: PullScenario, files: Record<string, string | null>) {
   });
   return head;
 }
-/** Moves the scripted pull request to a commit that is already published as its ref. */
 function move(f: PullScenario, head: string) {
   const script = f.peer.pulls.get(7);
   if (!script) throw Error("Missing pull request");
@@ -54,7 +52,6 @@ function page<K extends ForgePullPage["kind"]>(found: ForgePullPage, kind: K) {
   if (found.kind !== kind) throw Error(`Expected ${kind}, got ${JSON.stringify(found)}`);
   return found as Extract<ForgePullPage, { kind: K }>;
 }
-/** Always asks the platform again, so nothing a write changed is answered from the cache. */
 async function uncached<K extends ForgePullPage["kind"]>(
   f: PullScenario,
   headOid: string,
@@ -110,11 +107,9 @@ test(
       });
       const { threadId } = await f.thread();
       const a = key(headA, "src/app.ts");
-      // The reviewer opens the file at A.
       const shown = await value(f, headA, "src/app.ts");
       expect(shown).toMatchObject({ mark: { kind: "unmarked" }, markVersion: "0" });
       const { seen } = shown;
-      // The pull request moves to B, which only changes a document, before the reviewer clicks.
       const headB = f.push(7, headA, { "docs/guide.md": "two\n" }, "Second head");
       move(f, headB);
       const b = key(headB, "src/app.ts");
@@ -160,14 +155,12 @@ test(
         markVersion: "1",
       });
 
-      // Both heads hold the same bytes and mode for this path.
       expect(await reading(a, headB)).toMatchObject({
         file: a,
         version: "1",
         comparedHeadOid: headB,
         result: { kind: "equal", before: seen, now: seen },
       });
-      // A third head changes the file's content and makes the script executable.
       const tool = key(headA, "src/tool.sh");
       const toolSeen = (await value(f, headA, "src/tool.sh")).seen;
       saved(await mark(f.first, tool, "0", { kind: "marked", value: toolSeen }));
@@ -193,7 +186,6 @@ test(
         result: { kind: "unmarked" },
       });
 
-      // A second browser of the same owner clears A at the version it reads.
       const second = await f.device();
       expect(await reading(a, undefined, second)).toMatchObject({ version: "1" });
       const stale = await mark(second, a, "0", { kind: "unmarked" });
@@ -202,7 +194,6 @@ test(
         version: "2",
         result: { kind: "unmarked" },
       });
-      // The original click, sent again, only answers with its first receipt.
       expect(await mark(f.first, a, "0", { kind: "marked", value: seen }, original)).toEqual(first);
       expect(await reading(a)).toMatchObject({ version: "2", result: { kind: "unmarked" } });
       expect(await mark(f.first, b, "0", { kind: "marked", value: seen }, original)).toMatchObject({
@@ -215,7 +206,6 @@ test(
       });
       expect(await reading(a)).toMatchObject({ version: "2", result: { kind: "unmarked" } });
 
-      // An older row without a head gives no baseline and is left as it was.
       const legacy = JSON.stringify({
         owner: f.principalId,
         file: { accountId, pull, path: "docs/guide.md" },
@@ -237,7 +227,6 @@ test(
         ]),
       );
       expect(f.storedMarks()[0]?.data).toBe(legacy);
-      // Marks are the environment's own records. Nothing was written to the platform.
       expect(writes(f)).toEqual([]);
       expect(f.review.mutations).toEqual([]);
     }, entry),
@@ -274,7 +263,6 @@ test(
       );
       if (selected.kind !== "found") throw Error(JSON.stringify(selected));
       expect(selected.detail).toMatchObject({ pull, headOid: head, state: "open" });
-      // The discussion arrives in pages. The write addresses the thread ID the read returned.
       const listed = await uncached(f, head, "reviewThreads");
       const [conversation] = listed.threads;
       if (!conversation?.olderCursor) throw Error("Expected a truncated discussion");
@@ -324,7 +312,6 @@ test(
       if (edited.publication.kind !== "comment") throw Error("Expected a comment");
       expect(edited.publication.comment).toMatchObject({ id, body: "Reviewed, with one note." });
       expect((await readComment()).map((row) => row.body)).toEqual(["Reviewed, with one note."]);
-      // Another author's comment cannot be edited, and nothing is sent for the attempt.
       expect(await write({ kind: "editComment", commentId: "41", body: "Changed" })).toEqual({
         kind: "refused",
         reason: "notAuthor",
@@ -347,7 +334,6 @@ test(
         author: { id: accountId },
       });
       expect(afterReply).toMatchObject({ id: conversation.id, resolved: false });
-      // The same command asked again answers from its receipt.
       expect(await write(replyAction, replyId)).toEqual(reply);
 
       const resolved = published(await write({ kind: "resolve", discussionId: conversation.id }));
@@ -418,7 +404,6 @@ test(
           throw Error(JSON.stringify(receipt));
         return receipt.result.write;
       };
-      // A line the pinned patch does not show.
       expect(
         write(
           await review(headA, [
@@ -430,7 +415,6 @@ test(
       expect(f.review.mutations).toEqual([]);
       expect(writes(f)).toEqual([]);
 
-      // The head moves after the reviewer saw A and before the review is submitted.
       const viewed = [
         { anchor: await anchor(headA, "src/app.ts", "right", 2), body: "On the new file." },
         { anchor: await anchor(headA, "version.txt", "left", 1), body: "On the old line." },
@@ -446,7 +430,6 @@ test(
       expect(f.review.mutations).toEqual([]);
       expect(writes(f)).toEqual([]);
 
-      // After a refresh the reviewer submits against B with anchors on both sides.
       expect((await files(headB)).map((row) => row.key.headOid)).toEqual([headB, headB]);
       const fresh = [
         { anchor: await anchor(headB, "src/app.ts", "right", 4), body: "On the new file." },
@@ -483,7 +466,6 @@ test(
       expect(
         writes(f).map((call) => [call.kind === "api" && call.method, "path" in call && call.path]),
       ).toEqual([["POST", "/repos/team/widget/pulls/7/reviews"]]);
-      // The inline comments are read back through the ordinary discussion pages.
       const threads = (await uncached(f, headB, "reviewThreads")).threads;
       expect(threads.map((row) => [row.path, row.side, row.line, row.comments[0]?.body])).toEqual([
         ["src/app.ts", "right", 4, "On the new file."],
@@ -508,7 +490,6 @@ test(
         action: { kind: "comment", body: "Draft that must not be lost." },
       };
       type Api = typeof globalThis & { ReviewPage: ReviewPage };
-      /** The page stores the draft, then submits it under the draft's own command ID. */
       const submit = (device: Device, input: { commandId: string; request: object }) =>
         device.client.evaluate(
           (client, sent) =>
@@ -525,7 +506,6 @@ test(
           throw Error(JSON.stringify(receipt));
         return receipt.result.write;
       };
-      // The peer applies the comment, withholds it from every read and cuts the response short.
       const lost = f.review.cut(
         (call) => call.method === "POST" && call.path.endsWith("/issues/7/comments"),
         { conceal: true },
@@ -536,7 +516,6 @@ test(
       expect(sent.released).toBe(false);
       expect(sent.pending).toMatchObject([{ commandId, request, delivery: "unknown" }]);
 
-      // The page is opened again. The draft and its command ID come back from its storage.
       const reopened = await f.reopen(f.first.page);
       const kept = await reopened.page.evaluate(
         (id) => (globalThis as Api).ReviewPage.pending(id as never),
@@ -550,7 +529,6 @@ test(
       expect(again.pending.length).toBe(1);
       expect((await uncached(f, head, "comments", reopened)).comments).toEqual([]);
 
-      // The platform shows the original comment again. The same command finds it by its marker.
       f.review.reveal(created.id);
       const found = await submit(reopened, { commandId: draft.commandId, request: draft.request });
       const done = published(write(found.receipt));
@@ -567,7 +545,6 @@ test(
       expect(comments.map((row) => [row.id, row.body])).toEqual([
         [created.id, "Draft that must not be lost."],
       ]);
-      // One create reached the peer, however often the command was asked.
       expect(f.review.mutations).toEqual([
         { kind: "comment", pull: 7, commit: head, id: created.id },
       ]);

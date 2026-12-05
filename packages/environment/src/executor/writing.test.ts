@@ -15,7 +15,6 @@ import {
   RequestResultSchema,
   SessionBindingSchema,
   TextReturnedEventSchema,
-  ThreadIdSchema,
   ThreadSchema,
   WRITING_MODEL_SETTINGS,
   WRITING_TASKS,
@@ -78,7 +77,6 @@ const catalog = (...ids: string[]) => ({
   })),
 });
 
-/** Records what actually reaches each instance and holds a reply until the test releases it. */
 function peer() {
   const calls: {
     instance: string;
@@ -155,7 +153,6 @@ async function fixture(
     projectId: ProjectId;
     thread: Thread;
     select(task: WritingTask, selection: WritingModelSelection | null, layer?: "environment"): void;
-    /** Runs after this writer has closed, against a writer newly opened on the same state. */
     restart(use: (store: EnvironmentStore) => Promise<void>): void;
   }) => Promise<void>,
 ) {
@@ -274,7 +271,6 @@ test(
         pullRequestText: selection("remote", "prose"),
         transcriptCleanup: selection("remote", "speech"),
       } satisfies Record<WritingTask, WritingModelSelection>;
-      // The environment default is used by the one purpose with no project override.
       select("transcriptCleanup", routes.transcriptCleanup, "environment");
       for (const task of WRITING_TASKS)
         if (task !== "transcriptCleanup") select(task, routes[task]);
@@ -331,7 +327,6 @@ test(
         title: "threadTitle by small",
         version: "2",
       });
-      // A thread title needs its thread, and a purpose with no selection is never given another model.
       expect(
         await service.generateForTask({
           actor,
@@ -381,7 +376,6 @@ test(
       configurationVersion: first.configurationVersion,
     };
     expect(admitsWritingPermit(frozen, first, permit)).toBe(true);
-    // The same permit against another instance, or the same instance after it changed.
     expect(admitsWritingPermit(frozen, second, permit)).toBe(false);
     expect(
       admitsWritingPermit({ ...frozen, model: selection("second", "small") }, second, permit),
@@ -410,7 +404,6 @@ test(
           destinationVersion: version(0),
           commandId: command(id),
         });
-      // The setting moves to the second instance while the first is being looked up.
       const held = Promise.withResolvers<void>();
       p.lookup(() => held.promise);
       const moving = request("moved-setting");
@@ -422,13 +415,11 @@ test(
         outcome: { kind: "completed", status: "applied" },
       });
       expect(p.calls.map((call) => call.instance)).toEqual(["first"]);
-      // The instance behind the selection is replaced between the lookup and the invocation.
       p.add("second", ["small"], { current: () => false });
       expect(written(await request("replaced-instance"))).toMatchObject({
         model: { instanceId: "second", modelId: "small" },
         outcome: { kind: "refused", refusal: { class: "staleCapability" } },
       });
-      // The host answers with a different instance than the one the setting names.
       p.views.set("second", { ...first });
       expect(written(await request("foreign-instance")).outcome).toEqual({
         kind: "refused",
@@ -531,7 +522,6 @@ test(
         ).toEqual({ kind: "refused", refusal: { class: "blankOutput", executorError: null } });
       }
       expect(readThread(store.db, thread.id)).toEqual(thread);
-      // The account refuses a model its catalog still lists. The selection is reported as chosen.
       p.reply((call) => ({
         kind: "rejected",
         reason: "operationRejected",
@@ -559,7 +549,6 @@ test(
         },
       });
       expect(readWritingDraft(store, target, "commitMessage")).toBeNull();
-      // Leading and trailing whitespace around real text is the model's text and is kept.
       p.reply(() => text("  Kept as returned\n"));
       expect(
         written(
@@ -604,7 +593,6 @@ test(
           commandId: command(id),
           ...change,
         });
-      // Two sends of one command share one upstream request while it is pending.
       const gate = Promise.withResolvers<void>();
       p.reply(async (call) => {
         await gate.promise;
@@ -625,7 +613,6 @@ test(
         status: "applied",
         destinationVersion: version(1),
       });
-      // After completion the stored outcome answers, whatever the draft has become since.
       expect(
         written(
           await request("next", { sourceVersion: version(2), destinationVersion: version(1) }),
@@ -640,7 +627,6 @@ test(
         failure: { kind: "idConflict" },
       });
       expect(p.calls).toHaveLength(2);
-      // A lost reply leaves the delivery unknown. The same command never sends a second request.
       p.reply(() => {
         throw Error("connection reset after write");
       });
@@ -655,7 +641,6 @@ test(
       expect(await request("lost", { purpose: "pullRequestText" })).toEqual(lost);
       expect(p.calls).toHaveLength(4);
       expect(readWritingDraft(store, target, "pullRequestText")).toBeNull();
-      // An explicit new command is a new request.
       expect(
         written(
           await request("again", {
@@ -734,7 +719,6 @@ test(
       select("commitMessage", selection("writer", "small"));
       const service = new WritingOperations(store, p.host);
       const target: WritingTarget = { kind: "thread", projectId, threadId: thread.id };
-      // The conversation already has a session and a frozen delivery for its next input.
       const bindings = new SessionBindings(store, "fixture");
       const binding = v.parse(SessionBindingSchema, {
         family: "codex",
@@ -805,7 +789,6 @@ test(
         draft = pending("commitMessage", "draft");
       await Promise.all([sent.title.promise, sent.draft.promise]);
 
-      // A text return for this thread arrives with the same text and project.
       const returned = v.parse(TextReturnedEventSchema, {
         kind: "handoff.textReturned",
         version: "1",
@@ -818,7 +801,6 @@ test(
         },
       });
       store.db.transaction(() => store.sync.record([], { returns: [returned] }))();
-      // Neither the return nor a handoff command is an instance text result.
       expect(readWritingReply(returned.result)).toBeNull();
       expect(readWritingReply(v.parse(RequestResultSchema, returned.result))).toBeNull();
       expect(
@@ -841,7 +823,6 @@ test(
       expect(title.settled() || draft.settled()).toBe(false);
       expect(readThread(store.db, thread.id)).toEqual(thread);
 
-      // Each operation completes on its own instance result.
       gates.draft.resolve(text("Describe the change"));
       expect(written(await draft.work).outcome).toMatchObject({
         kind: "completed",
@@ -857,7 +838,6 @@ test(
         destinationVersion: "2",
       });
 
-      // The separate return is still the record that was delivered.
       const reopened = v.parse(
         TextReturnedEventSchema,
         JSON.parse(
@@ -899,7 +879,6 @@ test(
         });
         return { gate, sent: sent.promise };
       };
-      // The human renames the thread while the title is being written.
       const late = gated();
       const title = service.generateForTask({
         actor,
@@ -933,7 +912,6 @@ test(
         title: "Named by a person",
         version: "2",
       });
-      // Two revisions of one source race. The older result does not replace the newer draft.
       const draft = (id: string, source: number, destination: number) =>
         service.generateForTask({
           actor,
@@ -966,7 +944,6 @@ test(
         sourceVersion: "2",
         requestId: "newer",
       });
-      // The stale result is what a repeat of its command reads.
       expect(
         await service.generateForTask({
           actor,
@@ -979,7 +956,6 @@ test(
         }),
       ).toEqual(stale);
       expect(p.calls).toHaveLength(3);
-      // The thread is deleted while a draft is being written, and no later request can name it.
       const last = gated();
       const pending = draft("deleted-meanwhile", 3, 1);
       await last.sent;

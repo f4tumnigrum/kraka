@@ -33,7 +33,6 @@ const sealSchema = v.strictObject({
 });
 export type CaptureSeal = v.InferOutput<typeof sealSchema>;
 export const decodeSeal = (json: string) => v.parse(sealSchema, JSON.parse(json));
-/** Keep the original objects across a daemon upgrade, including a ref already published before cleanup. */
 export function captureLayout(
   scratch: string,
   key: CaptureState["key"],
@@ -127,7 +126,6 @@ export async function captureBoundary({
   async function checkoutPaths() {
     const options = ["--absolute-git-dir", "--show-toplevel", "--git-common-dir"];
     let paths = revParseLines(await locate(...options));
-    // rev-parse has no NUL delimiter for these fields; a POSIX directory may contain LF.
     if (paths.length !== options.length) {
       paths = [];
       for (const option of options)
@@ -229,7 +227,6 @@ export async function captureBoundary({
       .split("\0")
       .filter(Boolean);
     await read("index.add", ["add", "-A", "--", "."], env);
-    // A staged addition can since have become ignored. Capture its current disk bytes.
     const present = new Set(
       (await read("index.ls-files", ["ls-files", "--cached", "-z", "--", "."], env)).split("\0"),
     );
@@ -341,7 +338,6 @@ export async function captureBoundary({
     if (!(error instanceof Error) || error.message !== "captureTimeout") throw error;
     publicationError = error;
   }
-  // A timeout may race with the ref rename. Reconcile only this exact publication.
   const verified = await lease.git([
     ...checkoutArgs,
     "rev-parse",

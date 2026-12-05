@@ -320,7 +320,6 @@ test("changing the instance version expires cached checkout receipts", async () 
 test("a thread keeps its tools under a later configuration version of its instance", async () => {
   await using f = await fixture();
   const tools = f.store.services.executorTools;
-  // The thread starts while the instance is at version 1. The instance is then saved again.
   const thread = f.start();
   const renamed = { ...f.registration, version: v.parse(ObjectVersionSchema, "2") };
   await new WriterExecutorRegistry(f.store).save(
@@ -342,11 +341,8 @@ test("a thread keeps its tools under a later configuration version of its instan
       publicKey: f.grant.publicKey,
       methods: ["inspectCheckout"],
     });
-  // A grant is a permit under one configuration: the superseded version cannot open one, and
-  // the grant the fixture opened under version 1 is no longer current.
   expect(open(f.registration.version)).toBeNull();
   expect(tools.isCurrent(f.grant)).toBe(false);
-  // The current version can, although the thread's first round recorded version 1.
   const grant = open(renamed.version);
   if (!grant) throw Error("The reconfigured thread could not open its tools");
   expect(tools.isCurrent(grant)).toBe(true);

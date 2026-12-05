@@ -9,9 +9,7 @@ const control = v.variant("action", [
   v.object({ action: v.literal("holdMove"), point, commandId: v.string() }),
   v.object({ action: v.literal("releaseMove"), point, commandId: v.string() }),
 ]);
-/** A tool writer that reports each point a checkout move passes and can hold one move at one point. */
 export const worktreeMoveWriter: ToolWriterScenario = ({ publish }) => {
-  // A hold stops one operation once at one point. It lives in this process only.
   const armed = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
   const held = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
   return {

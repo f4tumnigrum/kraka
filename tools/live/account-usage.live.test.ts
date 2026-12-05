@@ -252,7 +252,6 @@ test("6. A late account observation", async () => {
     expect(await request).toMatchObject({ kind: "rejected" });
     expect(await f.read("B")).toMatchObject({ version: 0, lastSuccessAt: null });
     pending.release();
-    // Closing one device leaves the shared query available to the other signed reader.
     await f.grant();
     const joined = f.hold("A-replacement", limits(9, 10)),
       since = f.signals.items.length;

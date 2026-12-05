@@ -1,11 +1,43 @@
-import { bindExecutorAdapter, type ExecutorFamily, type FamilyProbe } from "@kraka/environment";
+import { join } from "node:path";
+import {
+  bindExecutorAdapter,
+  type ExecutorFamily,
+  type FamilyProbe,
+  commonProgramLocations,
+  type ExecutorSetup,
+} from "@kraka/environment";
 import { canonicalJson } from "@kraka/protocol";
 import * as v from "valibot";
 import { createCodexAdapter } from "./adapter";
 import { probeCodex, selectedModel, type CodexProbe } from "./discovery";
 
+const codexSetup: ExecutorSetup = {
+  label: "Codex",
+  command: "codex",
+  installLocations: (home) => commonProgramLocations(home, "codex"),
+  configurationRoot: {
+    variable: "CODEX_HOME",
+    fallback: (home) => join(home, ".codex"),
+    stored: "whenNamed",
+  },
+  historyRoot: null,
+  markers: (root) => [join(root, "auth.json"), join(root, "config.toml")],
+  history: { layout: "dated", directory: (root) => join(root, "sessions") },
+  install: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+  signIn: { command: "codex login", inProgram: null },
+  loginInteractions: ["browser", "deviceCode"],
+  update: {
+    npm: "npm install -g @openai/codex@latest",
+    homebrew: "brew upgrade --cask codex",
+    bun: "bun add -g @openai/codex@latest",
+    standalone: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+  },
+  supportedVersion: "0.156.0",
+  recommendedVersion: "0.159.0",
+};
 export const codexFamily: ExecutorFamily = {
   family: "codex",
+  setup: codexSetup,
   traits: {
     sessionPolicy: "reported",
     storedText: "final",
@@ -49,9 +81,6 @@ export const codexFamily: ExecutorFamily = {
               },
             }
           : {}),
-        // The identity a saved session resumes under: who runs it and where its history lives.
-        // The configuration version is left out, so saving the instance again (a new name,
-        // model or permission ceiling) leaves its threads resumable.
         bindingContext: canonicalJson({
           instance: reg.instanceId,
           credential: reg.credential,
@@ -97,8 +126,7 @@ export const codexFamily: ExecutorFamily = {
                     supportedModes: [setup.permission.selected],
                     enforcement: "native",
                   };
-                if (p.kind !== "toolActivity") return null;
-                // Only a command has this shape. Other tool items are kept as activity records.
+                if (p.kind !== "toolActivity" || p.tool?.hint !== "command") return null;
                 const callId = p.callId;
                 if (p.phase === "started") {
                   const input = v.safeParse(v.object({ command: v.string() }), p.input);

@@ -3,11 +3,6 @@ import compactSample from "../../../fixtures/executors/acp/compact.jsonl" with {
 import { parseExecutorSample } from "@kraka/adapter-replay";
 import { Journal } from "../shared/journal";
 
-/**
- * Two ACP v1 agents for one compiled peer. Profile A advertises list, load, image input and the
- * first-party manual compact extension. Profile B offers the baseline. The peer process only
- * copies lines, so every native reply is decided here and every native request is on the ledger.
- */
 export type AcpProfile = "profile-a" | "profile-b";
 type RpcId = string | number;
 const entry = v.object({
@@ -56,7 +51,6 @@ type Session = {
   profile: AcpProfile;
   cwd: string;
   messages: Message[];
-  /** Old tool and permission items that a load replays between the messages. */
   replayed: unknown[];
 };
 type Reply = { frames: unknown[]; spawn?: unknown; mcp?: unknown[]; done?: boolean };
@@ -157,7 +151,6 @@ export function acpProfiles() {
     session?.messages.push(message);
     return chunk(sessionId, message);
   }
-  /** One line the peer read from the adapter. The reply is what an agent of this profile writes back. */
   function native(peer: Peer, item: AcpProfileEntry): Reply {
     const request = v.parse(rpc, item.wire);
     const { id, method } = request;
@@ -216,7 +209,6 @@ export function acpProfiles() {
         const listed = [...sessions].filter(
           ([, s]) => s.profile === peer.profile && s.cwd === params.cwd && s.messages.length,
         );
-        // One row per page, so every listing of two sessions needs its cursor.
         const at = params.cursor === undefined ? 0 : Number(params.cursor);
         const row = listed[at];
         return {
@@ -306,7 +298,6 @@ export function acpProfiles() {
         return absent;
     }
   }
-  /** One line the tool relay wrote to the agent side of its pipe. */
   function tool(peer: Peer, wire: unknown): Reply {
     const line = v.parse(rpc, wire);
     const list = { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} };
@@ -321,7 +312,6 @@ export function acpProfiles() {
         v.object({ tools: v.array(v.object({ name: v.string() })) }),
         line.result,
       );
-      // An empty listing precedes the grant of this attempt.
       if (listed.tools.length) peer.tools.resolve(listed.tools.map((t) => t.name));
       return { frames: [] };
     }
@@ -344,7 +334,6 @@ export function acpProfiles() {
         if (!peer.outbox.length && !peer.toolLines.length && !peer.closing && !draining) {
           const woken = Promise.withResolvers<void>();
           peer.poll = woken.resolve;
-          // An idle answer keeps the request shorter than any client timeout.
           const idle = setTimeout(woken.resolve, 15000);
           await woken.promise;
           clearTimeout(idle);
@@ -379,41 +368,33 @@ export function acpProfiles() {
     url: server.url.href,
     prompts,
     requests,
-    /** Native requests of one method that this profile's peers received, over every process. */
     count: (profile: AcpProfile, method: string) => requests(profile, method).length,
-    /** From now on a request of this method gets no reply until the test supplies one. */
     hold(profile: AcpProfile, method: string) {
       holding.add(`${profile}:${method}`);
     },
     unhold(profile: AcpProfile, method: string) {
       holding.delete(`${profile}:${method}`);
     },
-    /** The next request of this method, by its typed RPC ID. */
     arrived: (profile: AcpProfile, method: string, since = 0) =>
       ledger.until((e) => e.scenario === profile && e.kind === method, since, 30000),
-    /** Ends a held prompt with visible text. */
     finishPrompt(item: AcpProfileEntry, text = "Fixture answer.") {
       const { sessionId } = v.parse(v.object({ params: promptParams }), item.wire).params;
       answer(item, [finish(sessionId, text), result(item.key, { stopReason: "end_turn" })]);
     },
-    /** Answers a held session/new with the ID it was assigned, or with one the test chooses. */
     finishSession(item: AcpProfileEntry, sessionId?: string) {
       const assigned = pendingSessions.get(JSON.stringify([item.peer, item.key]));
       answer(item, [result(item.key, { sessionId: sessionId ?? assigned })]);
       return sessionId ?? assigned;
     },
-    /** Supplies the terminal proof of a held manual compaction as its own reply. */
     finishCompact(item: AcpProfileEntry, summary: string) {
       const { compactionId } = v.parse(v.object({ params: compactParams }), item.wire).params;
       answer(item, [
         result(item.key, { compactionId, status: "completed", summary, firstKeptEntryId: null }),
       ]);
     },
-    /** Drops the reply's proof: the peer reports an internal error after a possible write. */
     dropCompact(item: AcpProfileEntry) {
       answer(item, [failure(item.key, -32603, "Internal error")]);
     },
-    /** The terminal proof as a notification, tagged by session, origin and compaction ID. */
     proveCompact(item: AcpProfileEntry, summary: string, times = 1) {
       const peer = peers.get(item.peer);
       const { sessionId, compactionId } = v.parse(
@@ -433,7 +414,6 @@ export function acpProfiles() {
         Array.from({ length: times }, () => proof),
       );
     },
-    /** The checked-in automatic compaction notices, addressed to a live session. */
     automaticCompaction(item: AcpProfileEntry, sessionId: string) {
       const peer = peers.get(item.peer);
       if (!peer) throw Error("Unknown peer");
@@ -451,7 +431,6 @@ export function acpProfiles() {
       push(peer, frames);
       return frames;
     },
-    /** Adds a session to this profile's own store, as if an earlier process had written it. */
     seed(
       profile: AcpProfile,
       sessionId: string,
@@ -463,13 +442,11 @@ export function acpProfiles() {
     },
     sessionMessages: (sessionId: string) => sessions.get(sessionId)?.messages ?? [],
     update,
-    /** The tools the relay listed to this peer once the attempt's grant was installed. */
     tools(peerId: string) {
       const peer = peers.get(peerId);
       if (!peer) throw Error("Unknown peer");
       return peer.tools.promise;
     },
-    /** Calls one environment tool through the relay, as the agent would. */
     async callTool(peerId: string, name: string, payload: unknown, commandId: string) {
       const peer = peers.get(peerId);
       if (!peer) throw Error("Unknown peer");
@@ -485,9 +462,7 @@ export function acpProfiles() {
       wake(peer);
       return v.parse(toolResult, await done.promise);
     },
-    /** Releases every held frame and lets each peer's poll end. */
     drain() {
-      // A request still held gets an error, so nothing in the daemon waits on it during shutdown.
       for (const key of held) {
         const [peerId, id] = v.parse(
           v.tuple([v.string(), v.union([v.string(), v.number()])]),
@@ -505,4 +480,3 @@ export function acpProfiles() {
     },
   };
 }
-export type AcpProfiles = ReturnType<typeof acpProfiles>;

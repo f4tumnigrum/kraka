@@ -10,7 +10,6 @@ import type { PullPeer, PullScript } from "./forge-pull-peer";
 type User = { id: number; login: string };
 type Call = { path: string; method: string };
 type Anchor = { path: string; side: "LEFT" | "RIGHT"; line: number };
-/** One change the peer applied, with the pull request head it had at that moment. */
 export type Mutation = { pull: number; id: string } & (
   | { kind: "comment" | "edit"; commit: string }
   | { kind: "reply" | "resolve" | "reopen"; commit: string; discussion: string }
@@ -30,13 +29,8 @@ const states: Record<string, string> = {
   COMMENT: "COMMENTED",
   REQUEST_CHANGES: "CHANGES_REQUESTED",
 };
-/** Marks a response whose body is cut after the change was applied. */
 export const cutHeader = "x-fixture-cut";
 
-/**
- * Adds the review writes to a scripted pull request peer. Every write changes the same scripts the
- * reads answer from, so a read afterwards shows what a write did.
- */
 export function reviewPeer(
   peer: PullPeer,
   { owner, name, account }: { owner: string; name: string; account: User },
@@ -200,7 +194,6 @@ export function reviewPeer(
       comments: comments.map((row) => ({ ...row, id: ++next })),
     };
     reviews.push(created);
-    // Each inline comment opens a discussion, which the pull request reads then list.
     pull.threads = [
       ...(pull.threads ?? []),
       ...created.comments.map((row) => ({
@@ -224,17 +217,11 @@ export function reviewPeer(
   return {
     mutations,
     reviews,
-    /**
-     * Applies the next matching write, then cuts its response short, so no part of the answer is usable.
-     * With `conceal` the new object is withheld from reads from the moment it exists.
-     * `applied` settles with what the peer recorded.
-     */
     cut(match: (call: Call) => boolean, { conceal = false } = {}) {
       const applied = Promise.withResolvers<Mutation>();
       cuts.push({ match, conceal, applied });
       return { applied: applied.promise };
     },
-    /** Takes one applied top-level comment out of every read until it is revealed. */
     conceal(id: string) {
       const found = comment(Number(id));
       if (!found) throw Error("No comment " + id);
@@ -262,17 +249,11 @@ export function reviewPeer(
       if (cut.conceal && mutation.kind === "comment") this.conceal(mutation.id);
       if (cut.conceal && mutation.kind === "review") hiddenReviews.add(Number(mutation.id));
       cut.applied.resolve(mutation);
-      // The status line arrives. The body stops before it is a readable answer.
       return new Response('{"id":', { status: response.status, headers: { [cutHeader]: "1" } });
     },
   };
 }
-export type ReviewPeer = ReturnType<typeof reviewPeer>;
 
-/**
- * Stands in for the account service in tests without HTTPS. Statuses are classified the way the
- * HTTPS client does, and a cut response is a failure that carries no status.
- */
 export function reviewAccounts(
   routes: (call: Call, request: unknown) => Promise<Response | undefined>,
   remote: GitHubAccountContext["remote"],

@@ -6,6 +6,7 @@ import type {
 } from "@kraka/protocol";
 import { comparePositions } from "@kraka/protocol";
 import type { EnvironmentStore } from "../store/store";
+import { ASSUMED_WINDOW_TOKENS } from "../thread/thread-context";
 import { orderRows, visibleThreadRows } from "../thread/thread-pass";
 import type { LocalActor } from "../store/command-receipts";
 type Source = NonNullable<SessionTransitionPreview["source"]>;
@@ -104,7 +105,7 @@ export function selectHandoff(
   capacity: number | null,
   allowance = 16000,
 ) {
-  const windowTokens = capacity ?? 128000;
+  const windowTokens = capacity ?? ASSUMED_WINDOW_TOKENS;
   const workTokens = Math.max(16000, Math.ceil(windowTokens / 4));
   const inputTokens =
     Math.ceil(Buffer.byteLength(input.text) / 4) +

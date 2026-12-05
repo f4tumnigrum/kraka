@@ -42,7 +42,6 @@ import {
 import { reserveWorktree } from "./worktrees";
 import { threadDirectory } from "./thread-directory";
 
-/** Claims created before a thread could hold several get the table without the single-owner rule. */
 export function workspaceMoveSchema(db: Database) {
   const old = db
     .query<{ sql: string }, []>(
@@ -65,15 +64,12 @@ const uuid = v.pipe(
   v.string(),
   v.regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i),
 );
-/** The public operation plus what the commit compares against. Nothing here is a test flag. */
 const recordSchema = v.strictObject({
   move: WorkspaceMoveSchema,
   intent: v.string(),
   actor: PrincipalIdSchema,
-  /** The complete binding the thread held when the operation was accepted. */
   sourceBinding: DirectoryBindingSchema,
   sourceWorktreeId: v.nullable(WorktreeIdSchema),
-  /** The session of the attempt that asked. Its epoch is the one the commit fences. */
   session: v.lazy(() => ExecutorBindingSchema),
   roundId: RoundIdSchema,
   stopCommandId: CommandIdSchema,
@@ -105,11 +101,6 @@ function settle(store: EnvironmentStore, record: MoveRecord, status: WorkspaceMo
 }
 const result = (move: WorkspaceMove): RequestResult => ({ kind: "workspaceMove", move });
 
-/**
- * Record the operation and reserve its target in one commit. Nothing changes the thread here.
- * The same command and request return the operation as it stands now, for any attempt that
- * currently holds the thread.
- */
 export function moveExecutorCheckout({
   actor,
   commandId,
@@ -137,7 +128,6 @@ export function moveExecutorCheckout({
           commandId,
           failure: { kind: "missingPermission", permission: missing, target },
         };
-      // Only the attempt that currently runs the thread learns its source or an earlier result.
       const executor = actor.executor,
         session = savedBinding(transaction, threadId);
       if (!executor || executor.threadId !== threadId) return refuse("notFound");
@@ -177,7 +167,6 @@ export function moveExecutorCheckout({
             !held ||
             held.directoryId !== source.directoryId ||
             held.generation !== source.generation ||
-            // A projectless directory has no repository. A thread that owns its checkout is already isolated.
             held.kind === "temporary" ||
             (held.kind === "managedWorktree" && held.ownerThreadId === threadId)
           )
@@ -282,7 +271,6 @@ export function moveExecutorCheckout({
     .immediate();
 }
 
-/** Any current reader of the thread can follow the operation after the asking attempt is gone. */
 export function readWorkspaceMove(
   store: EnvironmentStore,
   actor: LocalActor,
@@ -308,10 +296,6 @@ export type MoveStep =
   | { step: "settled"; move: WorkspaceMove }
   | { step: "prepare"; claim: Managed }
   | { step: "commit"; claim: Managed };
-/**
- * Decide what the operation needs next from its saved target. Only the generation the operation
- * reserved continues. A target that cannot become ready settles the operation as failed.
- */
 export function moveProgress(store: EnvironmentStore, operationId: CommandId): MoveStep | null {
   return store.db
     .transaction((): MoveStep | null => {
@@ -350,17 +334,12 @@ export function moveProgress(store: EnvironmentStore, operationId: CommandId): M
 
 export type MoveCommit = {
   move: WorkspaceMove;
-  /** Set when the thread moved. The attempt that asked still runs in the source until it ends. */
   stop: {
     actor: LocalActor["id"];
     attemptId: MoveRecord["session"]["attemptId"];
     commandId: CommandId;
   } | null;
 };
-/**
- * Replace the thread's directory and fence its session in one commit, or change nothing.
- * `context` is the identity a session in the target directory resumes under.
- */
 export function commitMove(
   store: EnvironmentStore,
   operationId: CommandId,
@@ -404,7 +383,6 @@ export function commitMove(
         directory: binding,
         version: nextVersion(thread.version),
       });
-      // The old session keeps running where it was opened. Its epoch no longer names the thread.
       if (
         !replaceBinding(store, session, {
           ...session,
@@ -433,14 +411,11 @@ export function commitMove(
 }
 
 export type WorkspaceMoveDriver = {
-  /** Continue an accepted operation outside its request. Resolves when its receipt may be sent. */
   accepted(operationId: CommandId): void | Promise<void>;
-  /** Continue every operation a previous writer left unsettled. */
   recover(): void;
   readonly draining: Iterable<Promise<unknown>>;
 };
 export class WorkspaceMoves {
-  /** Installed by the writer that can prepare checkouts and stop attempts. */
   driver?: WorkspaceMoveDriver;
   constructor(private readonly store: EnvironmentStore) {}
   unsettled() {

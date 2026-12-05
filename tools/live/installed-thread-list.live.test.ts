@@ -47,7 +47,6 @@ test("1. kraka threads list reads a known thread from the installed foreground d
     expect(first.rows.map((row) => row.summary.threadId)).toEqual([f.threadId]);
     expect(first.rows[0]?.link).toBe(`kraka://thread/${f.environmentId}/${f.threadId}`);
     expect(first.continuation).toBeNull();
-    // The same device opens that thread on the same daemon.
     const opened = await f.cli(
       "threads",
       "open",
@@ -57,7 +56,6 @@ test("1. kraka threads list reads a known thread from the installed foreground d
     );
     expect(opened.code).toBe(0);
     expect(JSON.parse(opened.stdout).thread.id).toBe(f.threadId);
-    // The subscribed list of the older command reads the same daemon too.
     const subscribed = await f.cli(
       "thread",
       "list",

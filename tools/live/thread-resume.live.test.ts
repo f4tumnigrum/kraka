@@ -227,8 +227,6 @@ test(
     }),
   20000,
 );
-// Across 18 Windows CI runs the slowest case took 5.68 s, including 4.41 s pairing devices.
-// An earlier run hit the 12 s deadline. Allow for runner delays and the writer's own 11 s publication deadline.
 const expiredCursorTimeoutMs = process.platform === "win32" ? 30_000 : 12_000;
 test(
   "S-STATE-013 expired cursor reopens once with a bounded window and independent history",

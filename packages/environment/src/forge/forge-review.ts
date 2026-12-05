@@ -88,7 +88,6 @@ const markKey = (owner: PrincipalId, file: ForgeFileKey) =>
     file.path,
     file.headOid,
   ] as const;
-/** The row saved under exactly this owner and key. A row that cannot be read is reported, never replaced. */
 function readMarkRow(db: Database, owner: PrincipalId, file: ForgeFileKey) {
   const row = db
     .query<{ data: string }, [string, string, string, string, number, string, string]>(
@@ -111,28 +110,22 @@ function markResult(row: ForgeMarkRow): ForgeReadResult {
     : { kind: row.mark.kind };
 }
 
-/** Everything a review write asks of the platform. Tests may replace single calls. */
 export const githubReviewDriver = { readPull, readFileAnswer, ...github };
 export type ReviewDriver = typeof githubReviewDriver;
 
-/** How far the platform's clock may run behind the environment's when looking for a lost write. */
 const CLOCK_ALLOWANCE_MS = 600_000;
 const DISCUSSION_PAGES = 5;
 const instant = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const writeRow = v.strictObject({
   actor: PrincipalIdSchema,
   commandId: CommandIdSchema,
-  /** The account and repository the write was reserved for. */
   accountId: v.pipe(v.string(), v.minLength(1)),
   repository: ForgeRepositorySchema,
   request: ForgeReviewWriteRequestSchema,
   reservedAt: instant,
-  /** Platform IDs the write's own answer named. */
   platformIds: v.array(v.pipe(v.string(), v.minLength(1))),
   state: v.variant("kind", [
-    /** Reserved before the network call. The call may or may not have been made. */
     v.strictObject({ kind: v.literal("issued") }),
-    /** Sent once. The result is not proven yet. */
     v.strictObject({ kind: v.literal("unknown") }),
     v.strictObject({ kind: v.literal("settled"), write: ForgeReviewWriteSchema }),
   ]),
@@ -156,11 +149,8 @@ function saveWriteRow(db: Database, row: WriteRow) {
 
 type Found = { publication: ForgeReviewPublication; ids: string[] };
 type Plan = {
-  /** A result that ends the command before anything is reserved, or null to go on. */
   precheck(): Promise<ForgeReviewWrite | null>;
-  /** Setting a value the platform already holds needs no write. */
   settable: boolean;
-  /** Looks for the command's result, by the IDs its answer named or by its unique evidence. */
   find(ids: readonly string[], reservedAt: number): Promise<Found | null>;
   send(): Promise<Sent<string>>;
 };
@@ -230,7 +220,6 @@ function plan(
     }
     case "editComment": {
       const current = () => driver.readIssueComment(account, number, action.commentId);
-      /** An edit keeps the marker the comment was published with. A comment without one stays without. */
       const target = (text: string) => {
         const kept = readForgeReviewBody(text).marker;
         return kept === null ? action.body : markForgeReviewBody(action.body, kept);
@@ -258,7 +247,6 @@ function plan(
             ids: [comment.id],
           };
         },
-        // The text read before the reservation decides the marker. Sending is the one request.
         send: () => driver.editIssueComment(account, action.commentId, target(seen)),
       };
     }
@@ -300,7 +288,6 @@ function plan(
           const matches: github.PlatformReply[] = [];
           let before: string | null = null;
           for (let page = 0; ; page++) {
-            // Pages run from the newest replies backwards. Stop once they predate the reservation.
             if (page === DISCUSSION_PAGES) return null;
             const thread = await discussion(before);
             if (!thread) return null;
@@ -398,7 +385,6 @@ function plan(
           if (facts.locked && account.push !== true) return refused("locked");
           const checked = await anchors();
           if (checked) return checked;
-          // The patch was read between two readings of the pull request. Both must show the reviewed head.
           const after = (await driver.readPull(account, number)).summary;
           return after.baseOid === summary.baseOid
             ? moved(after)
@@ -428,7 +414,6 @@ function plan(
           const left = [...inline];
           const comments = [];
           for (const draft of drafts) {
-            // The review is identified by its marker. Its inline comments only have to sit where they were put.
             const here = (row: github.PlatformInline) =>
               row.path === draft.path && row.side === draft.side && row.line === draft.line;
             const exact = left.findIndex((row) => here(row) && row.body === draft.body);
@@ -461,12 +446,6 @@ function plan(
   }
 }
 
-/**
- * Publishes one review command at most once. The intent is saved and reserved before the only
- * network write. A result is final only when the platform's answer was read back, when the
- * platform refused the write, or when a later reading finds the command's unique evidence.
- * Anything else stays unknown and is never sent again.
- */
 export async function submitReviewWrite({
   actor,
   account,
@@ -495,7 +474,6 @@ export async function submitReviewWrite({
       commandId,
       result: { kind: "forgeReviewWrite", write },
     });
-  /** A final result and the command's receipt commit together. */
   const settle = (row: WriteRow, write: ForgeReviewWrite) =>
     recordCommand(
       context,
@@ -535,7 +513,6 @@ export async function submitReviewWrite({
       !sameForgeRepository(existing.repository, account.repository)
     )
       return accept({ kind: "accountChanged", accountId: account.accountId });
-    // The write may already have been sent. Only reading is left.
     const found = await steps.find(existing.platformIds, existing.reservedAt);
     return found ? published(existing, found, "reconciled") : pending(existing);
   }
@@ -598,18 +575,15 @@ type Options = {
 };
 type Asker = {
   actor: LocalActor;
-  /** The person the acting device belongs to. Marks are theirs, whichever device saved them. */
   owner: PrincipalId;
 };
 type Elsewhere = Extract<ForgeFileReading, { kind: "repositoryChanged" | "unavailable" }>;
 
-/** File marks and review writes for one environment. */
 export class ForgeReviews {
   private readonly store: EnvironmentStore;
   private readonly accounts: Pick<GitHubAccounts, "withGitHubAccount">;
   private readonly driver: ReviewDriver;
   private readonly now: () => number;
-  /** Requests under one command ID run one after another, so the second sees what the first saved. */
   private readonly running = new Map<string, Promise<unknown>>();
   constructor(options: Options) {
     this.store = options.store;
@@ -621,11 +595,6 @@ export class ForgeReviews {
     this.now = options.now ?? Date.now;
   }
 
-  /**
-   * Runs under the account of the thread's project. Authority comes from the thread, so the
-   * project gate in the account service is answered with the thread's own right.
-   * Null means the thread is not there for this asker.
-   */
   private async account<T>(
     actor: LocalActor,
     threadId: ThreadId,
@@ -666,10 +635,6 @@ export class ForgeReviews {
     }
   }
 
-  /**
-   * Reads the asker's mark for one key. With `compareHeadOid` the saved value is compared with
-   * the file at that other head. Neither row is written.
-   */
   async readFileMark({
     actor,
     owner,
@@ -705,7 +670,6 @@ export class ForgeReviews {
     });
   }
 
-  /** Saves or clears the asker's mark on exactly the key the device shows, with its receipt, in one transaction. */
   async markFile({
     actor,
     owner,
@@ -746,7 +710,6 @@ export class ForgeReviews {
         const receipt = readReceipt(db, actor.id, commandId);
         if (checked.receipt && !receipt) return checked.receipt;
         const prior = readMarkReceipt(db, actor.id, commandId);
-        // The ID already names a command that is not a file mark.
         if (receipt && !prior) return reject(commandId, "idConflict");
         const previous = readMarkRow(db, owner, file);
         if (previous.kind === "invalid") return reject(commandId, "invalidState");
@@ -773,7 +736,6 @@ export class ForgeReviews {
             legacy: storedMark(owner, row.file, readForgeMarkRows(db, owner, row.file)).legacy,
           });
         if (outcome.kind === "replay") return receipt?.receipt ?? view(outcome.receipt.row);
-        // A cleared mark stays as a row, so its version keeps counting and an old receipt cannot bring it back.
         db.query(
           "INSERT OR REPLACE INTO forge_file_marks(owner,account,host,repository,pull,path,head,data) VALUES(?,?,?,?,?,?,?,?)",
         ).run(...markKey(owner, file), JSON.stringify(outcome.row));
@@ -797,7 +759,6 @@ export class ForgeReviews {
     return committed;
   }
 
-  /** Checks the thread's write authority, binds the project's account and repository, then submits once. */
   submit({
     actor,
     commandId,

@@ -35,7 +35,6 @@ import { physicalDirectory } from "../project/project-directory";
 
 export const selectionLifetimeMs = 24 * 60 * 60 * 1000;
 export const selectionSweepMs = 60 * 60 * 1000;
-/** A thread can hold several claims. Only the worktree ID and the managed path are unique. */
 export const managedWorktreesTable =
   "CREATE TABLE IF NOT EXISTS managed_worktrees(id TEXT PRIMARY KEY,thread TEXT NOT NULL,path TEXT UNIQUE NOT NULL,unfinished INTEGER NOT NULL,data TEXT NOT NULL);";
 export const worktreeTables = `
@@ -69,7 +68,6 @@ export const managedSchema = v.strictObject({
   claim: v.strictObject({
     ...WorktreeStatusSchema.entries,
     gitChild: v.nullable(ProcessIdentitySchema),
-    /** Claims written before settings were recorded omit this. Nothing else proves their choices. */
     settings: v.optional(settings),
   }),
   directory: DirectoryRecordSchema,
@@ -84,7 +82,6 @@ export const managedSchema = v.strictObject({
   active: v.nullable(activeWriter),
   inspection: v.boolean(),
   branchOwned: v.boolean(),
-  /** Where the frozen settings came from: the snapshot, the source checkout and each winning layer. */
   newWork: v.optional(
     v.strictObject({
       snapshotVersion: ObjectVersionSchema,
@@ -98,17 +95,13 @@ export const managedSchema = v.strictObject({
       }),
     }),
   ),
-  /** The verified managed root this claim was placed under. */
   location: v.optional(physical),
-  /** Git and setup children of the current generation, oldest first. */
   children: v.optional(v.array(WorktreeChildSchema)),
   output: v.optional(
     v.strictObject({ attemptId: AttemptIdSchema, truncated: v.boolean(), text: v.string() }),
   ),
   cleanup: v.optional(WorktreeCleanupSchema),
-  /** The thread whose departure requested the pending cleanup. */
   cleanupFor: v.optional(ThreadIdSchema),
-  /** Removal attempts of this generation and what the last one could not delete. */
   removal: v.optional(
     v.strictObject({
       attempts: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
@@ -139,7 +132,6 @@ function projectPolicy(state: string, project: Project) {
   );
 }
 
-/** Committed rows win. A row that exists only in the operator's policy file fills the same layer. */
 export function policySnapshot(state: string, project: Project, committed?: SettingsSnapshot) {
   const saved = projectPolicy(state, project);
   const fallback = saved.rows.filter(
@@ -160,7 +152,6 @@ export function policySnapshot(state: string, project: Project, committed?: Sett
       };
   return { snapshot, setup: saved.setup };
 }
-/** The three worktree settings as the project alone resolves them, with no source checkout. */
 export function policy(state: string, project: Project, committed?: SettingsSnapshot) {
   const { snapshot, setup } = policySnapshot(state, project, committed);
   const resolved = readWorktreeSettings(snapshot, { projectId: project.id });
@@ -190,7 +181,6 @@ export function saveManaged(db: Database, m: Managed) {
     ],
   );
 }
-/** Every undeleted thread still bound to this checkout, archived ones included. */
 export function worktreeUsers(db: Database, id: string): ThreadId[] {
   return db
     .query<{ id: string }, [string]>(
@@ -226,7 +216,6 @@ export function managedDetail(db: Database, m: Managed): WorktreeDetail {
     cleanup: m.cleanup ?? null,
   };
 }
-/** Only the exact registered directory of a claim resolves. A path inside or beside it does not. */
 export function managedAt(db: Database, path: string) {
   const physical = physicalDirectory(path);
   const row = db
@@ -234,10 +223,8 @@ export function managedAt(db: Database, path: string) {
     .get(physical?.realPath ?? path);
   const m = row && readManaged(db, row.id);
   if (!m) return null;
-  // A replaced directory keeps its claim visible, but the caller must see the mismatch.
   return m;
 }
-/** Subscribers of every bound thread read the new view after this position. */
 export function touchWorktree(
   store: { db: Database; sync: { advanceClock(): string; notify(): void } },
   id: string,

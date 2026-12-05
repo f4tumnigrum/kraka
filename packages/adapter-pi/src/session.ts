@@ -61,16 +61,13 @@ type Callback = {
   deadline: number | null;
   opened: Extract<AdapterEventPayload, { kind: "requestOpened" }>;
 };
-/** One manual compact command. Late evidence still settles this delivery and no other. */
 type ManualCompact = {
   deliveryId: DeliveryId;
   threadId: ThreadId;
-  /** The active leaf when the command was sent. Its summary entry is a descendant of this one. */
   leaf: NativeItemId | null;
   evidence: PiCompactEvidence;
   waiter: ReturnType<typeof Promise.withResolvers<Compact["state"]>> | null;
   settled: boolean;
-  /** The command deadline passed. From then on a result needs its stored summary entry. */
   late: boolean;
   lost: boolean;
   reads: number;
@@ -107,18 +104,15 @@ export class PiSessionHandle {
   private pending: PiNativeFrame[] | null = null;
   private readonly callbacks = new Map<NativeRequestId, Callback>();
   private readonly seenRequests = new Set<NativeRequestId>();
-  private readonly toolSources = new Map<NativeItemId, string[]>();
   private wake = Promise.withResolvers<void>();
   private readonly log: Envelope[] = [];
   private offset = 0;
   private closed = false;
   private readonly sent = new Set<AttemptId>();
-  /** Set once a clear, fork or rewind moved this child to another native session. */
   private moved = false;
   private manual: ManualCompact | null = null;
   private readonly lost = new Set<NativeRootTurnId>();
   private tools: PiToolBridge | null = null;
-  /** The parent of the next entry this child appends. Undefined when a finished round moved it unseen. */
   private leaf: NativeItemId | null | undefined;
   private delivery: {
     attemptId: AttemptId;
@@ -128,14 +122,11 @@ export class PiSessionHandle {
     lookup: Promise<void> | null;
   } | null = null;
   private deferred: (() => void) | null = null;
-  /** The stdout position of the last frame or reply this side handled. */
   private position = 0;
   private round = { steps: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0, cost: 0 };
   readonly nativeSessionId;
   readonly epoch;
-  /** The verified file of the bound session. Null while Pi has not written one. */
   readonly sessionFile: string | null;
-  /** The provider/model and thinking level last read back from this child. */
   model: string | null;
   thinkingLevel: string | null;
   constructor(
@@ -143,7 +134,6 @@ export class PiSessionHandle {
     readonly instance: AdapterInstance<"pi">,
     readonly attemptId: AttemptId,
     private readonly launch: PiLaunch,
-    /** The model and options this open selected. Applied before the first prompt, never earlier. */
     private selection: Model | null = null,
   ) {
     this.nativeSessionId = process.nativeSessionId;
@@ -158,6 +148,7 @@ export class PiSessionHandle {
       prompt: null,
       root: null,
       lastAssistantReason: null,
+      contextWindow: model?.contextWindow ?? null,
       approvalTitle: process.approvalTitle,
       messagePosition: null,
       displayId: (pos, i) => v.parse(NativeItemIdSchema, `pi:${this.epoch}:${pos}:${i}`),
@@ -209,7 +200,6 @@ export class PiSessionHandle {
     this.wake = Promise.withResolvers<void>();
     return eventId;
   }
-  /** One command and the stdout position of its reply. */
   private async ask(command: string, params: object = {}) {
     let position = 0;
     const data = await this.process.rpc.request(command, params, this.timeout, (_, at) => {
@@ -221,7 +211,6 @@ export class PiSessionHandle {
   private async nativeState() {
     return v.parse(stateSchema, (await this.ask("get_state")).data);
   }
-  /** Entries in append order with the active leaf. Abandoned branches are still listed. */
   async tree(): Promise<PiTree> {
     return v.parse(historySchema, (await this.ask("get_entries")).data);
   }
@@ -236,10 +225,24 @@ export class PiSessionHandle {
       return;
     }
     if (native.type === "compaction_start" || native.type === "compaction_end") {
-      // An automatic compaction is Pi's own upkeep. It never settles a host delivery.
       if (native.type === "compaction_end" && native.reason === "manual" && this.manual)
         this.compactEvidence({
           event: native.aborted ? "aborted" : (native.result ?? "aborted"),
+        });
+      if (native.reason !== "manual")
+        this.emit(read.position, 1, {
+          kind: "sessionObservation",
+          sourceId: `pi:compaction:${read.position}`,
+          category: "history",
+          observedAt: read.observedAt,
+          redactedSummary:
+            native.type === "compaction_start"
+              ? `Pi began ${native.reason} compaction.`
+              : native.result
+                ? `Pi compacted the context (${native.reason}).`
+                : native.aborted
+                  ? `Pi ${native.reason} compaction was aborted.`
+                  : `Pi ${native.reason} compaction failed.`,
         });
       return;
     }
@@ -253,8 +256,6 @@ export class PiSessionHandle {
       typeof native.args.path === "string"
     )
       try {
-        // The tool may already have written by the time this frame is read. Only a file older
-        // than the process itself is known to have existed before the tool.
         const { birthtimeMs } = statSync(resolve(this.launch.cwd, native.args.path));
         if (Math.floor(birthtimeMs) <= this.process.rpc.startedAt) fileExisted = true;
       } catch (error) {
@@ -296,12 +297,9 @@ export class PiSessionHandle {
       }
       if (payload.kind === "roundEnded") {
         this.callbacks.clear();
-        this.toolSources.clear();
-        // A finished round appended entries this side did not read.
         this.leaf = undefined;
         const lookup = this.delivery?.lookup;
         if (lookup) {
-          // The receipt of this round's input is still being read. It is published before the end.
           let done = false;
           const publish = () => {
             if (done) return;
@@ -314,12 +312,7 @@ export class PiSessionHandle {
           continue;
         }
       }
-      const id = this.emit(frame.position, i + 1, payload);
-      if (payload.kind === "sessionObservation" && "toolCallId" in native) {
-        const sources = this.toolSources.get(native.toolCallId) ?? [];
-        sources.push(id);
-        this.toolSources.set(native.toolCallId, sources);
-      }
+      this.emit(frame.position, i + 1, payload);
     }
     const delivery = this.delivery;
     if (
@@ -332,19 +325,7 @@ export class PiSessionHandle {
       native.message.role === "user"
     )
       delivery.lookup = this.locateInput(delivery);
-    if (
-      state.root &&
-      native.type === "message_end" &&
-      native.message.role === "assistant" &&
-      Array.isArray(native.message.content)
-    ) {
-      const calls = native.message.content.flatMap((b) =>
-        b.type === "toolCall" && b.id ? [b.id] : [],
-      );
-      if (calls.some((id) => this.toolSources.has(id))) this.linkTools(calls, state.root.attemptId);
-    }
   }
-  /** The input's own entry is the child of the leaf frozen before the prompt. Text is never compared. */
   private locateInput(delivery: NonNullable<PiSessionHandle["delivery"]>) {
     return this.process.rpc
       .request("get_entries", {}, this.timeout, (raw, position) => {
@@ -353,7 +334,6 @@ export class PiSessionHandle {
         if (!branch) return;
         const after =
           delivery.leaf === null ? 0 : branch.findIndex((e) => e.id === delivery.leaf) + 1;
-        // A model or level change of this process may sit between the leaf and the input.
         const entry = branch.slice(after).find((e) => e.type === "message");
         if ((delivery.leaf !== null && after === 0) || entry?.message?.role !== "user") return;
         delivery.entry = entry.id;
@@ -369,43 +349,6 @@ export class PiSessionHandle {
         () => {},
       );
   }
-  private linkTools(calls: NativeItemId[], attemptId: AttemptId) {
-    void this.process.rpc
-      .request("get_entries", {}, 30_000, (raw, pos) => {
-        const { entries, leafId } = v.parse(historySchema, raw);
-        const byId = new Map(entries.map((e) => [e.id, e]));
-        if (byId.size !== entries.length) return;
-        const branch = new Set<(typeof entries)[number]>();
-        for (let id = leafId; id !== null; ) {
-          const entry = byId.get(id);
-          if (!entry || branch.has(entry)) return;
-          branch.add(entry);
-          id = entry.parentId;
-        }
-        let index = 0;
-        for (const id of calls) {
-          const matches = entries.filter(
-            (e) =>
-              e.type === "message" &&
-              e.message?.role === "assistant" &&
-              Array.isArray(e.message.content) &&
-              e.message.content.some((b) => b.type === "toolCall" && b.id === id),
-          );
-          const [item] = matches;
-          if (matches.length !== 1 || !item || !branch.has(item)) continue;
-          for (const eventId of this.toolSources.get(id) ?? []) {
-            this.emit(pos, ++index, {
-              kind: "sessionObservationLinked",
-              attemptId,
-              observation: { eventId, sourceId: id },
-              relationship: { kind: "item", nativeItemId: item.id },
-            });
-          }
-        }
-      })
-      .catch(() => {});
-  }
-  /** Images travel as bytes. Any other file is named by the path this machine can read. */
   private async content(input: AdapterInput, carriers: readonly AdapterAttachment[] = []) {
     const sent: { type: "image"; data: string; mimeType: string }[] = [];
     let text = input.text;
@@ -447,7 +390,6 @@ export class PiSessionHandle {
     const selection = this.selection;
     if (selection && (this.model !== selection.id || Object.keys(selection.options).length)) {
       const applied = await this.selectModel(selection);
-      // A round is not started on a model or level other than the one selected for it.
       if (!applied.complete) throw new PiError("unsupported", applied.reason ?? "Model refused");
     }
     this.selection = null;
@@ -508,7 +450,6 @@ export class PiSessionHandle {
     await this.process.rpc.request("abort");
     return { kind: "written", deliveryId: cmd.deliveryId };
   }
-  /** `steer` joins the current tool batch. `follow_up` waits for the current work to end. */
   async steer(cmd: Extract<AdapterCommand, { kind: "steer" }>): Promise<InvocationResult> {
     if (!this.usable || this.state.root?.attemptId !== cmd.attemptId)
       throw new PiError("invalidState", "No matching Pi root");
@@ -523,7 +464,6 @@ export class PiSessionHandle {
       queue: "unseen" as const,
       accepted: false,
     };
-    // The queue can list the entry before the reply to its command arrives.
     this.state = { ...this.state, steers: [...(this.state.steers ?? []), pending] };
     const drop = () => {
       this.state = {
@@ -565,7 +505,6 @@ export class PiSessionHandle {
       (this.manual && !this.manual.settled && !this.manual.late)
     );
   }
-  /** A branch mutation needs an idle root on the bound session. Both sides are asked. */
   private async requireIdle() {
     if (!this.usable || this.busy()) throw new PiError("invalidState", "Pi session is busy");
     const state = await this.nativeState();
@@ -578,7 +517,6 @@ export class PiSessionHandle {
       throw new PiError("invalidState", "Pi session is busy");
     return state;
   }
-  /** Sets the provider and model, then the level that model actually offers, and reads both back. */
   async selectModel(target: Model) {
     if (!this.usable) throw new PiError("invalidState", "Pi session unavailable");
     const split = target.id.indexOf("/");
@@ -601,7 +539,6 @@ export class PiSessionHandle {
     let available: string[] | null = null,
       reason: string | null = null;
     if (level !== null) {
-      // The catalog only says whether a model reasons. Its levels are known once it is selected.
       available = v.parse(
         levelsSchema,
         (await this.ask("get_available_thinking_levels")).data,
@@ -620,6 +557,7 @@ export class PiSessionHandle {
       throw new PiError("unsafeToRetry", "Pi session changed during the model switch");
     this.model = `${state.model.provider}/${state.model.id}`;
     this.thinkingLevel = state.thinkingLevel ?? null;
+    this.state = { ...this.state, contextWindow: state.model.contextWindow ?? null };
     const complete = this.model === target.id && (level === null || this.thinkingLevel === level);
     const actual: Model = {
       id: this.model,
@@ -633,7 +571,6 @@ export class PiSessionHandle {
     };
   }
   async changeModel(target: Model): Promise<InvocationResult> {
-    // An explicit change replaces the selection this session was opened with.
     this.selection = null;
     const effectiveAt = this.state.root ? "nextTurn" : "now";
     const { actual, complete, available, reason } = await this.selectModel(target);
@@ -673,13 +610,11 @@ export class PiSessionHandle {
       state,
     };
   }
-  /** Adds the reply or the manual end event. Arrival order does not matter. */
   private compactEvidence(evidence: Partial<PiCompactEvidence>) {
     const manual = this.manual;
     if (!manual || manual.settled) return;
     manual.evidence = { ...manual.evidence, ...evidence };
     const { reply, event } = manual.evidence;
-    // Late or disagreeing evidence is believed only with the summary entry Pi stored.
     if (manual.late || (reply && reply !== "rejected" && event)) void this.verifyCompact(manual);
     else this.joinCompact(manual);
   }
@@ -694,14 +629,12 @@ export class PiSessionHandle {
         result: this.compactResult(manual, state),
       });
   }
-  /** Reads this child's state and persisted tree, then lists the summary entries written after the frozen leaf. */
   private async verifyCompact(manual: ManualCompact) {
     if (manual.lost || manual.settled) return;
     const read = ++manual.reads;
     try {
       const state = await this.nativeState();
       const tree = await this.tree();
-      // A newer read replaces this one. Its tree is at least as recent.
       if (read !== manual.reads || state.sessionId !== this.nativeSessionId) return;
       const branch = activeBranch(tree, tree.leafId) ?? [];
       const from = manual.leaf === null ? 0 : branch.findIndex((e) => e.id === manual.leaf) + 1;
@@ -717,9 +650,7 @@ export class PiSessionHandle {
               }));
       manual.evidence = { ...manual.evidence, stored };
       this.joinCompact(manual);
-    } catch {
-      // The tree could not be read. The evidence stays as it was and nothing is settled.
-    }
+    } catch {}
   }
   private loseCompact() {
     const manual = this.manual;
@@ -763,7 +694,6 @@ export class PiSessionHandle {
       },
     );
     const timer = setTimeout(() => {
-      // The reply is late. Read the state and the stored tree once before calling it unknown.
       manual.late = true;
       void this.verifyCompact(manual).finally(() =>
         manual.waiter?.resolve({ kind: "unknown", observedAt: Date.now() }),
@@ -778,7 +708,6 @@ export class PiSessionHandle {
       manual.late = true;
     }
   }
-  /** A fresh session is one this same child reports: another ID, no messages, its own file. */
   private async freshSession(prior: NativeSessionId) {
     const state = await this.nativeState();
     if (state.sessionId === prior) return "unchanged";
@@ -814,7 +743,6 @@ export class PiSessionHandle {
       }),
     ]);
     clearTimeout(timer);
-    /** Settles from the reply, when there is one, and what this same child now reports. */
     const settle = async (
       arrived: Awaited<typeof reply.promise> | null,
     ): Promise<{ kind: "contextOperation"; result: Clear }> => {
@@ -823,11 +751,9 @@ export class PiSessionHandle {
       const parsed = arrived?.kind === "ok" ? v.safeParse(cancelledSchema, arrived.data) : null;
       const cancelled = parsed?.success ? parsed.output.cancelled : null;
       try {
-        // The reply names no session. The same child says which one it now holds.
         const fresh = await this.freshSession(this.nativeSessionId);
         if (fresh === "unchanged") return cancelled ? failed("cancelled") : unknown();
         this.moved = true;
-        // Both proofs are needed: the reply says the reset was not cancelled, the state names the session.
         return fresh && cancelled === false
           ? result({ kind: "completed", completedAt: Date.now(), nativeSessionId: fresh })
           : unknown();
@@ -837,7 +763,6 @@ export class PiSessionHandle {
     };
     const settled = await settle(outcome);
     if (!outcome && settled.result.state.kind === "unknown")
-      // The reply can still arrive. It settles this delivery through the event stream, never a resend.
       void reply.promise.then(async (late) => {
         const proved = await settle(late);
         if (proved.result.state.kind !== "unknown" && !this.closed)
@@ -859,7 +784,6 @@ export class PiSessionHandle {
       nativeRootTurnId: root,
     });
   }
-  /** Runs the one native request a boundary needs and proves the new file and leaf on this child. */
   private async branch(boundary: Exclude<HistoryBoundary, { kind: "unsupported" }>) {
     const source = this.sessionFile;
     const reply =
@@ -879,7 +803,6 @@ export class PiSessionHandle {
       file.id !== state.sessionId ||
       file.path === source ||
       v.parse(historySchema, data).leafId !== expected ||
-      // The substitute keeps the branch it left. Its file must still be there.
       !(source && (await stat(source).catch(() => null)))
     )
       throw new PiError("unsafeToRetry", "Pi branch could not be verified");
@@ -908,7 +831,6 @@ export class PiSessionHandle {
     if (boundary.kind === "unsupported") throw new PiError("unsupported", boundary.reason);
     return boundary;
   }
-  /** Keeps the target round whole in a new session. The source session and file stay as they were. */
   async fork(cmd: Extract<AdapterCommand, { kind: "nativeAction" }>): Promise<InvocationResult> {
     if (!cmd.receipts)
       throw new PiError("unsupported", "This round has no verified Pi entry to fork at");
@@ -917,14 +839,12 @@ export class PiSessionHandle {
     this.completed("fork", cmd.deliveryId, cmd.target, branch.position);
     return { kind: "nativeBinding", nativeSessionId: branch.nativeSessionId };
   }
-  /** The RPC entry cannot move the leaf in place. A rewind is a fork before the first removed user entry. */
   async rewind(
     cmd: Extract<AdapterCommand, { kind: "rewind" }>,
     mayWrite: () => boolean,
   ): Promise<InvocationResult> {
     if (cmd.keep >= cmd.roots.length) return { kind: "rewind", outcome: "succeeded" };
     const first = cmd.receipts?.[cmd.keep];
-    // Whether an earlier attempt already branched cannot be told from this session alone.
     if (cmd.inspectOnly) return { kind: "rewind", outcome: "unknown" };
     if (!first || !mayWrite()) return { kind: "rewind", outcome: "failed" };
     let boundary: Awaited<ReturnType<PiSessionHandle["boundary"]>>;
@@ -945,10 +865,6 @@ export class PiSessionHandle {
       return { kind: "rewind", outcome: "unknown" };
     }
   }
-  /**
-   * One page of the active branch, oldest first. The cursor names the session, epoch and leaf it
-   * was cut from, so a page from another leaf is refused instead of being stitched on.
-   */
   async readHistory(cursor: string | null = null, limit = 200): Promise<InvocationResult> {
     if (this.closed || this.process.rpc.failure)
       throw new PiError("invalidState", "Pi session unavailable");
@@ -995,11 +911,6 @@ export class PiSessionHandle {
           : null,
     };
   }
-  /**
-   * A weak root belongs to one Pi process. When this handle reopened the session for the same
-   * attempt under a later epoch, that process is gone and its root can report nothing more: the
-   * root is ended with an unknown outcome, once. Any other root has no history here.
-   */
   lostRoot(target: NativeRootTurnId): InvocationResult {
     const weak = /^weak:pi:(\d+):(.+)$/.exec(target);
     const epoch = Number(weak?.[1]);
@@ -1023,7 +934,6 @@ export class PiSessionHandle {
     }
     return { kind: "history", rows: [{ id: target, epoch, outcome: "unknown" }], next: null };
   }
-  /** The entry that carried this attempt's input, once the tree showed it under the frozen leaf. */
   inspectInput(attemptId: AttemptId): InvocationResult {
     const entry = this.delivery?.attemptId === attemptId ? this.delivery.entry : null;
     return {
@@ -1055,7 +965,6 @@ export class PiSessionHandle {
       },
     };
   }
-  /** Pi prices tokens from its model table. The figure is an estimate, never a billed amount. */
   async cost(scope: "round" | "session"): Promise<InvocationResult> {
     const amount = (value: number) =>
       value > 0 ? [{ amount: value, currency: "USD", priceSource: "providerEstimated" }] : [];
@@ -1067,7 +976,6 @@ export class PiSessionHandle {
       result: { scope, nativeSessionId: stats.sessionId, amounts: amount(stats.cost ?? 0) },
     };
   }
-  /** The tool policy is fixed at launch. A new mode starts with the next child of this session. */
   setPermission(selected: string, modes: readonly string[]): InvocationResult {
     if (!this.usable || this.busy())
       throw new PiError("invalidState", "Pi cannot detach its current work to change the mode");
@@ -1083,15 +991,12 @@ export class PiSessionHandle {
     this.tools = bridge;
     return { kind: "service", result: { tools: bridge.names } };
   }
-  /** The trusted extension asked for a host tool. Pi receives the listener's receipt, or a cancel. */
   private async callTool(native: UiRequest) {
     let body: object = { cancelled: true };
     try {
       if (this.tools && native.method === "input")
         body = { value: JSON.stringify(await this.tools.call(native.placeholder ?? "")) };
-    } catch {
-      // A refused or lost call is a cancelled request to Pi. Nothing is retried.
-    }
+    } catch {}
     await this.process.rpc
       .write({ type: "extension_ui_response", id: native.id, ...body })
       .catch(() => {});

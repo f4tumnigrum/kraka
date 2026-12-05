@@ -3,7 +3,6 @@ import { recordCaptureWait } from "../checkpoint/capture-timing";
 import { markStartupDetail } from "../store/writer-startup-timing";
 import { measureGit, recordWorkerGit } from "./git-timing";
 
-// The timing lines go to standard error. Each case reads the lines its own work printed.
 async function printed(work: () => Promise<unknown>) {
   const original = console.error;
   const lines: string[] = [];

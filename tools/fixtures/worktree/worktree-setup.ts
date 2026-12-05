@@ -1,5 +1,3 @@
-// A project setup command for the worktree lifecycle suite.
-// It reports its attempt, directory and process over the suite's private loopback socket before doing anything else.
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
 
@@ -28,7 +26,6 @@ if (role === "script" && !existsSync("setup-wait")) {
   socket.end();
   process.exit(7);
 }
-// Both the script and its descendant stay alive until the helper stops their group.
 if (role === "script")
   Bun.spawn([process.execPath, import.meta.path, port, "descendant"], {
     stdin: "ignore",

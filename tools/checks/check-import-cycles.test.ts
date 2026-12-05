@@ -16,7 +16,7 @@ import { repositoryRoot } from "../fixtures/shared/repository";
 const at = (files: Record<string, string>) =>
   Object.fromEntries(Object.entries(files).map(([path, text]) => [`packages/p/src/${path}`, text]));
 const cycles = (files: Record<string, string>) =>
-  packageCycles(at(files), "p").map(({ kind, files }) => ({ kind, files }));
+  packageCycles(at(files), "packages/p").map(({ kind, files }) => ({ kind, files }));
 
 test("every way to write an import is read, with whether it is type-only", () => {
   const read = (source: string) =>
@@ -136,11 +136,11 @@ test("a cycle at run time is reported once, with the imports that hold it togeth
         "storage.ts": 'import { name } from "./platform";',
         "leaf.ts": 'import { name } from "./platform";',
       }),
-      "p",
+      "packages/p",
     ),
   ).toEqual([
     {
-      package: "p",
+      package: "packages/p",
       kind: "runtime",
       files: ["platform.ts", "session.ts", "storage.ts"],
       imports: {
@@ -189,7 +189,7 @@ test("a run-time cycle inside a larger type-only one is reported as both, each w
       "actions.ts":
         'import { preview } from "./preview";\nimport type { Context } from "./context";',
     }),
-    "p",
+    "packages/p",
   );
   expect(found.map(({ kind, files }) => ({ kind, files }))).toEqual([
     { kind: "runtime", files: ["actions.ts", "preview.ts"] },
@@ -202,13 +202,13 @@ test("a run-time cycle inside a larger type-only one is reported as both, each w
 });
 
 const cycle = (kind: Cycle["kind"], ...files: string[]): Cycle => ({
-  package: "p",
+  package: "packages/p",
   kind,
   files,
   imports: Object.fromEntries(files.map((file) => [file, files.filter((other) => other !== file)])),
 });
 const entry = (kind: Cycle["kind"], ...through: string[]): KnownCycle => ({
-  package: "p",
+  package: "packages/p",
   kind,
   through,
   reason: "waiting",
@@ -232,13 +232,11 @@ test("a listed cycle passes, also after files joined it, and is told from one of
   const grown = cycle("typeOnly", "connection.ts", "context.ts", "new-request.ts", "registry.ts");
   expect(findCycleViolations([small], known)).toEqual({ violations: [], listed: [small] });
   expect(findCycleViolations([grown], known)).toEqual({ violations: [], listed: [grown] });
-  // The same files in a cycle at run time are a different, worse thing than the one listed.
   const atRuntime = findCycleViolations([cycle("runtime", "connection.ts", "context.ts")], known);
   expect(atRuntime.listed).toEqual([]);
   expect(atRuntime.violations).toHaveLength(2);
-  // A cycle of another package, or one that does not hold every named file, is not the listed one.
   expect(
-    findCycleViolations([{ ...small, package: "q" }], known).violations.some((violation) =>
+    findCycleViolations([{ ...small, package: "packages/q" }], known).violations.some((violation) =>
       violation.startsWith("packages/q/src: 3 files"),
     ),
   ).toBe(true);

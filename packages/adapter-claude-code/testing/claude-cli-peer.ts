@@ -144,7 +144,6 @@ async function run() {
           });
           send("held", input);
         } else if (req.subtype === "mcp_set_servers") {
-          // The environment's tool server is registered. This recording never calls it.
           write({
             type: "control_response",
             response: {

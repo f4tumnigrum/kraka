@@ -50,7 +50,6 @@ async function openListCache(namespace: string) {
   return { store, read: () => current, close: () => db.close() };
 }
 
-/** Open the business socket on the page's own origin using its registered signing handle. */
 export async function openBrowserList(options: {
   registration: Pick<RegisteredDevice, "identity" | "principal" | "deviceId" | "keyId">;
   sign: (text: string) => Promise<string>;

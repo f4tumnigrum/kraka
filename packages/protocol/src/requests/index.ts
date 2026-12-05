@@ -7,6 +7,7 @@ export {
   requestSchemas,
 } from "./request-methods";
 export type { SignedRequest } from "./request-methods";
+export type { ExecutorListing } from "./executor-requests";
 export { CommandReceiptSchema, RequestResultSchema } from "./request-results";
 export type { CommandReceipt, RequestResult } from "./request-results";
 export { ForceStopOutcomeSchema, ForceStopViewSchema, StopResultSchema } from "./round-requests";

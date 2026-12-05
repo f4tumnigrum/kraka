@@ -43,7 +43,6 @@ export const PREVIEW_LIMITS = {
   maxExpressionLength: 65_536,
 } as const;
 
-/** Stable loading-host identity also partitions browser profiles across environments and devices. */
 export const PreviewHostSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("environmentBrowser") }),
   v.strictObject({ kind: v.literal("desktopBrowser"), deviceId: DeviceIdSchema }),
@@ -143,10 +142,6 @@ export const PreviewNavigateSchema = v.strictObject({
   controlEpoch: PreviewControlEpochSchema,
   navigationId: PreviewNavigationIdSchema,
   requestedUrl: DevelopmentUrlSchema,
-  /**
-   * Absent means PREVIEW_LIMITS.navigationTimeoutMs. The schema adds no default, because a
-   * signature covers the request exactly as its sender wrote it.
-   */
   timeoutMs: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
 });
 export const PreviewOpenSchema = v.strictObject({
@@ -181,16 +176,11 @@ const condition = v.variant("kind", [
   v.strictObject({ kind: v.literal("text"), text: v.pipe(v.string(), v.minLength(1)) }),
   v.strictObject({ kind: v.literal("url"), url: DevelopmentUrlSchema }),
 ]);
-/** Every condition must hold on the specified navigation before the deadline. */
 export const PreviewWaitSchema = v.strictObject({
   commandId: CommandIdSchema,
   address: PreviewAddressSchema,
   navigationId: PreviewNavigationIdSchema,
   conditions: v.tupleWithRest([condition], condition),
-  /**
-   * Absent means PREVIEW_LIMITS.conditionWaitTimeoutMs. The schema adds no default, because a
-   * signature covers the request exactly as its sender wrote it.
-   */
   timeoutMs: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
 });
 export const PreviewWaitResultSchema = v.strictObject({
@@ -202,13 +192,11 @@ export const PreviewWaitResultSchema = v.strictObject({
 });
 export const PREVIEW_READ_PARTS = ["text", "controls", "diagnostics", "screenshot"] as const;
 const readPart = v.picklist(PREVIEW_READ_PARTS);
-/** A sample needs thread.view only. It reads the named navigation and reuses the current control epoch. */
 export const PreviewReadSchema = v.strictObject({
   address: PreviewAddressSchema,
   navigationId: PreviewNavigationIdSchema,
   parts: v.tupleWithRest([readPart], readPart),
 });
-/** A page dialog blocks its document until a dialog response answers this exact dialog. */
 export const PreviewDialogSchema = v.strictObject({
   dialogId: v.pipe(v.string(), v.minLength(1)),
   type: v.picklist(["alert", "confirm", "prompt", "beforeunload"]),
@@ -231,7 +219,6 @@ export const PreviewDiagnosticSchema = v.strictObject({
   text: v.string(),
   sampledAt: time,
 });
-/** The bytes travel on the reader's own preview subscription, as the frame whose content is this reference. */
 export const PreviewScreenshotSchema = v.strictObject({
   content: ContentTransferIdSchema,
   mediaType: v.literal("image/png"),
@@ -240,7 +227,6 @@ export const PreviewScreenshotSchema = v.strictObject({
   byteLength: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
   capturedAt: time,
 });
-/** Every time is UTC Unix milliseconds. A part the host could not sample is named in `unavailable`. */
 export const PreviewObservationSchema = v.strictObject({
   address: PreviewAddressSchema,
   navigationId: PreviewNavigationIdSchema,
@@ -252,7 +238,6 @@ export const PreviewObservationSchema = v.strictObject({
     v.strictObject({
       snapshotId: PreviewSnapshotIdSchema,
       elements: v.array(PreviewElementSchema),
-      /** The document holds more elements than this sample lists. */
       truncated: v.boolean(),
       sampledAt: time,
     }),
@@ -269,7 +254,6 @@ export const PREVIEW_ACTION_KINDS = [
   "dialog",
   "evaluate",
 ] as const;
-/** Every action is a write. An element action carries the reference its snapshot issued. */
 export const PreviewActionSchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("click"), element: PreviewElementReferenceSchema }),
   v.strictObject({
@@ -282,7 +266,6 @@ export const PreviewActionSchema = v.variant("kind", [
     element: PreviewElementReferenceSchema,
     values: v.tupleWithRest([v.string()], v.string()),
   }),
-  /** Both endpoints come from one snapshot. */
   v.strictObject({
     kind: v.literal("drag"),
     from: PreviewElementReferenceSchema,
@@ -306,10 +289,6 @@ export const PreviewActSchema = v.strictObject({
   action: PreviewActionSchema,
 });
 const actionKind = v.picklist(PREVIEW_ACTION_KINDS);
-/**
- * `completed` carries an evaluation's value as JSON text, absent when the expression returned undefined.
- * `unknown` means the action reached the browser and its outcome was lost. It is never sent again.
- */
 export const PreviewActionResultSchema = v.variant("effect", [
   v.strictObject({
     effect: v.literal("completed"),
@@ -325,7 +304,6 @@ export const PreviewActionResultSchema = v.variant("effect", [
   }),
   v.strictObject({ effect: v.literal("unknown"), action: actionKind, sampledAt: time }),
 ]);
-/** A write that did not reach the page. `controlChanged` names the control the tab has now. */
 export const PreviewRefusalSchema = v.strictObject({
   kind: v.literal("previewRefused"),
   reason: v.picklist([
@@ -406,7 +384,6 @@ export function matchesPreviewAddress(expected: PreviewAddress, current: Preview
   );
 }
 
-/** Recheck against the current snapshot at dispatch. Authorization and current ownership remain separate prerequisites. */
 export function isCurrentPreviewElement(
   reference: PreviewElementReference,
   current: Pick<
@@ -422,7 +399,6 @@ export function isCurrentPreviewElement(
   );
 }
 
-/** The element references an action carries, in dispatch order. */
 export function previewActionElements(action: PreviewAction): PreviewElementReference[] {
   if (action.kind === "drag") return [action.from, action.to];
   return "element" in action ? [action.element] : [];

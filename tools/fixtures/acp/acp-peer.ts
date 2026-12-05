@@ -27,12 +27,10 @@ async function event(kind: string, key: string | number, wire?: unknown) {
   if (!response.ok) throw Error("Test controller closed");
   return response;
 }
-// In these scenarios the test controller owns every frame this peer writes.
 const profiled = scenario.startsWith("profile-");
 const scripted = scenario === "history" || scenario === "resume-only" || profiled;
 const script = v.object({
   frames: v.array(v.unknown()),
-  /** Starts the stdio MCP server a session named, as an ACP agent does. */
   spawn: v.optional(
     v.object({
       command: v.string(),
@@ -40,7 +38,6 @@ const script = v.object({
       env: v.array(v.object({ name: v.string(), value: v.string() })),
     }),
   ),
-  /** Lines for that MCP server's stdin. */
   mcp: v.optional(v.array(v.unknown())),
   done: v.optional(v.boolean()),
 });
@@ -91,7 +88,6 @@ async function apply(reply: v.InferOutput<typeof script>) {
     await server.child?.stdin.flush();
   }
 }
-// The controller pushes frames that answer no line, such as a held reply or a notification.
 const polling = profiled
   ? (async () => {
       for (let n = 1; ; n++) {
@@ -119,7 +115,6 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
     continue;
   }
   if (request.method === "initialize") {
-    // The client announces what it implements. The recorded sample predates compaction notices.
     const { clientCapabilities, ...rest } = v.parse(
       v.object({ protocolVersion: v.number(), clientCapabilities: v.unknown() }),
       request.params,
@@ -135,7 +130,6 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       v.object({ cwd: v.string(), mcpServers: v.array(v.object({ name: v.string() })) }),
       request.params,
     );
-    // The only server a session names is the environment's own tool relay.
     if (
       p.cwd !== process.cwd() ||
       !Bun.deepEquals(

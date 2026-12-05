@@ -18,15 +18,10 @@ type Catalog = readonly {
   unavailableReason?: string;
 }[];
 
-/**
- * The deterministic text service. It records what actually arrives, can hold one reply until the
- * test releases it, and can refuse a model its catalog still lists. Nothing here calls a model.
- */
 export function writingPeer(catalogs: Record<string, Catalog>) {
   const ledger = new Journal<WritingCall>();
   const denied = new Set<string>();
   const holds: { matches: (call: WritingCall) => boolean; release: Promise<void> }[] = [];
-  // Requests the text service has no business receiving, such as a hosted-platform write.
   let platformWrites = 0;
   const releases: (() => void)[] = [];
   const server = Bun.serve({
@@ -60,7 +55,6 @@ export function writingPeer(catalogs: Record<string, Catalog>) {
     ledger,
     denied,
     platformWrites: () => platformWrites,
-    /** Holds the next matching reply. The request is in the ledger before the hold begins. */
     hold(matches: (call: WritingCall) => boolean) {
       const gate = Promise.withResolvers<void>();
       holds.push({ matches, release: gate.promise });
@@ -73,7 +67,6 @@ export function writingPeer(catalogs: Record<string, Catalog>) {
     },
   };
 }
-/** Distinct per purpose, instance, model and source, so a misrouted request cannot pass as another. */
 export function writtenBy(call: Pick<WritingCall, "instance" | "task" | "model" | "prompt">) {
   const source = call.prompt.slice(call.prompt.indexOf("\n\n") + 2);
   return `${call.task} from ${call.instance}/${call.model.id}\n\n${source.length} characters of source`;

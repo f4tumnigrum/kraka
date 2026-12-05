@@ -1,8 +1,8 @@
 import * as v from "valibot";
 import { NativeSessionIdSchema, NativeRootTurnIdSchema, NativeItemIdSchema } from "@kraka/protocol";
-import { normalizedTokens, unixSeconds } from "./native-numbers";
+import { nonnegative, normalizedTokens, optionalField, unixSeconds } from "./native-numbers";
 import { requestKey, type Callback } from "./requests";
-import type { RoundEnd } from "@kraka/environment";
+import type { AdapterJsonValue, RoundEnd } from "@kraka/environment";
 
 export function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -59,7 +59,7 @@ export function failure(raw: unknown, secrets: readonly string[]) {
     code === "usageLimitExceeded" ? unixSeconds(data.resetsAt) : null,
   );
 }
-const turnSchema = v.object({
+export const codexTurnSchema = v.object({
   id: NativeRootTurnIdSchema,
   rootTurnId: v.optional(v.nullable(NativeRootTurnIdSchema)),
   startedAt: v.optional(v.unknown()),
@@ -68,7 +68,7 @@ const turnSchema = v.object({
   error: v.optional(v.unknown()),
 });
 export function parseTurn(value: unknown, secrets: readonly string[]) {
-  const turn = v.parse(turnSchema, value);
+  const turn = v.parse(codexTurnSchema, value);
   let outcome: RoundEnd = {
     reason:
       turn.status === "completed"
@@ -91,8 +91,18 @@ export function parseTurn(value: unknown, secrets: readonly string[]) {
   return { ...turn, outcome };
 }
 const address = { threadId: NativeSessionIdSchema, turnId: NativeRootTurnIdSchema };
+const json: v.GenericSchema<AdapterJsonValue> = v.lazy(() =>
+  v.union([
+    v.null(),
+    v.boolean(),
+    v.number(),
+    v.string(),
+    v.array(json),
+    v.record(v.string(), json),
+  ]),
+);
 const targeted = v.object(address);
-const item = v.variant("type", [
+export const codexItemSchema = v.variant("type", [
   v.object({
     type: v.literal("commandExecution"),
     id: NativeItemIdSchema,
@@ -100,8 +110,9 @@ const item = v.variant("type", [
     cwd: v.optional(v.string()),
     status: v.optional(v.string()),
     truncated: v.optional(v.boolean()),
-    aggregatedOutput: v.nullable(v.string()),
-    exitCode: v.nullable(v.pipe(v.number(), v.integer())),
+    aggregatedOutput: v.nullish(v.string(), null),
+    exitCode: v.nullish(v.pipe(v.number(), v.integer()), null),
+    durationMs: v.optional(v.nullable(v.number())),
   }),
   v.object({
     type: v.literal("fileChange"),
@@ -112,11 +123,34 @@ const item = v.variant("type", [
         kind: v.variant("type", [
           v.object({ type: v.literal("add") }),
           v.object({ type: v.literal("delete") }),
-          v.object({ type: v.literal("update"), movePath: v.optional(v.nullable(v.string())) }),
+          v.object({
+            type: v.literal("update"),
+            move_path: v.optional(v.nullable(v.string())),
+            movePath: v.optional(v.nullable(v.string())),
+          }),
         ]),
         diff: v.string(),
       }),
     ),
+    status: v.optional(v.nullable(v.string())),
+  }),
+  v.object({
+    type: v.literal("mcpToolCall"),
+    id: NativeItemIdSchema,
+    server: v.optional(v.nullable(v.string())),
+    tool: v.optional(v.nullable(v.string())),
+    status: v.optional(v.nullable(v.string())),
+    arguments: v.optional(json),
+    result: v.optional(json),
+    error: v.optional(json),
+    durationMs: v.optional(v.nullable(v.number())),
+  }),
+  v.object({
+    type: v.literal("webSearch"),
+    id: NativeItemIdSchema,
+    query: v.optional(v.nullable(v.string())),
+    action: v.optional(json),
+    results: v.optional(v.nullable(v.array(json))),
   }),
   v.object({ type: v.literal("agentMessage"), id: NativeItemIdSchema, text: v.string() }),
   v.object({
@@ -151,10 +185,33 @@ const item = v.variant("type", [
     firstKeptEntryId: v.optional(v.nullable(v.string())),
   }),
 ]);
+export const codexNoticeMethods = [
+  "thread/tokenUsage/updated",
+  "model/rerouted",
+  "thread/compacted",
+  "serverRequest/resolved",
+  "turn/started",
+  "turn/completed",
+  "turn/plan/updated",
+  "item/reasoning/summaryPartAdded",
+  "item/agentMessage/delta",
+  "item/commandExecution/outputDelta",
+  "item/reasoning/summaryTextDelta",
+  "item/reasoning/textDelta",
+  "item/started",
+  "item/completed",
+] as const;
 export function notification(method: string, raw: unknown, secrets: readonly string[]) {
   if (method === "thread/tokenUsage/updated") {
     const p = v.parse(
-      v.object({ ...address, tokenUsage: v.object({ last: v.unknown(), total: v.unknown() }) }),
+      v.object({
+        ...address,
+        tokenUsage: v.object({
+          last: v.unknown(),
+          total: v.unknown(),
+          modelContextWindow: optionalField,
+        }),
+      }),
       raw,
     );
     return {
@@ -163,7 +220,16 @@ export function notification(method: string, raw: unknown, secrets: readonly str
       turnId: p.turnId,
       last: normalizedTokens(p.tokenUsage.last),
       total: normalizedTokens(p.tokenUsage.total),
+      window: nonnegative(p.tokenUsage.modelContextWindow),
     } as const;
+  }
+  if (method === "model/rerouted") {
+    const p = v.parse(v.object({ ...address, fromModel: v.string(), toModel: v.string() }), raw);
+    return { method, ...p } as const;
+  }
+  if (method === "thread/compacted") {
+    const p = v.parse(v.object(address), raw);
+    return { method, ...p } as const;
   }
   if (method === "serverRequest/resolved") {
     const p = v.parse(
@@ -216,20 +282,10 @@ export function notification(method: string, raw: unknown, secrets: readonly str
   }
   if (method === "item/started" || method === "item/completed") {
     const p = object(raw);
-    if (
-      ![
-        "userMessage",
-        "agentMessage",
-        "commandExecution",
-        "fileChange",
-        "contextCompaction",
-        "reasoning",
-        "collabAgentToolCall",
-        "subAgentActivity",
-      ].includes(string(object(p.item).type))
-    )
+    const type = string(object(p.item).type);
+    if (!codexItemSchema.options.some((option) => option.entries.type.literal === type))
       return null;
-    return { method, ...v.parse(targeted, p), item: v.parse(item, p.item) } as const;
+    return { method, ...v.parse(targeted, p), item: v.parse(codexItemSchema, p.item) } as const;
   }
   return null;
 }

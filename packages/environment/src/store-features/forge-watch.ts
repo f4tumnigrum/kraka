@@ -9,7 +9,6 @@ declare module "../store/store" {
 }
 
 export const forgeWatch: WithServices<"forgeWatch"> = {
-  // After the publication feature, which creates the link and rate-limit tables.
   schema: {
     order: 56,
     run(db) {

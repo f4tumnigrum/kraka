@@ -29,7 +29,6 @@ async function loaded(handle: CodexSessionHandle) {
     throw new NativeError("invalidState", "Unverified Codex history");
   return { turns: thread.turns, ephemeral: thread.ephemeral === true };
 }
-/** Follow the server's cursors to the empty tail. A repeated cursor leaves the boundary unproven. */
 async function paged(handle: CodexSessionHandle) {
   const turns: NativeTurnRow[] = [],
     seen = new Set<string>();
@@ -82,7 +81,6 @@ export async function forkCodex(
     throw new NativeError("unsafeToRetry", "Codex returned an unverified fork");
   return child;
 }
-/** Truncate with `thread/revert`, then read the remaining turns back from the reply. */
 export async function revertCodex(
   handle: CodexSessionHandle,
   expected: readonly NativeRootTurnId[],

@@ -32,23 +32,18 @@ export type ForceStopCommand = {
 export type ForceReservation = {
   attemptId: AttemptId;
   root: NativeRootTurnId;
-  /** Chosen once with the intent. The process owner acts at most once for it. */
   dispatchId: DeliveryId;
   process: ChildIdentity;
 };
-/** The adapter side of one live attempt. Only it knows whether the native child is exclusive. */
 export type ProcessOwner = {
   root: NativeRootTurnId;
-  /** Null when the provider has no safe targeted operation. */
   identity(): ChildIdentity | null;
-  /** Null when the live handle no longer matches the reservation. */
   act(reservation: ForceReservation): Promise<ForceAction | null>;
 };
 export const forceStopTables =
   "CREATE TABLE IF NOT EXISTS round_force_stops(thread TEXT NOT NULL,command TEXT NOT NULL,dispatch TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(thread,command)); CREATE INDEX IF NOT EXISTS round_force_stops_dispatch ON round_force_stops(dispatch);";
 const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const recordSchema = v.strictObject({
-  /** A shared outcome lists every peer thread here. Each read filters the list for its reader. */
   view: ForceStopViewSchema,
   dispatchId: DeliveryIdSchema,
   process: v.strictObject({ pid: count, startedAt: count, generation: count }),
@@ -56,7 +51,6 @@ const recordSchema = v.strictObject({
 type ForceRecord = v.InferOutput<typeof recordSchema>;
 type Refusal = { kind: "rejected"; reason: "missingPermission" | "invalidState" | "unsupported" };
 
-/** Verify the timed-out stop against the current binding, then reserve the exact live child. */
 export function forceStop(input: {
   actor: LocalActor;
   request: Extract<ForceStopCommand, { method: "round.forceStop" }>;
@@ -100,7 +94,6 @@ function processAlive(pid: number) {
   }
 }
 export class ForceStops {
-  /** Live process owners by attempt. The dispatcher adds one when a root starts and removes it when the turn ends. */
   readonly live = new Map<AttemptId, ProcessOwner>();
   private readonly active = new Map<DeliveryId, Promise<void>>();
   constructor(
@@ -115,7 +108,6 @@ export class ForceStops {
       .all())
       this.reconcile(v.parse(recordSchema, JSON.parse(row.data)));
   }
-  /** Force operations still waiting for their process owner. */
   draining() {
     return this.active.values();
   }
@@ -140,7 +132,6 @@ export class ForceStops {
       ]);
     }
   }
-  /** A saved intent whose owner is gone never acts again. A missing child proves release, never a kill. */
   private reconcile(record: ForceRecord) {
     const kind = record.view.outcome?.kind;
     if (
@@ -180,7 +171,6 @@ export class ForceStops {
     this.store.db.transaction(() => {
       this.advance(record.dispatchId, { outcome });
       if (disposition.kind !== "killed") return;
-      // The confirmed exit is stop evidence for this attempt alone. A natural end recorded first stays.
       const round = readRound(this.store.db, view.roundId);
       const target = round && frozenInput(this.store, round.attempt.deliveryId)?.target;
       if (round?.attempt.attemptId === view.attemptId && target)
@@ -197,14 +187,12 @@ export class ForceStops {
   private dispatch(record: ForceRecord, owner: ProcessOwner) {
     const { dispatchId, view } = record;
     const saved = this.read(view.threadId, view.forceCommandId);
-    // Only one worker may claim a saved intent, and only before its first dispatch.
     if (this.active.has(dispatchId) || !saved || saved.view.dispatchedAt !== null) return;
     const work = (async () => {
       this.advance(dispatchId, { dispatchedAt: this.now() });
       const action = await owner
         .act({ attemptId: view.attemptId, root: view.rootId, dispatchId, process: record.process })
         .catch(() => null);
-      // A refused comparison leaves the progress unconfirmed. Nothing is signalled again.
       if (!action) return;
       this.settle(record, action.disposition);
       if (action.settled) this.settle(record, await action.settled);
@@ -281,7 +269,6 @@ export class ForceStops {
         attempt.phase.root.sessionId !== stop.sessionId
       )
         return reject("invalidState");
-      // A second command for the same target joins the reservation already in flight.
       const joined = this.store.db
         .query<{ data: string }, [string, string]>(
           "SELECT data FROM round_force_stops WHERE thread=? AND json_extract(data,'$.view.stopCommandId')=?",
@@ -315,7 +302,6 @@ export class ForceStops {
         JSON.stringify(record),
       ]);
       if (!joined) started.push({ record, owner });
-      // The first receipt shows the saved intent. Progress is read with round.forceStopStatus.
       return {
         ...record.view,
         outcome:
@@ -324,7 +310,6 @@ export class ForceStops {
             : record.view.outcome,
       };
     });
-    // The intent commits before the process owner is called.
     const send = () => {
       for (const { record, owner } of started) this.dispatch(record, owner);
     };

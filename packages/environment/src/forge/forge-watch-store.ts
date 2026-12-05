@@ -4,7 +4,6 @@ import {
   ForgeHistorySchema,
   ForgeWatchNoticeSchema,
   ForgeWatchWakeSchema,
-  ThreadPullLinkSchema,
   type CommandId,
   type ForgeHistory,
   type ForgeHistorySource,
@@ -50,7 +49,6 @@ import {
 } from "./forge-watch";
 import { refreshThreadPullLink as refreshLinkRow } from "../thread/thread-search-store";
 
-/** Observation is stored beside the link rows and keyed like them, one row per generation. */
 export const forgeWatchTables = `
 CREATE TABLE IF NOT EXISTS forge_watches (id INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT NOT NULL, host TEXT NOT NULL, repository TEXT NOT NULL, number INTEGER NOT NULL, generation TEXT NOT NULL, active INTEGER NOT NULL, account TEXT, data TEXT NOT NULL, UNIQUE(thread,host,repository,number,generation));
 CREATE INDEX IF NOT EXISTS forge_watch_active ON forge_watches(active,host,repository,number);
@@ -78,7 +76,6 @@ export function readWatch(db: Database, id: number) {
     db.query<Raw, [number]>("SELECT id,account,data FROM forge_watches WHERE id=?").get(id),
   );
 }
-/** The newest generation for this thread and pull request, whether it still runs or not. */
 export function readLatestWatch(db: Database, threadId: ThreadId, pull: ForgePull) {
   return row(
     db
@@ -118,14 +115,12 @@ function saveWatch(db: Database, id: number, record: WatchRecord) {
 export function saveWatchAccount(db: Database, id: number, accountId: string) {
   db.run("UPDATE forge_watches SET account=? WHERE id=?", [accountId, id]);
 }
-/** The account a host's reads last ran under for this project, from any watch or publication. */
 export function knownForgeAccount(
   db: Database,
   host: string,
   projectId: string,
   threadId?: ThreadId,
 ) {
-  // A thread's own watch knows best which account its reads ran under.
   const own = threadId
     ? db
         .query<{ account: string }, [string, string]>(
@@ -159,7 +154,6 @@ function ended(record: WatchRecord, reason: ForgeWatchEnd, at: number): WatchRec
     },
   };
 }
-/** Retires one generation. Its links, receipts and any publication schedule stay as they are. */
 export function endWatch(db: Database, id: number, reason: ForgeWatchEnd, at: number) {
   const found = readWatch(db, id);
   if (!found || found.record.state.kind !== "active") return found;
@@ -167,7 +161,6 @@ export function endWatch(db: Database, id: number, reason: ForgeWatchEnd, at: nu
   saveWatch(db, id, record);
   return { ...found, record };
 }
-/** The start command is the generation. An older generation of the same link ends first. */
 export function insertWatch(db: Database, record: WatchRecord) {
   const { threadId, pull, generation } = record.watch;
   const previous = readLatestWatch(db, threadId, pull);
@@ -220,10 +213,6 @@ export function watchView(
     readFailures: record.readFailures,
   };
 }
-/**
- * Stored batches of one generation that touch the interval. A session that cannot decode
- * conflict events gets those batches without them, marked as a gap.
- */
 export function watchHistory(
   db: Database,
   id: number,
@@ -246,7 +235,6 @@ export function watchHistory(
       };
     });
 }
-/** Adjacent complete batches without events extend one row. An open gap keeps one row per start. */
 function saveBatch(db: Database, id: number, batch: ForgeHistory) {
   const complete = batch.coverage.kind === "complete";
   const last = db
@@ -257,7 +245,6 @@ function saveBatch(db: Database, id: number, batch: ForgeHistory) {
   const previous = last ? v.parse(ForgeHistorySchema, JSON.parse(last.data)) : null;
   let merged: ForgeHistory | null = null;
   if (last && previous) {
-    // A reading from the same proved boundary replaces the open gap's row and keeps its events.
     if (!last.complete && previous.from === batch.from)
       merged = {
         ...batch,
@@ -280,7 +267,6 @@ function saveBatch(db: Database, id: number, batch: ForgeHistory) {
     );
 }
 
-/** Refreshes the summary a link shows. The key and stack position never change here. */
 export function refreshThreadPullLink(
   db: Database,
   threadId: ThreadId,
@@ -291,7 +277,6 @@ export function refreshThreadPullLink(
 ) {
   return refreshLinkRow(db, { threadId, pull }, change) !== null;
 }
-/** Removes this thread's row only. Another thread's link to the same pull request stays. */
 export function unlinkThreadPull(db: Database, threadId: ThreadId, pull: ForgePull, at: number) {
   const removed = db
     .query("DELETE FROM thread_pull_links WHERE thread=? AND host=? AND repository=? AND number=?")
@@ -308,7 +293,6 @@ export function hasThreadPullLink(db: Database, threadId: ThreadId, pull: ForgeP
     .get(threadId, ...pullKey(pull));
 }
 
-/** What one scan read. A source that was not due is null. */
 export type WatchReads = {
   through: number;
   sample: WatchSample;
@@ -319,7 +303,6 @@ export type WatchReads = {
 };
 export type FiledWake = { messageId: MessageId; roundId: RoundId; place: QueuePosition };
 export type WatchCommit =
-  /** The generation was stopped or replaced before this read could be used. */
   | { kind: "discarded"; generation: CommandId }
   | { kind: "postponed" }
   | {
@@ -354,19 +337,13 @@ function mergeChecks(reads: WatchReads, heads: readonly GitObjectId[]): SourceRe
   }
   return { source: "checks", events, evidence };
 }
-/**
- * Applies one scan to one generation. The seen keys, the boundaries and gaps, the notices and
- * the queued wake with its receipt are written by the caller's single transaction.
- */
 export function commitWatchRead(
   db: Database,
   input: {
     id: number;
     generation: CommandId;
     reads: WatchReads;
-    /** Why the watch may no longer act, checked again inside the transaction. */
     invalid?: () => ForgeWatchEnd | "postpone" | null;
-    /** Queues the message on the thread and returns where it landed. */
     file: (text: string, record: WatchRecord) => FiledWake;
   },
 ): WatchCommit {
@@ -409,7 +386,6 @@ export function commitWatchRead(
     const inWindow = read.events.filter(({ event }) => event.at >= from && event.at <= through);
     let evidence: HistoryEvidence = historyEvidence(read.evidence, through);
     if (read.source === "timeline") {
-      // A moved conflict state needs the platform's own dated record of the move.
       const last = inWindow
         .filter(({ event }) => event.kind === "conflict")
         .sort((a, b) => a.event.at - b.event.at)
@@ -448,7 +424,6 @@ export function commitWatchRead(
         });
         continue;
       }
-      // One open gap per source and start. Its later readings extend it without a second notice.
       db.run("DELETE FROM forge_watch_seen WHERE watch=? AND kind='gap' AND source=?", [
         id,
         read.source,
@@ -492,7 +467,6 @@ export function commitWatchRead(
         id,
         read.source,
       ]);
-    // Keys older than the proved boundary can never be offered again.
     db.run("DELETE FROM forge_watch_seen WHERE watch=? AND kind='event' AND source=? AND at<?", [
       id,
       read.source,
@@ -579,7 +553,6 @@ export function commitWatchRead(
   });
   return { kind: "committed", generation, wake, notices: noticed, ended: end };
 }
-/** One ordinary failure. The eighth in a row ends the generation and keeps the reason. */
 export function recordWatchFailure(
   db: Database,
   id: number,
@@ -605,7 +578,6 @@ export function recordWatchFailure(
   saveWatch(db, id, record);
   return over ? "readFailures" : null;
 }
-/** A read that could not be applied yet is tried again from the same boundaries. */
 export function postponeWatch(db: Database, id: number, generation: CommandId, next: number) {
   const found = readWatch(db, id);
   if (found?.record.state.kind === "active" && found.record.watch.generation === generation)

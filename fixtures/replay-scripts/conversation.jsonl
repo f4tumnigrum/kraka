@@ -1,0 +1,5 @@
+{"kind":"header","family":"replay","protocol":"Kraka replay script v1","sourceRevision":"bb5b9c6","scenario":"conversation","description":"Answer a first input, then answer a second input about the first round.","model":{"id":"replay-conversation","displayName":"Replay: conversation"},"derivedFrom":["fixtures/executors/codex/resume.jsonl"]}
+{"kind":"turn","seq":1,"prompt":"Save the flag color cobalt."}
+{"kind":"text","seq":2,"id":"sample-saved","deltas":["Saved the flag color ","cobalt."]}
+{"kind":"turn","seq":3,"prompt":"Which flag color did we save?"}
+{"kind":"text","seq":4,"id":"sample-answer","deltas":["The flag was ","cobalt."]}

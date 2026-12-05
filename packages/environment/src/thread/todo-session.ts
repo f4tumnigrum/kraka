@@ -17,7 +17,6 @@ import {
 import { type AdapterEventEnvelope } from "../executor/adapter-events";
 import type { TodoLedger } from "./todo-ledger";
 
-// Each callback and all of its evidence belong to this exact opened adapter handle.
 export function bindTodoSession<F extends AdapterFamily, H extends object>(
   ledger: TodoLedger,
   round: Round,
@@ -25,7 +24,6 @@ export function bindTodoSession<F extends AdapterFamily, H extends object>(
   adapter: ProviderAdapter<F, H>,
   capabilities: CapabilityDeclaration<F>,
   nativeOpen?: (request: NativeRequestId) => boolean,
-  /** Identity of the running external service this session is on, when requests can outlive us. */
   service?: () => string | null,
 ) {
   const requests = new Map<NativeRequestId, ReturnType<TodoLedger["open"]>>();
@@ -83,8 +81,6 @@ export function bindTodoSession<F extends AdapterFamily, H extends object>(
             return result.value.deliveryId;
           },
         };
-        // A request that waited through a restart keeps its record. The service must still be the
-        // one it was opened on, and must still list the same request with the same content.
         const waiting = ledger
           .held(round.id)
           .find(
@@ -117,6 +113,7 @@ export function bindTodoSession<F extends AdapterFamily, H extends object>(
                   text: q.text,
                   references: [],
                   attachments: [],
+                  createdAt: Date.now(),
                   version: "1",
                 }),
               )
@@ -168,10 +165,6 @@ export function bindTodoSession<F extends AdapterFamily, H extends object>(
         });
       return true;
     },
-    /**
-     * Ends every callback of this session. When the environment itself is stopping, a request on
-     * an external service that keeps running is left open for the next start.
-     */
     close(stopping = false) {
       for (const request of requests.values()) if (!stopping || !request.detach()) request.close();
       requests.clear();

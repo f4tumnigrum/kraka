@@ -286,6 +286,7 @@ export class ChildTransfers implements ChildResultTransferStore {
         const prior = this.parentMessage(transfer);
         if (prior) return { facts: prior, inserted: false, version: transfer.version };
         if (transfer.state.kind !== "pending") return null;
+        const returnedAt = Date.now();
         const message = v.parse(MessageSchema, {
           id: crypto.randomUUID(),
           threadId: transfer.parentThreadId,
@@ -294,9 +295,10 @@ export class ChildTransfers implements ChildResultTransferStore {
           text: transfer.result,
           references: [],
           attachments: [],
+          createdAt: returnedAt,
           version: "1",
         });
-        const facts = { transferId: id, parentMessageId: message.id, returnedAt: Date.now() };
+        const facts = { transferId: id, parentMessageId: message.id, returnedAt };
         db.run("INSERT INTO messages VALUES(?,?)", [message.id, JSON.stringify(message)]);
         db.run("INSERT INTO parent_result_messages VALUES(?,?,?)", [
           id,

@@ -37,12 +37,30 @@ export const FileChangeSchema = v.strictObject({
 });
 export type FileChange = v.InferOutput<typeof FileChangeSchema>;
 const unavailableReason = v.pipe(v.string(), v.minLength(1));
+export const CHANGE_LINES_MINOR = 7;
+const lineCount = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 export const ChangeSummarySchema = v.variant("kind", [
   v.strictObject({ kind: v.literal("unknown"), reason: unavailableReason }),
   v.strictObject({ kind: v.literal("empty") }),
   v.strictObject({
     kind: v.literal("changed"),
     fileCount: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+    insertions: v.optional(
+      v.pipe(
+        lineCount,
+        v.description(
+          "The lines the change adds, summed over its changed files as git diff --numstat counts them with the rename detection that lists those files. A file Git treats as binary adds nothing. Absent when the lines were not counted or when every changed file is binary. Sent from protocol minor 7.",
+        ),
+      ),
+    ),
+    deletions: v.optional(
+      v.pipe(
+        lineCount,
+        v.description(
+          "The lines the change removes, counted as insertions is and present exactly when insertions is. Sent from protocol minor 7.",
+        ),
+      ),
+    ),
   }),
 ]);
 export type ChangeSummary = v.InferOutput<typeof ChangeSummarySchema>;
@@ -80,7 +98,6 @@ export const CheckpointResultSchema = v.variant("kind", [
 ]);
 export type CheckpointResult = v.InferOutput<typeof CheckpointResultSchema>;
 
-/** Older captures have no recorded summary. Only a completed comparison establishes an empty diff. */
 export function checkpointSummary(result: CheckpointResult): ChangeSummary {
   if (result.kind === "ready" && result.comparison) return result.comparison.summary;
   return {

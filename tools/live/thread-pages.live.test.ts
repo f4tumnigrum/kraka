@@ -1,5 +1,4 @@
 // Live cases 4; required groups ["1.", "2.", "3.", "4."]
-// Live shell bash
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { join } from "node:path";
 import { mkdtemp } from "node:fs/promises";

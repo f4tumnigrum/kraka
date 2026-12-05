@@ -1,11 +1,14 @@
 import * as v from "valibot";
 import {
+  listShapeVersion,
   sameRange,
   type ProjectId,
   type ThreadId,
   FlowPeer,
   matchesAuthorizedConfiguration,
   sendLogicalRequest,
+  SERVER_STREAM_FLOOR,
+  SERVER_STREAMS_MINOR,
   TRANSPORT_LIMITS,
   CommandReceiptSchema,
   type PrivateSecretRequest,
@@ -26,8 +29,13 @@ import {
   type SyncCursor,
   type SubscriptionId,
   ToolActivityDetailFrameSchema,
+  RoundLiveFrameSchema,
+  type RoundLiveFrame,
+  type ThreadUsageChanged,
   TOOL_ACTIVITY_DETAIL_MINOR,
   ATTACHMENT_TRANSFERS_MINOR,
+  CHILD_CONTROL_MINOR,
+  USAGE_CONTEXT_MINOR,
   MAX_ATTACHMENT_BYTES,
   ContentTransferIdSchema,
   SubscriptionIdSchema,
@@ -111,8 +119,9 @@ type Host = {
   acknowledged?: (head: SyncCursor) => void;
   installed?: (head: SyncCursor) => void;
   received?: (kind: string, message: unknown) => void;
+  usageChanged?: (notice: ThreadUsageChanged) => void;
+  live?: (frame: RoundLiveFrame) => void;
 };
-/** Upper bound for everything a signed request carries besides its payload. */
 const SIGNED_ENVELOPE_BYTES = 2_048;
 export class ThreadReplica {
   readonly peer: FlowPeer;
@@ -200,6 +209,51 @@ export class ThreadReplica {
     }
     return done.promise;
   }
+  private releaseHeld: (() => void) | null = null;
+  private readonly sending = new Set<Promise<unknown>>();
+  private gate: ReturnType<typeof deferred<void>> | null = null;
+  private allocation = Promise.resolve();
+  private get sharedStreams() {
+    return this.expected.protocolVersion.minor < SERVER_STREAMS_MINOR;
+  }
+  private openServerStream(id: number) {
+    if (!this.sharedStreams) {
+      if (id < SERVER_STREAM_FLOOR) return false;
+    } else if (id !== this.lastId + 1) return false;
+    else this.lastId = id;
+    this.peer.receive.open(id);
+    return true;
+  }
+  private async reserve() {
+    if (!this.sharedStreams) return;
+    const previous = this.allocation;
+    const turn = deferred<void>();
+    this.allocation = turn.promise;
+    await previous;
+    while (!this.closed && (this.sending.size > 0 || this.commands.size > 0))
+      await Promise.allSettled([
+        ...this.sending,
+        ...[...this.commands.values()].map((command) => command.done.promise),
+      ]);
+    this.releaseHeld = () => {
+      this.releaseHeld = null;
+      this.gate?.resolve();
+      this.gate = null;
+      turn.resolve();
+    };
+  }
+  private signAllocating(method: SignedRequest["method"], payload: unknown) {
+    const signed = this.sign(method, payload);
+    if (!this.sharedStreams) return signed;
+    const gate = deferred<void>();
+    this.gate = gate;
+    const chain = this.signing;
+    this.signing = chain.then(() => gate.promise);
+    return signed;
+  }
+  private release() {
+    this.releaseHeld?.();
+  }
   private settingListeners = new Set<(r: CommandReceipt) => Promise<void>>();
   onSettingReceipt(receive: (r: CommandReceipt) => Promise<void>) {
     this.settingListeners.add(receive);
@@ -215,6 +269,12 @@ export class ThreadReplica {
       () => {},
       () => {},
     );
+    const settled = signed.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.sending.add(settled);
+    void settled.then(() => this.sending.delete(settled));
     return signed;
   }
   private streamTurn = Promise.resolve();
@@ -227,6 +287,13 @@ export class ThreadReplica {
     return result;
   }
   async rpc(method: SignedRequest["method"], payload: unknown, commandId?: CommandId) {
+    if (
+      method === "thread.stopChildren" &&
+      this.expected.protocolVersion.minor < CHILD_CONTROL_MINOR
+    )
+      throw Error("Child control is not negotiated");
+    if (method === "usage.readHistory" && this.expected.protocolVersion.minor < USAGE_CONTEXT_MINOR)
+      throw Error("Usage history is not negotiated");
     const send = async () => {
       const signed = await this.sign(method, payload, commandId);
       if (commandId && signed.commandId !== commandId) throw Error("Signed command ID changed");
@@ -460,10 +527,22 @@ export class ThreadReplica {
     cold = false,
     mayReset = true,
   ) {
+    await this.reserve();
+    try {
+      return await this.openReserved(scope, cached, cold, mayReset);
+    } finally {
+      this.release();
+    }
+  }
+  private async openReserved(
+    scope: { kind: "list"; projectId: ProjectId | null } | { kind: "thread"; threadId: ThreadId },
+    cached: SyncCursor | null,
+    cold: boolean,
+    mayReset: boolean,
+  ) {
     const cache = this.host.read();
     const streamId = ++this.lastId,
       subscriptionId = this.host.id();
-    // What the device already holds from `after`, for the environment to compare against.
     const intent = (after: SyncCursor | null) => {
       const members = after ? Object.values(cache.scopes[scopeKey(after)]?.members ?? {}) : [];
       const knownWindow = members.flatMap((key) => {
@@ -488,7 +567,7 @@ export class ThreadReplica {
               streamId,
               subscriptionId,
               after,
-              windowShapeVersion: 2,
+              windowShapeVersion: listShapeVersion(this.expected.protocolVersion.minor),
               knownThreads: membership
                 ? Object.values(membership.listRows ?? {}).map(({ threadId, version }) => ({
                     threadId,
@@ -524,18 +603,42 @@ export class ThreadReplica {
           } as const);
     };
     let open = intent(cold ? null : cached);
-    // The environment stages a whole request before it reads it and closes the connection when
-    // one does not fit. A list of about 800 threads already names more known rows than that
-    // allows, so such an open goes without them and receives a full snapshot instead.
     if (
       open.payload.after &&
       this.peer.port.utf8.encode(JSON.stringify(open.payload)).length + SIGNED_ENVELOPE_BYTES >
         TRANSPORT_LIMITS.maxPendingDataBytes
     )
       open = intent(null);
-    const req = await this.sign(open.method, open.payload);
+    const req = await this.signAllocating(open.method, open.payload);
     if (req.method !== "subscription.openThread" && req.method !== "subscription.openList")
       throw Error("Unexpected signed intent");
+    const restart = (
+      reason: Extract<ControlMessage, { kind: "subscription.reset" }>["reason"] | null,
+    ) => {
+      this.peer.receive.cancel(streamId);
+      this.streams.delete(streamId);
+      const incompatible =
+        reason === "authorizationChanged" ||
+        reason === "databaseGenerationChanged" ||
+        reason === "shapeChanged";
+      const reopen = async () => {
+        if (incompatible)
+          await this.invalidate(sub.state.installed ?? cached, reason === "shapeChanged");
+        if (!mayReset || this.closed) return;
+        const resumed = reason === null;
+        await (
+          await this.orderStream(() =>
+            this.openScope(
+              scope,
+              incompatible ? null : resumed ? (sub.state.installed ?? cached) : cached,
+              !resumed,
+              resumed,
+            ),
+          )
+        ).receipt;
+      };
+      void reopen().catch(() => this.close());
+    };
     const sub = new ThreadInstallation(
       req,
       {
@@ -557,23 +660,10 @@ export class ThreadReplica {
           void this.invalidate(cached ?? sub.state.installed);
         },
         reset: (reason) => {
-          this.peer.receive.cancel(streamId);
-          this.streams.delete(streamId);
-          const incompatible =
-            reason === "authorizationChanged" ||
-            reason === "databaseGenerationChanged" ||
-            reason === "shapeChanged";
-          const restart = async () => {
-            if (incompatible)
-              await this.invalidate(sub.state.installed ?? cached, reason === "shapeChanged");
-            if (mayReset && !this.closed)
-              await (
-                await this.orderStream(() =>
-                  this.openScope(scope, incompatible ? null : cached, true, false),
-                )
-              ).receipt;
-          };
-          void restart().catch(() => this.close());
+          restart(reason);
+        },
+        resume: () => {
+          restart(null);
         },
       },
       cached,
@@ -581,7 +671,9 @@ export class ThreadReplica {
     this.streams.set(streamId, sub);
     this.host.opened?.(sub);
     this.peer.receive.open(streamId);
-    return { sub, receipt: this.request(req), streamId };
+    const receipt = this.request(req);
+    this.release();
+    return { sub, receipt, streamId };
   }
   async earlier(head: SyncCursor, after: EarlierSettledRequest["after"] = null) {
     if (head.scope.kind !== "list" || head.environmentId !== this.hello.identity.id)
@@ -612,8 +704,21 @@ export class ThreadReplica {
     allows: Parameters<typeof installHistoryPage>[2]["allows"],
   ) {
     if (head.scope.kind !== "thread") throw Error("Expected thread history");
+    await this.reserve();
+    try {
+      return await this.readReserved(head, anchor, allows);
+    } finally {
+      this.release();
+    }
+  }
+  private async readReserved(
+    head: SyncCursor,
+    anchor: HistoryPage["anchor"] | null,
+    allows: Parameters<typeof installHistoryPage>[2]["allows"],
+  ) {
+    if (head.scope.kind !== "thread") throw Error("Expected thread history");
     const streamId = ++this.lastId,
-      request = await this.sign("thread.readHistory", {
+      request = await this.signAllocating("thread.readHistory", {
         threadId: head.scope.threadId,
         streamId,
         anchor,
@@ -623,7 +728,9 @@ export class ThreadReplica {
     const result = deferred<HistoryPage>();
     this.reads.set(streamId, { request, head, bound: false, page: null, allows, result });
     try {
-      const receipt = await this.request(request);
+      const pending = this.request(request);
+      this.release();
+      const receipt = await pending;
       if (
         receipt.kind !== "accepted" ||
         receipt.result.kind !== "historyReadStarted" ||
@@ -653,6 +760,16 @@ export class ThreadReplica {
     options: Parameters<ThreadReplica["readActivity"]>[0],
   ): Promise<ToolActivityReadOutcome> {
     if (!this.configured || this.closed) throw Error("Session unavailable");
+    await this.reserve();
+    try {
+      return await this.activityReserved(options);
+    } finally {
+      this.release();
+    }
+  }
+  private async activityReserved(
+    options: Parameters<ThreadReplica["readActivity"]>[0],
+  ): Promise<ToolActivityReadOutcome> {
     if (
       this.expected.protocolVersion.minor < TOOL_ACTIVITY_DETAIL_MINOR ||
       !this.expected.features.includes("timelineItems")
@@ -660,7 +777,7 @@ export class ThreadReplica {
       return { kind: "unsupported" };
     const streamId = ++this.lastId;
     const subscriptionId = this.host.id();
-    const request = await this.sign("tool.readActivity", {
+    const request = await this.signAllocating("tool.readActivity", {
       threadId: options.threadId,
       itemId: options.itemId,
       expectedVersion: options.expectedVersion,
@@ -682,7 +799,9 @@ export class ThreadReplica {
     this.activityReads.set(streamId, state);
     this.peer.receive.open(streamId);
     try {
-      const receipt = await this.request(request);
+      const pending = this.request(request);
+      this.release();
+      const receipt = await pending;
       if (receipt.kind === "rejected") {
         if (receipt.failure.kind === "notFound" || receipt.failure.kind === "missingPermission")
           await this.clearActivity(options.itemId);
@@ -818,7 +937,6 @@ export class ThreadReplica {
       return;
     }
     if (m.kind === "session.rejected" && !this.configured) {
-      // The route attempt keeps the environment's explicit reason, such as a revoked key.
       this.host.handshake?.(m);
       this.close();
       return;
@@ -832,13 +950,11 @@ export class ThreadReplica {
       if (download) {
         if (
           download.streamId !== null ||
-          m.streamId !== this.lastId + 1 ||
           m.byteLength < 1 ||
-          m.byteLength > MAX_ATTACHMENT_BYTES
+          m.byteLength > MAX_ATTACHMENT_BYTES ||
+          !this.openServerStream(m.streamId)
         )
           throw Error("Invalid attachment download declaration");
-        this.lastId = m.streamId;
-        this.peer.receive.open(m.streamId);
         this.peer.receive.declare(m.streamId, m.transferId, m.byteLength);
         Object.assign(download, { streamId: m.streamId, byteLength: m.byteLength });
         this.attachmentDownloads.set(m.streamId, download);
@@ -852,14 +968,12 @@ export class ThreadReplica {
         !this.activityReads.has(m.streamId)
       ) {
         if (
-          m.streamId !== this.lastId + 1 ||
           m.byteLength < 1 ||
           [...this.parts.values()].reduce((n, p) => n + p.length, m.byteLength) >
-            TRANSPORT_LIMITS.maxPendingDataBytes
+            TRANSPORT_LIMITS.maxPendingDataBytes ||
+          !this.openServerStream(m.streamId)
         )
           throw Error("Invalid command receipt stream");
-        this.peer.receive.open(m.streamId);
-        this.lastId = m.streamId;
         this.receiptStreams.set(m.streamId, request.commandId);
       }
       if (
@@ -879,6 +993,10 @@ export class ThreadReplica {
       return;
     }
     this.host.received?.(m.kind, m);
+    if (m.kind === "thread.usageChanged") {
+      this.host.usageChanged?.(m);
+      return;
+    }
     if (m.kind === "accepted" || m.kind === "programError" || m.kind === "rejected") {
       if (m.kind === "accepted" && m.result.kind === "textReturned") {
         if (m.result.target.environmentId === this.hello.identity.id)
@@ -906,10 +1024,8 @@ export class ThreadReplica {
         const state = this.pendingDownloads.get(transferId);
         if (state && pending.request.payload.transferId === transferId) {
           if (state.streamId === null) {
-            if (byteLength !== 0 || streamId !== this.lastId + 1)
+            if (byteLength !== 0 || !this.openServerStream(streamId))
               throw Error("Missing attachment download stream");
-            this.lastId = streamId;
-            this.peer.receive.open(streamId);
             state.streamId = streamId;
             this.attachmentDownloads.set(streamId, state);
           } else if (streamId !== state.streamId || byteLength !== state.byteLength) {
@@ -1050,6 +1166,17 @@ export class ThreadReplica {
     }
     const s = this.streams.get(f.streamId);
     if (s) {
+      if (
+        typeof message === "object" &&
+        message !== null &&
+        "kind" in message &&
+        message.kind === "round.live"
+      ) {
+        const frame = v.parse(RoundLiveFrameSchema, message);
+        if (frame.subscriptionId === s.state.request.payload.subscriptionId)
+          this.host.live?.(frame);
+        return;
+      }
       this.host.received?.("subscription.page", message);
       s.frame({ epoch: f.epoch, streamId: f.streamId, message });
       return;

@@ -27,17 +27,12 @@ export type PeerRepository = {
   name: string;
   permissions?: Record<string, boolean>;
   issues: PeerIssue[];
-  /** Answers issue reads for this repository with the given status instead. */
   failure?: number | null;
 };
 type Call = { host: string; path: string; method: string };
 const day = Date.UTC(2026, 0, 1);
 const stamp = (offset: number) => new Date(day + offset * 60_000).toISOString();
 
-/**
- * A scripted GitHub for issue reads. It answers with its own small pages whatever page size is asked
- * for, and it never changes an issue: tests edit `repositories` directly.
- */
 export function issuePeer(options: {
   host: string;
   origin: () => string;
@@ -194,7 +189,6 @@ export function issuePeer(options: {
   return { repositories, routes };
 }
 
-/** Calls the scripted routes without HTTPS, reading each status the way the GitHub driver does. */
 export function directRequest(
   host: string,
   routes: (call: Call, body: unknown) => Response | undefined,

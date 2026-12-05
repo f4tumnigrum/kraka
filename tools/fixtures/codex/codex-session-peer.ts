@@ -5,7 +5,6 @@ import * as v from "valibot";
 type Row = Record<string, unknown>;
 type Saved = { session: string; epoch: number; turns: Row[] };
 type Host = {
-  /** Record a terminal turn in native history and publish it. */
   end(outcome: string, publish: boolean, error?: object): void;
   session(): string;
   root(): string;
@@ -18,17 +17,12 @@ type Host = {
 const optional = v.object({
   requests: v.array(v.string()),
   notices: v.array(v.string()),
-  /** Requests the app-server sends to the host, beyond the three approval callbacks. */
   server: v.optional(v.array(v.string()), []),
-  /** Item kinds named in the notification schema. */
   items: v.optional(v.array(v.string()), []),
-  /** Input kinds a request accepts besides text. */
   inputs: v.optional(v.record(v.string(), v.array(v.string())), {}),
-  /** Report `CODEX_HOME` as the home in use, as a real app-server does. */
   echoHome: v.optional(v.boolean(), false),
 });
 export type AdvertisedActions = v.InferInput<typeof optional>;
-/** Optional methods a test switches on by writing `session-actions.json` beside the native history. */
 export function advertisedActions(directory: string | undefined) {
   const path = directory && join(directory, "session-actions.json");
   return v.parse(
@@ -49,7 +43,6 @@ const usage = {
   first: { last: tokens(100, 20, 30, 5), total: tokens(100, 20, 30, 5) },
   second: { last: tokens(50, 10, 20, 0), total: tokens(150, 30, 50, 5) },
 };
-/** Fork, revert, paged history, compact and token snapshots for the controlled Codex peer. */
 export function sessionActions(host: Host) {
   let maintenance = "";
   const maintenanceFrame = (seq: number) =>
@@ -70,7 +63,6 @@ export function sessionActions(host: Host) {
     turnFrame("item/" + phase, { item: body });
   let toolCall: number | null = null;
   return {
-    /** The host's answer to a dynamic tool call. Any other reply belongs to an approval. */
     reply(r: Row) {
       if (toolCall === null || r.id !== toolCall) return false;
       toolCall = null;
@@ -117,7 +109,6 @@ export function sessionActions(host: Host) {
       if (method === "thread/compact/start") {
         maintenance = crypto.randomUUID();
         host.write({ id, result: host.frame("compact", 2).result });
-        // The maintenance turn and its item start. Their two terminal frames wait for the test.
         host.write(maintenanceFrame(3));
         host.write(maintenanceFrame(4));
         host.note("compact-started", { id, maintenance });
@@ -129,7 +120,6 @@ export function sessionActions(host: Host) {
       if (action === "reasoning") {
         const id = "sample-reasoning";
         item("started", { type: "reasoning", id, summary: [], content: [] });
-        // Raw text arrives first, then the published summary in two parts.
         turnFrame("item/reasoning/textDelta", { itemId: id, delta: "raw ", contentIndex: 0 });
         turnFrame("item/reasoning/summaryPartAdded", { itemId: id, summaryIndex: 0 });
         turnFrame("item/reasoning/summaryTextDelta", {
@@ -152,7 +142,6 @@ export function sessionActions(host: Host) {
         };
         item("completed", done);
         item("completed", done);
-        // An item with nothing published produces nothing.
         item("completed", {
           type: "reasoning",
           id: "sample-unpublished",
@@ -196,7 +185,6 @@ export function sessionActions(host: Host) {
         return true;
       }
       if (action.startsWith("child:")) {
-        // A parent tool item names the child thread. The child's own turn then proves its root.
         const [, thread, outcome] = action.split(":");
         const child = "turn-of-" + thread;
         const call = {
@@ -221,7 +209,6 @@ export function sessionActions(host: Host) {
             },
           });
         item("started", { ...call, status: "inProgress" });
-        // A turn on a thread nobody named is not this root's child.
         host.write({
           method: "turn/started",
           params: {
@@ -265,7 +252,6 @@ export function sessionActions(host: Host) {
         return true;
       }
       if (action.startsWith("fail:")) {
-        // The turn ends failed, with the native error class a real app-server attaches.
         const info = action.slice("fail:".length);
         host.end("failed", true, {
           message: "Synthetic " + info,

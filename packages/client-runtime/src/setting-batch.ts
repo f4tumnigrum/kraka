@@ -146,7 +146,6 @@ export class SettingsRuntime {
       return j.visible.find((v) => matchesSettingRead(v, request)) ?? null;
     });
   }
-  /** Open/switch/foreground reads immediately. The host clock also covers missed file notifications. */
   watch(
     request: SettingRead,
     after: (ms: number, callback: () => void) => () => void,

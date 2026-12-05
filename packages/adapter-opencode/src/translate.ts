@@ -13,6 +13,8 @@ import type {
   NativeItemId,
   NativeRequestId,
   NativeRootTurnId,
+  ToolActivityFileChange,
+  ToolKind,
 } from "@kraka/protocol";
 import type {
   OpenCodeNativeFrame,
@@ -71,36 +73,47 @@ function sameFiles(receipt: readonly unknown[] | undefined, frozen: FrozenPrompt
   );
 }
 
-/** The native message an event says it belongs to. A tool-sourced request names its assistant message. */
 export function eventAssistant(e: OpenCodeEvent): NativeItemId | undefined {
   return e.data.assistantMessageID ?? e.data.source?.messageID;
 }
-/** The identity an event is stored and later promoted under. */
 export function eventSource(e: OpenCodeEvent): string {
   return e.data.inboxID ?? eventAssistant(e) ?? e.id;
 }
 
-/** Upstream account, quota, rate, network and protocol failures keep their own class. */
-export function classifyFailure(error: OpenCodeEvent["data"]["error"]): AdapterFailure {
+export function classifyFailure(
+  error: OpenCodeEvent["data"]["error"],
+  at?: number,
+): AdapterFailure {
   const message = error?.message ?? "OpenCode execution failed";
+  const resetAt =
+    at === undefined || error?.retryAfterMs === undefined ? null : at + error.retryAfterMs;
   switch (error?.type) {
     case "provider.auth":
       return { kind: "authentication", message: "Upstream provider account: " + message };
     case "provider.quota":
-      return { kind: "usageLimit", resetAt: null };
+    case "provider.free-limit":
+    case "provider.go-limit":
+    case "provider.budget-limit":
+    case "provider.model-budget-limit":
+    case "provider.chatgpt-limit":
+    case "provider.chatgpt-workspace-limit":
+      return { kind: "usageLimit", resetAt };
     case "provider.rate-limit":
-      return {
-        kind: "operationRejected",
-        message:
-          "provider.rate-limit" +
-          (error.retryAfterMs === undefined ? "" : ` retryAfterMs=${error.retryAfterMs}`) +
-          ": " +
-          message,
-      };
+      return resetAt === null
+        ? { kind: "operationRejected", message: "provider.rate-limit: " + message }
+        : { kind: "usageLimit", resetAt };
     case "provider.transport":
+    case "provider.timeout":
       return { kind: "transportError", message };
     case "protocol":
+    case "provider.invalid-output":
       return { kind: "protocolError", message };
+    case "provider.content-filter":
+    case "provider.invalid-request":
+    case "provider.unsupported-operation":
+    case "provider.no-route":
+    case "permission.rejected":
+      return { kind: "operationRejected", message: error.type + ": " + message };
     default:
       return { kind: "unknown", message: error ? error.type + ": " + message : message };
   }
@@ -108,7 +121,7 @@ export function classifyFailure(error: OpenCodeEvent["data"]["error"]): AdapterF
 export function endOutcome(e: OpenCodeEvent): RoundEnd {
   const nativeReason = e.data.reason ?? e.data.error?.type ?? null;
   if (e.type === "session.execution.failed")
-    return { reason: "failed", failure: classifyFailure(e.data.error), nativeReason };
+    return { reason: "failed", failure: classifyFailure(e.data.error, e.created), nativeReason };
   if (e.type === "session.execution.succeeded") return { reason: "completed", nativeReason };
   return {
     reason:
@@ -120,7 +133,6 @@ export function endOutcome(e: OpenCodeEvent): RoundEnd {
     nativeReason,
   };
 }
-/** A null counter was not reported. Cached input is counted apart from uncached input. */
 export function usageCounters(tokens: OpenCodeTokens | undefined) {
   const read = tokens?.cache?.read ?? null,
     write = tokens?.cache?.write ?? null,
@@ -137,7 +149,6 @@ export function usageCounters(tokens: OpenCodeTokens | undefined) {
     total: parts.every((n) => n === null) ? null : parts.reduce<number>((a, n) => a + (n ?? 0), 0),
   };
 }
-/** Only a successful todowrite result that carries metadata.todos is a plan. */
 export function planItems(metadata: OpenCodeEvent["data"]["metadata"]) {
   const todos = metadata?.todos;
   if (!Array.isArray(todos)) return null;
@@ -159,7 +170,6 @@ export function planItems(metadata: OpenCodeEvent["data"]["metadata"]) {
   }
   return items;
 }
-/** The three host modes as action/resource/effect rules. OpenCode itself checks each tool. */
 export function permissionRules(mode: string) {
   return mode === "open"
     ? [{ action: "*", resource: "*", effect: "allow" }]
@@ -173,7 +183,6 @@ type Opened = Pick<
   Extract<AdapterEventPayload, { kind: "requestOpened" }>,
   "body" | "approval" | "recovery"
 >;
-/** once and reject are native. This session is a host rule plus once. always needs save patterns. */
 export function approvalRequest(request: {
   action: string;
   resources: readonly string[];
@@ -197,6 +206,13 @@ export function approvalRequest(request: {
     ...(request.source?.id && target !== undefined
       ? { requestedTool: { id: request.source.id as NativeItemId, target } }
       : {}),
+    detail: {
+      title: null,
+      command: command ? (target ?? null) : null,
+      cwd: null,
+      paths: file ? [...request.resources] : [],
+      reason: null,
+    },
     choices: choices.map((c) => ({ key: c.choiceKey, scope: c.scope, allowsEdit: false })),
   };
   return {
@@ -206,35 +222,60 @@ export function approvalRequest(request: {
   };
 }
 export function questionRequest(form: {
-  questions: readonly { key: string; text: string; options?: readonly string[] | undefined }[];
+  questions: NonNullable<OpenCodeEvent["data"]["questions"]>;
 }): Opened | null {
   const [first, ...rest] = form.questions.map((q) => ({
     key: q.key,
     text: q.text,
-    choices: [...(q.options ?? [])],
+    ...(q.header !== undefined && { header: q.header }),
+    choices: (q.options ?? []).map((option) => option.value),
+    ...(q.options
+      ? {
+          options: q.options.map((option) => ({
+            label: option.label,
+            description: option.description,
+          })),
+        }
+      : {}),
   }));
   if (!first || new Set(form.questions.map((q) => q.key)).size !== form.questions.length)
     return null;
   return { body: { kind: "question", questions: [first, ...rest] }, recovery: "liveOnly" };
 }
 
-/**
- * A manual compaction settles only on evidence that names its own input ID. The promoted history
- * record keeps that ID; an end notification that names only the session cannot be told apart from
- * another writer's summary.
- */
 export function observeCompaction(
   pending: PendingCompaction,
   evidence:
     | { kind: "history"; row: OpenCodeHistoryRow }
     | { kind: "sessionEnd"; at: number }
-    | { kind: "interrupted"; at: number },
+    | { kind: "interrupted"; at: number }
+    | { kind: "ended"; at: number; summary: string }
+    | { kind: "failed"; at: number; reason: string },
 ): ContextOperationObservation | null {
   const base = {
     action: "compact",
     threadId: pending.threadId,
     deliveryId: pending.deliveryId,
   } as const;
+  if (evidence.kind === "ended")
+    return {
+      ...base,
+      state: {
+        kind: "completed",
+        completedAt: evidence.at,
+        summary: evidence.summary || null,
+        firstKeptEntryId: null,
+      },
+    };
+  if (evidence.kind === "failed")
+    return {
+      ...base,
+      state: {
+        kind: "failed",
+        failedAt: evidence.at,
+        reason: evidence.reason || "operationRejected",
+      },
+    };
   if (evidence.kind !== "history")
     return { ...base, state: { kind: "unknown", observedAt: evidence.at } };
   const row = evidence.row;
@@ -285,6 +326,109 @@ function observation(
       category === "history"
         ? `OpenCode ${e.data.reason ?? "unattributed"} compaction ${e.type.split(".").at(-1)}`
         : `OpenCode ${category} activity`,
+  };
+}
+type Fields = { readonly [key: string]: AdapterJsonValue };
+function isFields(value: AdapterJsonValue | undefined): value is Fields {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function toolText(value: AdapterJsonValue | undefined) {
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    const texts = value.flatMap((block: AdapterJsonValue) =>
+      isFields(block) && typeof block.text === "string" ? [block.text] : [],
+    );
+    if (texts.length === value.length) return texts.join("\n");
+  }
+  return JSON.stringify(value);
+}
+const toolHints: Readonly<Record<string, ToolKind>> = {
+  shell: "command",
+  bash: "command",
+  read: "read",
+  glob: "search",
+  grep: "search",
+  list: "search",
+  edit: "edit",
+  write: "edit",
+  patch: "edit",
+  apply_patch: "edit",
+  webfetch: "fetch",
+  websearch: "webSearch",
+  subagent: "agent",
+  task: "agent",
+  todowrite: "plan",
+  todo: "plan",
+};
+const fileStatus = { added: "created", deleted: "deleted", modified: "modified" } as const;
+function toolChanges(
+  metadata: Fields | undefined,
+  name?: string,
+  input?: AdapterJsonValue,
+  text?: string | null,
+): ToolActivityFileChange[] {
+  if (!metadata) return [];
+  if (Array.isArray(metadata.files)) {
+    const changes = metadata.files.flatMap((raw: AdapterJsonValue): ToolActivityFileChange[] => {
+      if (!isFields(raw) || typeof raw.file !== "string" || !raw.file) return [];
+      const status = typeof raw.status === "string" ? raw.status : "modified";
+      if (status !== "added" && status !== "deleted" && status !== "modified") return [];
+      return [
+        {
+          path: raw.file,
+          change: fileStatus[status],
+          destination: null,
+          patch: typeof raw.patch === "string" && raw.patch ? raw.patch : null,
+        },
+      ];
+    });
+    if (changes.length) return changes;
+  }
+  if (name === "write" && isFields(input) && typeof input.path === "string" && text)
+    return /^Created file\b/.test(text)
+      ? [{ path: input.path, change: "created", destination: null, patch: null }]
+      : /^Wrote file\b/.test(text)
+        ? [{ path: input.path, change: "modified", destination: null, patch: null }]
+        : [];
+  const file = isFields(metadata.filediff) ? metadata.filediff : {};
+  const path = [file.file, metadata.filepath, metadata.filePath].find(
+    (value) => typeof value === "string" && value.length,
+  );
+  const patch = [metadata.diff, file.patch].find(
+    (value) => typeof value === "string" && /^@@ /m.test(value),
+  );
+  if (typeof path !== "string" || (typeof patch !== "string" && metadata.exists === undefined))
+    return [];
+  return [
+    {
+      path,
+      change: metadata.exists === false ? "created" : "modified",
+      destination: null,
+      patch: typeof patch === "string" ? patch : null,
+    },
+  ];
+}
+const cutMarker = /\[lines \d+-\d+ of \d+ cut \([^)]*\); full output saved to ([^\]\n]+)\]/;
+function toolEnd(e: OpenCodeEvent): AdapterJsonValue {
+  const failed = e.type.endsWith(".failed");
+  const metadata = e.data.metadata;
+  const exit = [metadata?.exit, metadata?.exitCode].find(
+    (value) => typeof value === "number" && Number.isSafeInteger(value),
+  );
+  const text =
+    toolText(e.data.output ?? e.data.content) ?? (failed ? (e.data.error?.message ?? null) : null);
+  const saved = [metadata?.fullOutputPath, metadata?.outputPath].find(
+    (value): value is string => typeof value === "string" && value.length > 0,
+  );
+  const fullOutputPath = saved ?? (text ? cutMarker.exec(text)?.[1] : undefined);
+  const truncated = metadata?.truncated === true || fullOutputPath !== undefined;
+  return {
+    text,
+    status: failed ? "failed" : "completed",
+    ...(typeof exit === "number" ? { exitCode: exit } : {}),
+    ...(truncated ? { truncated } : {}),
+    ...(fullOutputPath !== undefined ? { fullOutputPath } : {}),
   };
 }
 function linked(
@@ -341,23 +485,42 @@ function linked(
         },
       ];
   }
+  if (
+    /^session\.tool\.input\.(started|delta|ended)$|^session\.step\.(started|first-token|streamed)$|^session\.(text|reasoning)\.started$/.test(
+      e.type,
+    )
+  )
+    return [];
   if (e.type.startsWith("session.tool.") && e.data.id) {
     const ended = e.type.endsWith(".success") || e.type.endsWith(".failed");
+    const name = e.data.name ?? frame.toolName;
+    const output = ended ? toolEnd(e) : (e.data.output ?? e.data.content ?? null);
+    const changes = e.type.endsWith(".success")
+      ? toolChanges(
+          e.data.metadata,
+          name,
+          e.data.input ?? frame.toolInput,
+          isFields(output) && typeof output.text === "string" ? output.text : null,
+        )
+      : [];
+    const child = e.data.metadata?.sessionID;
+    const hint = name ? toolHints[name] : undefined;
     const events: AdapterEventPayload[] = [
       {
         kind: "toolActivity",
         attemptId,
         callId: e.data.id,
         relationship,
+        ...(name ? { tool: { name, ...(hint && { hint }) } } : {}),
         phase: ended ? "ended" : e.type.endsWith(".progress") ? "progress" : "started",
         input: e.data.input ?? null,
-        output: e.data.output ?? e.data.content ?? null,
+        output,
+        ...(changes.length ? { changes } : {}),
+        ...(typeof child === "string" && child.length ? { facts: { taskId: child } } : {}),
       },
     ];
     const plan = e.type.endsWith(".success") ? planItems(e.data.metadata) : null;
     if (plan) events.push({ kind: "planChanged", attemptId, items: plan });
-    const child = e.data.metadata?.sessionID;
-    // A subagent's own session is known only from the tool that started it.
     if (typeof child === "string" && frame.root)
       events.push({
         kind: "childChanged",
@@ -385,6 +548,15 @@ function linked(
         currency: e.data.cost === undefined ? null : "USD",
         priceSource: e.data.cost === undefined ? "unknown" : "reported",
       },
+      ...(e.data.tokens
+        ? [
+            {
+              kind: "contextUpdated" as const,
+              attemptId,
+              usedTokens: usageCounters(e.data.tokens).total,
+            },
+          ]
+        : []),
     ];
   if (e.type === "permission.asked" && e.data.id && e.data.action)
     return [
@@ -459,7 +631,6 @@ export function correlate(
         ? [{ kind: "steerRead", attemptId: p.attemptId, messageId: p.messageId }]
         : [received(frame, p)];
   }
-  // A reply names the request it closes. Only a request this binding opened has an attempt.
   const closes =
     e.type === "permission.replied"
       ? e.data.requestID

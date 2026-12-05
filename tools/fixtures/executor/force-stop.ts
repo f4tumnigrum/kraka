@@ -18,7 +18,6 @@ import { fixture } from "../replay/replay-launch";
 import { dispatchObservationMs } from "../common/observation";
 import { Journal } from "../shared/journal";
 
-/** A native peer reports each step over its own control socket. Its close is the operating system's exit notice. */
 const observation = v.looseObject({
   event: v.string(),
   handle: v.number(),
@@ -245,7 +244,6 @@ async function setup(dir: string, rate: number, mode: Mode) {
         const ws = peers.get(handle);
         if (!ws || ws.send(command) <= 0) throw Error("Missing native peer " + handle);
       },
-      /** Resolves when the writer's own deadline timer has marked this stop unconfirmed. */
       async timedOut(stopCommandId: string) {
         try {
           await timeouts.until((id) => id === stopCommandId, 0, 15000 / rate + 10000);
@@ -255,7 +253,6 @@ async function setup(dir: string, rate: number, mode: Mode) {
       },
       exited: (handle: number) => exits.has(handle),
       exit: (handle: number) => event("socket-closed", 0, (e) => e.handle === handle),
-      /** What the writer saved and what each native process logged, read apart from any client reply. */
       ledger() {
         const db = openReceiptReader(state);
         try {
@@ -282,7 +279,6 @@ async function setup(dir: string, rate: number, mode: Mode) {
   }
 }
 export type ForceCase = Awaited<ReturnType<typeof setup>>;
-/** One isolated run: its own state directory, writer, native peers and clients. */
 export function runForceCase(
   options: { rate: number; mode: Mode },
   run: (s: ForceCase) => Promise<void>,
@@ -292,7 +288,6 @@ export function runForceCase(
     try {
       await run(s);
     } catch (error) {
-      // Keep what the writer and the native peers recorded next to the failing assertion.
       console.error(
         "Force-stop fixture ledger: " +
           JSON.stringify({ ...s.ledger(), observed: s.events.items }) +

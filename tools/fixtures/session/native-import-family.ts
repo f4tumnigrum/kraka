@@ -38,10 +38,6 @@ export type FixtureHistoryCall = {
   account: string;
   session: string | null;
 };
-/**
- * A handoff-capable executor family whose native conversations live in peer processes.
- * History is read from a seed file on disk. The controller can sign a different account in.
- */
 export function historyPeerFamily(
   call: PeerCall,
   seedFile: string,
@@ -49,7 +45,6 @@ export function historyPeerFamily(
 ): ExecutorFamily {
   return {
     family: "codex",
-    // Stands in for Codex, so it is treated as Codex is.
     traits: codexFamily.traits,
     supports: () => true,
     async probe(reg, cwd) {

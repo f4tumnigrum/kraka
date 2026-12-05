@@ -2,6 +2,7 @@ import {
   comparePositions,
   sameHead,
   sameScope,
+  summaryForShape,
   type AttentionFacts,
   type ObjectChange,
   type PrincipalId,
@@ -28,6 +29,7 @@ export type ListView = {
   floor: SyncPosition;
   sources: Map<ThreadId, ListSource>;
   todos: Map<string, TodoRequest>;
+  readAt: number;
 };
 type Settled = ThreadSummary & {
   lifecycle: {
@@ -51,11 +53,12 @@ function windowAt(view: ListView) {
     if (lifecycle.state.kind === "active") {
       counts.active++;
       if (lifecycle.state.pinnedAt !== null) counts.pinned++;
-      if (lifecycle.state.snoozedUntil !== null) counts.snoozed++;
+      const { snoozedUntil } = lifecycle.state;
+      if (snoozedUntil !== null && snoozedUntil > view.readAt) counts.snoozed++;
       members.add(threadId);
-    } else {
+    } else if (parentThreadId === null) {
       counts.settled++;
-      if (parentThreadId === null && isSettled(summary)) settled.push(summary);
+      if (isSettled(summary)) settled.push(summary);
     }
   }
   settled.sort(
@@ -90,13 +93,56 @@ export function earlierSettledPage(view: ListView, after: Earlier["after"]) {
   const last = threads.at(-1);
   return {
     through: view.head,
-    threads,
+    threads: threads.map((row) => summaryForShape(row, view.head.shapeVersion)),
     counts,
     next:
       last && index + 1 + threads.length < earlier.length
         ? { snapshot: view.head, settledAt: last.lifecycle.state.at, threadId: last.threadId }
         : null,
   };
+}
+
+function childrenOf(view: ListView) {
+  const children = new Map<ThreadId, ListSource[]>();
+  for (const source of view.sources.values()) {
+    const parent = source.summary.parentThreadId;
+    if (parent) {
+      const group = children.get(parent) ?? [];
+      group.push(source);
+      children.set(parent, group);
+    }
+  }
+  return children;
+}
+
+function factsOf(
+  view: ListView,
+  children: Map<ThreadId, ListSource[]>,
+  actor: PrincipalId,
+  source: ListSource,
+) {
+  const seen = new Set([source.summary.threadId]),
+    descendants: AttentionFacts["descendants"] = [];
+  for (const parent of seen)
+    for (const child of children.get(parent) ?? []) {
+      if (seen.has(child.summary.threadId)) continue;
+      seen.add(child.summary.threadId);
+      descendants.push(child.facts);
+    }
+  const facts: AttentionFacts = {
+    ownerId: actor,
+    environmentId: view.head.environmentId,
+    databaseGeneration: view.head.databaseGeneration,
+    through: view.head.through,
+    root: source.facts,
+    descendants,
+  };
+  return { facts, seen };
+}
+
+export function currentAttentionFacts(view: ListView, actor: PrincipalId, threadId: ThreadId) {
+  const source = view.sources.get(threadId);
+  return source ? factsOf(view, childrenOf(view), actor, source).facts : null;
 }
 
 export function planListPass({
@@ -133,15 +179,7 @@ export function planListPass({
               : null);
   if (reason) return { kind: "reset", reason } as const;
   const { counts, members } = windowAt(view);
-  const children = new Map<ThreadId, ListSource[]>();
-  for (const source of view.sources.values()) {
-    const parent = source.summary.parentThreadId;
-    if (parent) {
-      const group = children.get(parent) ?? [];
-      group.push(source);
-      children.set(parent, group);
-    }
-  }
+  const children = childrenOf(view);
   const changes: ObjectChange[] = [];
   const old = new Map((base ? knownThreads : []).map((t) => [t.threadId, t.version]));
   const installed = [];
@@ -151,29 +189,15 @@ export function planListPass({
     const key = { objectType: "thread" as const, id };
     installed.push({ key, version: source.summary.version });
     if (old.get(id) !== source.summary.version)
-      changes.push({ kind: "thread.summary", summary: source.summary });
+      changes.push({
+        kind: "thread.summary",
+        summary: summaryForShape(source.summary, head.shapeVersion),
+      });
     if (!old.has(id)) changes.push({ kind: "window.enter", key });
     if (base && sameHead(base, head) && old.has(id)) continue;
-    const seen = new Set([id]),
-      descendants: AttentionFacts["descendants"] = [];
-    for (const parent of seen)
-      for (const child of children.get(parent) ?? []) {
-        if (seen.has(child.summary.threadId)) continue;
-        seen.add(child.summary.threadId);
-        descendants.push(child.facts);
-      }
+    const { facts, seen } = factsOf(view, children, actor, source);
     for (const sourceId of seen) covered.add(sourceId);
-    changes.push({
-      kind: "attention.facts",
-      facts: {
-        ownerId: actor,
-        environmentId: head.environmentId,
-        databaseGeneration: head.databaseGeneration,
-        through: head.through,
-        root: source.facts,
-        descendants,
-      },
-    });
+    changes.push({ kind: "attention.facts", facts });
   }
   if (!base || !sameHead(base, head)) {
     for (const [id, source] of view.sources) {

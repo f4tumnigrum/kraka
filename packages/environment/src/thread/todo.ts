@@ -49,7 +49,6 @@ function matchesProof(a: AnswerProof, b: AnswerProof) {
   return matchesTarget(a, b);
 }
 
-/** The control plane records an answer before claiming delivery. Only a matching executor receipt confirms it. */
 function transitionAnswerArrival(
   route: TodoRoute,
   state: AnswerArrival,
@@ -85,7 +84,6 @@ function transitionAnswerArrival(
   }
 }
 
-/** Two devices may answer the same request. The first accepted answer retains its author, time and content through recovery. */
 export function transitionTodo(state: TodoState, event: TodoEvent): TransitionResult<TodoState> {
   switch (event.kind) {
     case "answer": {

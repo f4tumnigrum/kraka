@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { EnvironmentIdSchema, type EnvironmentId } from "@kraka/protocol";
 import * as v from "valibot";
 
-// Publish the first ID atomically. Both authorities retain IDs already committed by earlier versions.
 export function directoryEnvironmentId(dir: string, registered?: EnvironmentId | null) {
   const path = join(dir, "environment.id");
   let initial = registered;
@@ -15,7 +14,6 @@ export function directoryEnvironmentId(dir: string, registered?: EnvironmentId |
   };
   if (existsSync(path)) return read();
   const access = join(dir, "access.sqlite");
-  // null means the access host already checked its open identity table and found no row.
   if (registered === undefined && existsSync(access)) {
     const db = new Database(access, { readonly: true });
     try {

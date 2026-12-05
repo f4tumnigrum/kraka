@@ -41,6 +41,7 @@ export class ThreadInstallation {
       installed?: (head: SyncCursor) => void;
       ack: (ack: Ack) => void;
       reset?: (reason: Extract<ControlMessage, { kind: "subscription.reset" }>["reason"]) => void;
+      resume?: () => void;
     },
     cached: SyncCursor | null = request.payload.after,
   ) {
@@ -86,10 +87,9 @@ export class ThreadInstallation {
       return;
     }
     if (event.kind === "ended") {
-      if (event.revoked) {
-        this.close();
-        this.host.revoked?.();
-      } else this.close();
+      this.close();
+      if (event.revoked) this.host.revoked?.();
+      else if (event.resumable) this.host.resume?.();
       return;
     }
     if (!wasBound && state.bound) this.host.receipt?.();

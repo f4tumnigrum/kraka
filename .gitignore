@@ -1,5 +1,5 @@
 node_modules/
 .build/
 
-# Left in the working directory by an interrupted `bun build --compile`.
 .*.bun-build
+.DS_Store

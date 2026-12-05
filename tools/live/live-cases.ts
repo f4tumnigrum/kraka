@@ -1,45 +1,19 @@
 import { resolve } from "node:path";
 import * as v from "valibot";
 
-// A live suite states what a run of it must show, in the comment lines that open the file:
-//
-//   // Live cases 3; required groups ["1.", "2.", "3."]
-//   // Live cases 2; exact names ["1. Pair a phone", "2. Revoke it"]
-//   // Live cases 4 when KRAKA_BROWSER_CASES=native; skips allowed; required groups ["native 1."]
-//
-// `required groups`: for each entry, one passing case has a title that starts with it and a
-// space. `exact names`: the passing cases have exactly these titles. An array may continue on
-// the comment lines that follow. `when`: the declaration holds only where that environment
-// variable has that value, which is how a suite that runs one group of its cases at a time
-// states each group. Unless a declaration says `skips allowed`, no case may be skipped.
-//
-// A title that contains " > " is compared with the case's describe blocks and its own title,
-// joined by " > ". Any other title is compared with the case's own title alone.
-//
-// This module reads the declarations and compares one run's junit report with one of them.
-// run-live.ts uses it for every suite it runs, and it runs by itself as
-//   bun tools/live/live-cases.ts <suite> <junit.xml>
-
-/** The suites run-live discovers. Every other live suite is run by name. */
 export const ordinarySuites = "tools/live/*.live.test.ts";
-/** Every live suite, discovered or not. */
 export const liveSuites = "tools/live/**/*.live.test.ts";
 
 export type LiveDeclaration = {
-  /** The line of the suite the declaration starts on, counted from 1. */
   line: number;
-  /** How many cases must pass. */
   cases: number;
-  /** The environment variable and value this declaration is for; absent when it always holds. */
   when?: { name: string; value: string };
   skips: "none" | "allowed";
   titles: { kind: "groups"; prefixes: string[] } | { kind: "names"; names: string[] };
 };
 
 export type LiveOutcome = {
-  /** The test file, as the report names it. */
   file: string;
-  /** The describe blocks around the case, outermost first. */
   path: string[];
   name: string;
   state: "pass" | "skip" | "fail";
@@ -48,10 +22,6 @@ export type LiveOutcome = {
 const declarationStart =
   /^\/\/ Live cases (\d+)(?: when ([A-Za-z_][A-Za-z0-9_]*)=([\w.-]+))?(; skips allowed)?; (required groups|exact names) (\[.*)$/;
 
-/**
- * Every declaration in the comment lines that open the suite.
- * Throws when one cannot be read or when they do not fit together.
- */
 export function liveDeclarations(source: string): LiveDeclaration[] {
   const lines = source.split(/\r?\n/);
   const end = lines.findIndex((line) => !line.startsWith("//"));
@@ -65,7 +35,6 @@ export function liveDeclarations(source: string): LiveDeclaration[] {
     if (!start) throw Error(`${at}: cannot read the live case declaration`);
     let text = start[6] ?? "";
     let titles = titleList(text);
-    // An array that is not complete continues on the comment lines below it.
     let next = index + 1;
     while (!titles && next < header.length && !header[next]?.startsWith("// Live ")) {
       text += "\n" + (header[next] ?? "").slice(2);
@@ -109,11 +78,6 @@ function titleList(text: string): string[] | undefined {
   }
 }
 
-/**
- * The one declaration of the suite that holds under `env`.
- * Throws when the suite declares nothing, or when its `when` variable is unset or has a value
- * no declaration is for.
- */
 export function declarationFor(
   source: string,
   env: Record<string, string | undefined>,
@@ -148,15 +112,9 @@ function attributes(text: string) {
   return found;
 }
 
-/**
- * One outcome per test case of a `bun test --reporter=junit` report.
- * Throws when the text is not such a report or holds no test case.
- */
 export function junitOutcomes(xml: string): LiveOutcome[] {
   if (!/<testsuites[\s>]/.test(xml)) throw Error("the junit report has no testsuites element");
   const outcomes: LiveOutcome[] = [];
-  // Bun writes one suite per file, whose name is the file and which has no line, and nests one
-  // suite per describe block inside it.
   const blocks: (string | undefined)[] = [];
   const element =
     /<(testsuite|testcase)((?:\s+[\w:-]+="[^"]*")*)\s*(\/?)>|<\/(testsuite|testcase)>|<(skipped|failure|error)[\s/>]/g;
@@ -192,18 +150,15 @@ export function junitOutcomes(xml: string): LiveOutcome[] {
   return outcomes;
 }
 
-/** Whether two paths name one file, however each writes its separators and drive letter. */
 function sameFile(left: string, right: string) {
   const [a, b] = [left, right].map((path) => resolve(path).replaceAll("\\", "/"));
   return process.platform === "win32" ? a?.toLowerCase() === b?.toLowerCase() : a === b;
 }
 
 const fullTitle = (outcome: LiveOutcome) => [...outcome.path, outcome.name].join(" > ");
-/** The part of the case a declared title speaks about. */
 const titleFor = (declared: string, outcome: LiveOutcome) =>
   declared.includes(" > ") ? fullTitle(outcome) : outcome.name;
 
-/** What a run's outcomes lack against the declaration. Empty when they meet it. */
 export function liveShortfalls(declaration: LiveDeclaration, outcomes: LiveOutcome[]): string[] {
   const shortfalls: string[] = [];
   const titles = (state: LiveOutcome["state"]) =>
@@ -238,10 +193,6 @@ export function liveShortfalls(declaration: LiveDeclaration, outcomes: LiveOutco
   return shortfalls;
 }
 
-/**
- * What one finished run of `suite` lacks: `exitCode` is that of `bun test`, `junit` the text of
- * the report it wrote, or undefined when it wrote none. Empty when the run is verified.
- */
 export function runShortfalls(run: {
   suite: string;
   source: string;
@@ -263,7 +214,6 @@ export function runShortfalls(run: {
   } catch (error) {
     return [error instanceof Error ? error.message : String(error)];
   }
-  // One suite ran, so every case comes from it.
   const foreign = new Set(
     outcomes.map((outcome) => outcome.file).filter((file) => !sameFile(file, run.suite)),
   );

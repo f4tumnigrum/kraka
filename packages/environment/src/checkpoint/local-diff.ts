@@ -113,8 +113,6 @@ function treeAtWorkingDirectory(directory: string, head: GitObjectId | null, tem
     if (existsSync(originalPath)) {
       const originalStat = statSync(originalPath, { bigint: true });
       copyFileSync(originalPath, index);
-      // Preserve Git's racy-clean timestamp check on the disposable index.
-      // copyFileSync otherwise makes it look newer than same-tick workspace edits.
       utimesSync(
         index,
         Number(originalStat.atimeNs) / 1_000_000_000,
@@ -279,6 +277,7 @@ function buildComparison(
   return { reason: "capturedComparisonUnsupported", from: null, to: null };
 }
 
+const treeComparison = ["--find-renames", "--no-ext-diff", "--no-textconv", "--no-color", "-z"];
 function changedPaths(directory: string, fromTree: GitObjectId, toTree: GitObjectId) {
   const prefixResult = runGit(directory, ["rev-parse", "--show-prefix"]);
   if (prefixResult.exitCode !== 0) return null;
@@ -286,11 +285,7 @@ function changedPaths(directory: string, fromTree: GitObjectId, toTree: GitObjec
   const result = runGit(directory, [
     "diff",
     "--name-status",
-    "--find-renames",
-    "--no-ext-diff",
-    "--no-textconv",
-    "--no-color",
-    "-z",
+    ...treeComparison,
     fromTree,
     toTree,
     "--",
@@ -360,6 +355,36 @@ export function compareCaptureFiles(
     if (!file) throw Error("pathUnavailable");
     return file;
   });
+}
+export function countChangedLines(directory: string, from: GitObjectId, to: GitObjectId) {
+  try {
+    const result = runGit(
+      directory,
+      ["diff", "--numstat", ...treeComparison, from, to, "--", "."],
+      { timeout: 2000 },
+    );
+    if (result.exitCode !== 0) return null;
+    const values = result.stdout.toString().split("\0");
+    if (values.pop() !== "") return null;
+    let insertions = 0,
+      deletions = 0,
+      counted = false;
+    for (let index = 0; index < values.length; index++) {
+      const stat = /^(?:(\d+)\t(\d+)|-\t-)\t(.*)$/s.exec(values[index] ?? "");
+      if (!stat) return null;
+      if (!stat[3]) index += 2;
+      if (index >= values.length) return null;
+      if (stat[1] === undefined) continue;
+      counted = true;
+      insertions += Number(stat[1]);
+      deletions += Number(stat[2]);
+    }
+    return counted && Number.isSafeInteger(insertions) && Number.isSafeInteger(deletions)
+      ? { insertions, deletions }
+      : null;
+  } catch {
+    return null;
+  }
 }
 function endpointOid(endpoint: OutputEndpoint) {
   return endpoint.kind === "round"

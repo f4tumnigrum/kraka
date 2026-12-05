@@ -72,7 +72,6 @@ const boundary = v.object({
 });
 type ScheduleMethod = Extract<SignedRequest["method"], `schedule.${string}`>;
 
-/** The test's own native peer. It survives daemon exits and keeps a ledger of what it was sent. */
 async function startPeer(dir: string) {
   const ledger = join(dir, "task-peer.jsonl");
   const ready = Promise.withResolvers<string>();
@@ -123,7 +122,6 @@ async function startPeer(dir: string) {
     return {
       origin,
       deliveries,
-      /** Resolves once the peer has been handed this delivery. Its root then waits to be started. */
       async delivered(deliveryId: string) {
         return deliveries
           .until((row) => row.deliveryId === deliveryId, 0, waitMs)
@@ -137,7 +135,6 @@ async function startPeer(dir: string) {
       start: (deliveryId: string, at: number) => control("start", deliveryId, at),
       finish: (deliveryId: string, at: number) => control("finish", deliveryId, at),
       fail: (deliveryId: string, at: number) => control("fail", deliveryId, at),
-      /** Shows a running item under the root and returns the peer's ID for it. */
       async background(deliveryId: string) {
         return v.parse(v.string(), (await control("background", deliveryId)).itemId);
       },
@@ -148,7 +145,6 @@ async function startPeer(dir: string) {
           reply.roots,
         );
       },
-      /** The peer's own record: one line per delivery it accepted and per step it was told to take. */
       ledger: () =>
         existsSync(ledger)
           ? readFileSync(ledger, "utf8")
@@ -187,7 +183,6 @@ async function setup(dir: string, startAt: number, zone: string) {
         failures.push(error);
       }
     };
-    // Client streams first, then the owned processes, then the stores that kept files open.
     await attempt(() => Promise.all([...replicas].map((replica) => replica.close())));
     replicas.clear();
     if (daemon) await attempt(() => daemon?.close());
@@ -211,7 +206,6 @@ async function setup(dir: string, startAt: number, zone: string) {
       if (!daemon) throw Error("The daemon is not running");
       return daemon;
     }
-    /** Starts the writer on the saved state and returns after its recovery and first check. */
     async function boot(holdDispatch = false) {
       if (daemon) throw Error("The daemon is already running");
       writeFileSync(clockFile(host), JSON.stringify({ wall: clock, zone, holdDispatch }));
@@ -256,7 +250,6 @@ async function setup(dir: string, startAt: number, zone: string) {
       }
     }
     const { project } = await boot();
-    // The owner manages. The second device may only look at this project and its threads.
     await paired.host.control("project", { projectId: project.id, threadId: crypto.randomUUID() });
     accepted(
       await paired.owner.request({
@@ -272,7 +265,6 @@ async function setup(dir: string, startAt: number, zone: string) {
       }),
       "accessChanged",
     );
-    /** One signed connection of a device, with the installed view of its task subscription. */
     async function connect(device: Client, name: string) {
       const cache = new SqliteThreadCache(join(dir, `${name}-${crypto.randomUUID()}.sqlite`), name);
       caches.push(cache);
@@ -307,7 +299,6 @@ async function setup(dir: string, startAt: number, zone: string) {
             { cause },
           );
         });
-      /** Reads every change after the installed position. One read runs at a time. */
       async function read() {
         if (reading) return;
         reading = true;
@@ -363,7 +354,6 @@ async function setup(dir: string, startAt: number, zone: string) {
         },
         triggers: (taskId: string) =>
           [...view.triggers.values()].filter((trigger) => trigger.taskId === taskId),
-        /** Opens the task subscription. Notices that arrive before its first page are kept. */
         async subscribe(projectId: ProjectId | null) {
           const page = accepted(
             await rpc("schedule.subscribe", {
@@ -378,14 +368,12 @@ async function setup(dir: string, startAt: number, zone: string) {
           void read();
           return page;
         },
-        /** Resolves once this device has installed everything up to the given position. */
         at: (position: SyncPosition) =>
           until(
             () => view.position !== null && BigInt(view.position) >= BigInt(position),
             "task position " + position,
           ),
         until,
-        /** Opens the thread itself, as a client does to follow a round and its activity. */
         async thread(threadId: ThreadId) {
           const opened = await socket.client.open(threadId, null);
           accepted(await opened.receipt, "subscriptionOpened");
@@ -406,10 +394,8 @@ async function setup(dir: string, startAt: number, zone: string) {
               if (!round) throw Error(`${name} has not installed round ${id}`);
               return round;
             },
-            /** The installed phase of a round, or null while this device has not installed it. */
             phase: (id: string) => rounds().find((row) => row.id === id)?.attempt.phase ?? null,
             until: settled,
-            /** The position of the newest thread state this device has sealed and installed. */
             head: () => socket.heads.at(-1)?.through ?? null,
             items: () =>
               Object.values(cache.read().rows).flatMap((entry) =>
@@ -463,9 +449,7 @@ async function setup(dir: string, startAt: number, zone: string) {
       get now() {
         return clock;
       },
-      /** The saved choices every case gives its tasks. */
       selection: { instanceId: taskInstance, model: taskModel, mode: "ask" as const },
-      /** Starts a thread as the owner. Its first round reaches the peer and waits there. */
       async startThread(text = taskPrompt) {
         return accepted(
           await a.rpc("thread.start", {
@@ -487,10 +471,6 @@ async function setup(dir: string, startAt: number, zone: string) {
           "inputScheduled",
         );
       },
-      /**
-       * Moves the daemon's wall and monotonic clocks to this instant and returns the pass that
-       * ran there. The wait for that pass is armed before the clock moves.
-       */
       async advanceTo(utcMs: number) {
         const { instanceId } = current().instance;
         const finished = scans
@@ -505,20 +485,16 @@ async function setup(dir: string, startAt: number, zone: string) {
         await control({ kind: "advanceTo", utcMs }, "clock advance to " + utcMs);
         return finished;
       },
-      /** Moves the clock without waiting for a pass, for a slot the writer will stop in. */
       async move(utcMs: number) {
         clock = utcMs;
         await control({ kind: "advanceTo", utcMs }, "clock move to " + utcMs);
       },
-      /** Sets the instant the next boot starts at, as if the host kept time while stopped. */
       setClock(utcMs: number) {
         clock = utcMs;
       },
       arm: (stop: "beforeCommit" | "afterCommit", taskId: string, dueAt: number) =>
         control({ kind: "arm", boundary: stop, taskId, dueAt }, "arming " + stop),
-      /** Lets a boot started with held dispatch claim its accepted inputs. */
       releaseDispatch: () => control({ kind: "releaseDispatch" }, "releasing dispatch"),
-      /** Resolves with the boundary record once the writer has stopped there. */
       async stoppedAt(stop: "beforeCommit" | "afterCommit") {
         const marker = boundaryFile(host, stop);
         await waitFile(marker, waitMs);
@@ -531,7 +507,6 @@ async function setup(dir: string, startAt: number, zone: string) {
         );
       },
       history: (threadId: ThreadId) => current().client.readInputHistory(threadId),
-      /** The first receipt saved for a command of the owner, read from the database file. */
       receipt(command: string) {
         const db = openReceiptReader(host);
         try {
@@ -541,7 +516,6 @@ async function setup(dir: string, startAt: number, zone: string) {
         }
       },
       owner: paired.owner.principal.id,
-      /** Kills only the daemon and waits for its exit. Clients of the old boot are closed first. */
       async kill() {
         await Promise.all([...replicas].map((replica) => replica.close()));
         replicas.clear();
@@ -557,7 +531,6 @@ async function setup(dir: string, startAt: number, zone: string) {
         await current().close();
         daemon = undefined;
       },
-      /** Boots on the same state and reconnects both devices with fresh snapshots. */
       async boot(options: { holdDispatch?: boolean } = {}) {
         const started = await boot(options.holdDispatch);
         a = await connect(paired.owner, "A");
@@ -572,7 +545,6 @@ async function setup(dir: string, startAt: number, zone: string) {
   }
 }
 export type ScheduledTaskFixture = Awaited<ReturnType<typeof setup>>;
-/** A real writer with an injected clock, the test's own peer and two separately authorized devices. */
 export function withScheduledTasks(
   run: (f: ScheduledTaskFixture) => Promise<void>,
   options: { startAt?: number; zone?: string } = {},

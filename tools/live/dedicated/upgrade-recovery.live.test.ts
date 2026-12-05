@@ -63,7 +63,6 @@ type CrashPoint =
 
 let fixture: Awaited<ReturnType<typeof manifest>>;
 let service: Awaited<ReturnType<typeof seed>>;
-// The stopped 1,000-thread environment on release A that every case starts from a copy of.
 let seeded: Awaited<ReturnType<typeof seed>>;
 let manager: ReturnType<typeof nativeService> | undefined;
 let peer: Awaited<ReturnType<typeof startUpgradeReleasePeer>> | undefined;
@@ -92,10 +91,8 @@ type UpgradeController = {
   server: ReturnType<typeof createServer>;
   hit: Promise<{ point: CrashPoint; commandId: string; pid: number; step?: string }>;
   held: (point: CrashPoint) => boolean;
-  /** Holds the next thread at its dispatch gate and resolves with that thread. */
   holdDispatch(): Promise<string>;
   releaseDispatch(): void;
-  /** Every barrier the service reached, and whether a dispatch is still held. */
   state(): { seen: string[]; dispatchHeld: number | null };
   close(): Promise<void>;
 };
@@ -105,9 +102,6 @@ async function startController(
   target: CrashPoint | null,
   token: string,
 ): Promise<UpgradeController> {
-  // POSIX keeps the controller socket inside the private state directory. On Windows the service
-  // runs under another account that cannot write to this process's pipe, so the controller takes
-  // a loopback port and relies on the token in the private fixture file.
   const pipePath =
     process.platform === "win32" ? null : join(stateDirectory, "upgrade", "controller.sock");
   await mkdir(join(stateDirectory, "upgrade"), { recursive: true });
@@ -240,8 +234,6 @@ function waitForRelease(priorInstance: string | undefined, version: string) {
   });
 }
 
-// Release A opens the state directory itself, so it runs as the account that owns it: the test's
-// own account on POSIX and the service account on Windows.
 async function startBaseRelease() {
   if (process.platform === "win32")
     return v.parse(
@@ -266,8 +258,6 @@ async function killWriter(pid: number) {
   process.kill(pid, "SIGKILL");
 }
 
-// Where an upgrade stood when a wait gave up: its persisted phase, the barriers and peers the
-// service reached, each terminal generation, and what the writer logged.
 async function upgradeDiagnostics() {
   const text = (name: string) => readFile(join(service.site.state, name), "utf8").catch(() => "");
   let terminals: unknown = null;
@@ -307,9 +297,6 @@ async function upgradeDiagnostics() {
 const scmEvents = () =>
   readFile(join(service.site.state, "scm-events.jsonl"), "utf8").catch(() => "");
 
-// The Windows service stops when its writer ends under an unchanged selection. The stop is
-// observed as the exit of the process that SCM started, on a handle taken before the kill, and
-// SCM accepts the next start only after that exit.
 async function observeDispatcherExit() {
   const record = await manager?.inspect();
   if (record?.kind !== "owned" || !record.managerPid)
@@ -327,9 +314,6 @@ async function observeDispatcherExit() {
   };
 }
 
-// Start-Service waits for the running state, and the starting writer waits at its barriers for
-// the controller in this process. The start request therefore must not block this event loop:
-// sc.exe returns once SCM has launched the service process.
 async function startWindowsService() {
   const child = Bun.spawn(["sc.exe", "start", "Kraka"], {
     stdin: "ignore",
@@ -341,7 +325,6 @@ async function startWindowsService() {
     throw Error(`Windows service start was refused (${code}): ${output} ${await scmEvents()}`);
 }
 
-// Terminal requests belong to the thread client, so they go through the installed CLI.
 async function terminalReceipt(kind: "open" | "list", ...args: string[]) {
   return v.parse(
     CommandReceiptSchema,
@@ -406,7 +389,6 @@ async function beginUpgrade(crashPoint: CrashPoint | null, healthFailure = false
       device.close();
     },
   };
-  // The terminal holds a command after that command has printed a known marker.
   const marker = "marker-" + crypto.randomUUID();
   await writeFile(join(service.site.state, "fixture-terminal-marker"), marker, { mode: 0o600 });
   const terminal = await openTerminal();
@@ -430,8 +412,6 @@ async function beginUpgrade(crashPoint: CrashPoint | null, healthFailure = false
   });
   if (upgradeReceipt.kind !== "accepted" || upgradeReceipt.result.kind !== "actionAccepted")
     throw Error("Environment upgrade request was not accepted " + JSON.stringify(upgradeReceipt));
-  // The writer stopped accepting work when it staged the upgrade, so the held thread now leaves
-  // its gate without claiming anything and the writer can drain.
   active.releaseDispatch();
   return { current, previousVersion, command, terminal, marker, upgradeReceipt, evidence };
 }
@@ -448,14 +428,9 @@ async function finishAfterCrash(
     throw Error(`${String(error)} ${await upgradeDiagnostics()}`);
   });
   if (barrier.point !== crashPoint) throw Error("Reached the wrong upgrade crash barrier");
-  // The paused process is the old writer before the pointer changes and the unpublished target
-  // after it, so the barrier itself names the process to terminate.
   const publication = await import("@kraka/environment").then(({ readInstancePublication }) =>
     readInstancePublication(service.site.state),
   );
-  // launchd and systemd start the service again by themselves. The Windows dispatcher starts the
-  // selected release only when the ended writer ran a different one; otherwise the service stops
-  // and the test starts it, as an administrator would.
   const handsOver =
     publication && publication.version !== (await readActiveRelease(fixture.spec.root)).version;
   const dispatcherExited =
@@ -496,7 +471,6 @@ async function assertCommittedState(started: Awaited<ReturnType<typeof beginUpgr
       { id: "first", value: "B" },
       { id: "second", value: "B" },
     ]);
-    // The 1,000 seeded threads, the working root and the held queue.
     expect(db.query("SELECT count(*) AS count FROM threads").get()).toMatchObject({ count: 1002 });
     const receipt = db
       .query<{ data: string }, [string, string]>(
@@ -528,7 +502,6 @@ async function currentEndpoint() {
   return publication.endpoint;
 }
 
-// What every recovered service must still hold, whichever release ends up serving.
 async function assertRecoveredWork(started: Awaited<ReturnType<typeof beginUpgrade>>) {
   const report = await terminalReceipt("list");
   if (report.kind !== "accepted" || report.result.kind !== "terminalList")
@@ -551,13 +524,8 @@ async function assertRecoveredWork(started: Awaited<ReturnType<typeof beginUpgra
     previous: { generation: old.generation, head: old.head, reason: "environmentRestart" },
   });
   expect(next.process).not.toEqual(old.process);
-  // The sealed generation still reads back the marker its command committed.
   const sealed = await readTerminal(old, (text) => text.includes(markerOutput(started.marker)));
   expect(sealed.blocks[0]).toMatchObject({ kind: "terminal.snapshot", from: "0" });
-  // Each generation counts its own bytes from zero, and the head of the new one moves as soon as
-  // its shell prints a prompt. The origin is therefore read from an attach at zero: a generation
-  // that began anywhere else would answer with a gap or a later snapshot. The new shell is empty:
-  // it did not run the held command again.
   const successor = await readTerminal(next, (_text, blocks) => blocks.length > 0);
   expect(successor.blocks[0]).toMatchObject({
     kind: "terminal.snapshot",
@@ -565,8 +533,6 @@ async function assertRecoveredWork(started: Awaited<ReturnType<typeof beginUpgra
     from: "0",
   });
   expect(successor.text).not.toContain(markerOutput(started.marker));
-  // At its recovery event the service compared both shells with the operating system: the old
-  // one was gone, or its PID belonged to a later process, and the new one was the one it started.
   const recovery = await recoveryEvent(next.terminalId, next.generation);
   expect(recovery).toMatchObject({
     previous: { generation: old.generation, process: old.process },
@@ -576,7 +542,6 @@ async function assertRecoveredWork(started: Awaited<ReturnType<typeof beginUpgra
   expect(["gone", "reused"]).toContain(recovery.previousProcess ?? "gone");
 
   const back = await started.evidence.readback();
-  // The root settles as its peer reported it, under the attempt that was working before.
   expect(started.evidence.root.report.outcome).toBe("completed");
   expect(back.rootRound?.attempt).toMatchObject({
     attemptId: started.evidence.root.attemptId,
@@ -584,9 +549,7 @@ async function assertRecoveredWork(started: Awaited<ReturnType<typeof beginUpgra
     phase: { kind: "finished" },
   });
   expect(back.historyRead.session).toBe(started.evidence.root.turn.session);
-  // A different peer process answered. Its process ID may be the old one again, so compare instances.
   expect(back.historyRead.instance).not.toBe(started.evidence.root.turn.instance);
-  // A, B and C keep their identities and order, A first, and wait for an explicit release.
   expect(back.queue).toEqual(
     started.evidence.queue.positions.map((position, index) => ({
       ...position,
@@ -594,15 +557,10 @@ async function assertRecoveredWork(started: Awaited<ReturnType<typeof beginUpgra
       text: ["A", "B", "C"][index],
     })),
   );
-  // At the fence the peer has been handed one delivery, the root's original one, and none of
-  // A, B or C: the executor names each delivery it receives by its delivery ID.
   expect(back.deliveries).toEqual([started.evidence.root.deliveryId]);
   for (const receipt of started.evidence.queue.receipts)
     expect(back.deliveries).not.toContain(receipt.deliveryId);
 
-  // Only an explicit release from a signed client moves the held queue (S-CLIENT-016,
-  // S-STATE-024). The head is dispatched first and once; B and C wait behind it, no longer held,
-  // and follow in their original order. The peer's ledger grows by exactly one delivery each time.
   const released = await started.evidence.release();
   expect(released.receipt).toMatchObject({ kind: "accepted", result: { kind: "actionAccepted" } });
   const rootDelivery = started.evidence.root.deliveryId;
@@ -648,7 +606,6 @@ async function recoveryEvent(terminalId: string, generation: string) {
   }
 }
 
-// Attaches at zero through the installed CLI and reads committed blocks until `done` holds.
 async function readTerminal(
   session: { terminalId: string; generation: string },
   done: (text: string, blocks: { kind: string }[]) => boolean,
@@ -700,7 +657,6 @@ async function readTerminal(
   try {
     await Promise.race([
       seen.until(satisfied, 0, 30000),
-      // A sealed generation ends its own attach once the reader has caught up.
       ended.then(async () => {
         if (!satisfied())
           throw Error(
@@ -751,14 +707,10 @@ afterEach(async () => {
     if (manager && process.platform === "win32")
       console.info("Windows SCM evidence", await scmEvents());
     manager = undefined;
-    // The case's copy goes even when the case failed before its service was registered.
     if (fixture) await removeFixtureState(join(fixture.root, "service-1"));
   }
 }, 120000);
 
-// A case that failed can leave a writer that will not stop, and stopping it politely can then
-// wait for as long as the hook lasts. Its processes are ended first, so that the next case starts
-// on a free service name and an empty directory.
 async function removeService(service: ReturnType<typeof nativeService>, forced: boolean) {
   if (forced) {
     const record = await service.inspect().catch(() => null);
@@ -773,15 +725,10 @@ afterAll(async () => {
   if (fixture) await down(fixture.root);
 }, 60000);
 
-// `fixture.executable` is the launcher, which follows the active release on POSIX. Release A's own
-// program stays at its versioned path.
 const baseVersion = daemonVersion;
 const releasePath = (version: string) => join(fixture.spec.root, "releases", version);
 const baseExecutable = () => join(releasePath(baseVersion), fixture.upgradeArtifact.executableName);
 
-// The cases share the one installed program. An earlier case leaves release B selected and B's
-// manifest, signed by that case's ephemeral key, published; each case starts again from release A
-// alone, on its own copy of the seed.
 async function selectBaseRelease() {
   await activateRelease(fixture.spec.root, {
     version: baseVersion,
@@ -792,13 +739,10 @@ async function selectBaseRelease() {
   await removeFixtureState(releasePath(fixture.upgradeArtifact.version));
 }
 
-// Seeds once, as the test's own account: the owner device and its upgrade grant, the fixture
-// thread, and 999 more threads. Nothing is running in it when this returns.
 async function prepareSeed() {
   await selectBaseRelease();
   const root = join(fixture.root, "upgrade-seed");
   seeded = await seed(root, fixture.executable);
-  // Every case's project is this one working directory, which the service account has to enter.
   if (process.platform === "win32") {
     const granted = Bun.spawnSync(["icacls.exe", root, "/grant", `${fixture.id}:(RX)`]);
     if (granted.exitCode !== 0)
@@ -872,9 +816,6 @@ async function prepareSeed() {
   }
 }
 
-// Copies the stopped seed into this case's own state and client directories. The product's
-// private-directory entry creates both, so that their owner is the one it accepts; the project
-// keeps pointing at the seed's working directory, whose identity a copy would not have.
 async function copySeed(): Promise<typeof seeded> {
   const root = join(fixture.root, "service-1");
   const state = join(root, "state"),
@@ -980,9 +921,6 @@ upgradeCase(
     await finishAfterCrash(started, "finalHeaderCommitted");
     await manager?.remove();
     const dbPath = join(service.site.state, "environment.sqlite");
-    // The database and its WAL hold the data. The -shm file is SQLite's rebuildable index of the
-    // WAL, which any connection may rewrite, so it is not part of the image. Digests keep a
-    // mismatch readable: the failure names the file instead of printing its bytes.
     async function databaseImage() {
       return Object.fromEntries(
         await Promise.all(

@@ -15,16 +15,11 @@ import * as v from "valibot";
 export type OpenDirectoryRecord = { requestId: DesktopOpenRequestId } & (
   | { kind: "opened"; environmentId: EnvironmentId; projectId: ProjectId }
   | { kind: "refused"; reason: DesktopOpenRefusal }
-  /** The argument is a network address, or it names no existing directory. */
   | { kind: "invalidTarget"; reason: "networkAddress" | "notDirectory" }
   | { kind: "hostUnavailable" }
   | { kind: "unconfirmed" }
 );
 
-/**
- * The physical directory an argument names, with filesystem links followed. A network address is
- * a different input type: it is never read as a relative path.
- */
 export function physicalOpenTarget(
   argument: string,
   cwd: string,
@@ -38,7 +33,6 @@ export function physicalOpenTarget(
   }
 }
 
-/** One invocation: one new request ID, one write, no retry and no launch of the desktop host. */
 export async function openDirectory(
   argument: string,
   options: { cwd: string; endpoint?: DesktopOpenEndpoint; timeoutMs?: number },
@@ -65,7 +59,6 @@ export async function openDirectory(
     : { kind: "refused", requestId, reason: result.reason };
 }
 
-/** `kraka open DIR`. Exit 0 only for a confirmed open. Every record names its request ID. */
 export async function openDirectoryCli(args: string[]) {
   const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
   const [argument] = positionals;

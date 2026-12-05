@@ -1,11 +1,14 @@
 import * as v from "valibot";
 import { PermissionModeSchema } from "./access";
-import { CheckpointResultSchema } from "./checkpoints";
+import { CHANGE_LINES_MINOR, CheckpointResultSchema } from "./checkpoints";
+import { CHILD_CONTROL_MINOR } from "./executor-tools";
 import { HistoryCoverageSchema } from "./handoffs";
+import { LINK_FACTS_MINOR } from "./link-facts";
 import {
   AttachmentIdSchema,
   AttemptIdSchema,
   CaptureIdSchema,
+  ChildTaskIdSchema,
   CommandIdSchema,
   EnvironmentIdSchema,
   ExecutorInstanceIdSchema,
@@ -25,6 +28,7 @@ import {
 import { RoundAttemptSchema, TodoStateSchema } from "./lifecycle";
 import { SecretPurposeSchema } from "./private-secrets";
 import { ThreadLifecycleSchema } from "./thread-list";
+import { TIMELINE_DETAIL_MINOR } from "./timeline";
 import { DirectoryBindingSchema, ProjectRootSchema, ProjectSourceSchema } from "./workspace";
 
 export const EnvironmentSchema = v.strictObject({
@@ -32,9 +36,24 @@ export const EnvironmentSchema = v.strictObject({
   version: ObjectVersionSchema,
 });
 
+export const ProjectNameSchema = v.pipe(
+  v.string(),
+  v.minLength(1),
+  v.maxLength(120),
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: A display name holds no control characters.
+  v.regex(/^(?!\s)[^\x00-\x1f\x7f]*(?<!\s)$/),
+);
 export const ProjectSchema = v.strictObject({
   root: v.optional(ProjectRootSchema),
   source: v.optional(ProjectSourceSchema),
+  name: v.optional(
+    v.pipe(
+      ProjectNameSchema,
+      v.description(
+        "Display name set by project.rename. Absent: show the folder name. From protocol minor 13.",
+      ),
+    ),
+  ),
   id: ProjectIdSchema,
   environmentId: EnvironmentIdSchema,
   version: ObjectVersionSchema,
@@ -48,7 +67,33 @@ export const WorktreeSchema = v.strictObject({
 
 const rootLineageSchema = v.strictObject({ kind: v.literal("root") });
 const childLineageFields = { kind: v.literal("child"), parentThreadId: ThreadIdSchema };
-const childLineageSchema = v.strictObject(childLineageFields);
+const childLineageSchema = v.strictObject({
+  ...childLineageFields,
+  taskId: v.optional(
+    v.pipe(
+      ChildTaskIdSchema,
+      v.description(
+        "The delegated task this thread carries out for its parent. Sent from protocol minor 9, in the thread's own subscription and in thread page rows.",
+      ),
+    ),
+  ),
+  parentRoundId: v.optional(
+    v.pipe(
+      RoundIdSchema,
+      v.description(
+        "The round of the parent thread that delegated the task. Sent from protocol minor 9, in the thread's own subscription and in thread page rows.",
+      ),
+    ),
+  ),
+  effectiveMode: v.optional(
+    v.pipe(
+      PermissionModeSchema,
+      v.description(
+        "The permission mode the task was delegated with. No round of this thread runs above it. Sent from protocol minor 9, in the thread's own subscription and in thread page rows.",
+      ),
+    ),
+  ),
+});
 const forkLineageFields = {
   kind: v.literal("fork"),
   parentThreadId: ThreadIdSchema,
@@ -67,7 +112,6 @@ export const ThreadSchema = v.strictObject({
   requestedMode: v.optional(PermissionModeSchema),
   lifecycle: v.optional(ThreadLifecycleSchema),
   directory: v.optional(DirectoryBindingSchema),
-  /** Deletion releases the directory binding. Messages and rounds stay readable. */
   deletedAt: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
   id: ThreadIdSchema,
   projectId: ProjectIdSchema,
@@ -110,6 +154,8 @@ export const MessageSchema = v.strictObject({
   text: v.string(),
   references: v.array(MessageReferenceSchema),
   attachments: v.array(AttachmentReferenceSchema),
+  createdAt: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
+  nativeItemId: v.optional(NativeItemIdSchema),
   version: ObjectVersionSchema,
 });
 
@@ -170,12 +216,33 @@ const question = v.strictObject({
   key: v.string(),
   text: v.pipe(v.string(), v.minLength(1)),
   choices: v.array(v.string()),
+  header: v.optional(v.string()),
+  multiple: v.optional(v.boolean()),
+  options: v.optional(
+    v.array(v.strictObject({ label: v.string(), description: v.nullable(v.string()) })),
+  ),
+});
+export const ApprovalDetailSchema = v.strictObject({
+  title: v.nullable(v.string()),
+  command: v.nullable(v.string()),
+  cwd: v.nullable(v.string()),
+  paths: v.array(v.string()),
+  reason: v.nullable(v.string()),
+  plan: v.optional(
+    v.pipe(
+      v.string(),
+      v.description(
+        "The plan the executor asks to carry out, as Markdown. Present only when approving means accepting a plan.",
+      ),
+    ),
+  ),
 });
 export const TodoRequestBodySchema = v.variant("kind", [
   v.strictObject({
     kind: v.literal("approval"),
     tool: v.picklist(["command", "file", "other"]),
     requestedTool: v.optional(v.strictObject({ id: NativeItemIdSchema, target: v.string() })),
+    detail: v.optional(ApprovalDetailSchema),
     choices: v.array(
       v.strictObject({
         key: v.string(),
@@ -204,6 +271,48 @@ export const TodoRequestSchema = v.strictObject({
   version: ObjectVersionSchema,
 });
 
+export const DescendantRequestSchema = v.pipe(
+  v.strictObject({
+    ancestorThreadId: v.pipe(
+      ThreadIdSchema,
+      v.description("The subscribed thread, an ancestor of the thread that holds the request."),
+    ),
+    childTaskId: v.pipe(
+      ChildTaskIdSchema,
+      v.description(
+        "The delegated child task of the subscribed thread that the request's thread descends from, or is.",
+      ),
+    ),
+    threadId: v.pipe(
+      ThreadIdSchema,
+      v.description(
+        "The descendant thread that holds the request. todo.decide, todo.answer and todo.submitSecret address this thread.",
+      ),
+    ),
+    title: v.pipe(v.string(), v.description("The descendant thread's current title.")),
+    answerable: v.pipe(
+      v.boolean(),
+      v.description("Whether the subscriber may settle the request now."),
+    ),
+    request: TodoRequestSchema,
+    answerTarget: v.optional(
+      v.pipe(
+        v.strictObject({
+          projectId: ProjectIdSchema,
+          attemptId: AttemptIdSchema,
+          instanceId: ExecutorInstanceIdSchema,
+        }),
+        v.description(
+          "From protocol minor 11. While the request is open on a live route: the descendant thread's project, and the attempt and executor instance the request is bound to, which todo.submitSecret's target needs beyond the request itself.",
+        ),
+      ),
+    ),
+  }),
+  v.description(
+    "A request of a delegated descendant thread, sent in the subscription of an ancestor thread from protocol minor 9. An open request is shown; one that is no longer open ends its showing.",
+  ),
+);
+
 export const WorkRelationshipSchema = v.variant("kind", [
   v.strictObject({ ...childLineageFields, targetThreadId: ThreadIdSchema }),
   v.strictObject({ ...forkLineageFields, targetThreadId: ThreadIdSchema }),
@@ -213,7 +322,6 @@ export const WorkRelationshipSchema = v.variant("kind", [
     sourceSessionId: NativeSessionIdSchema,
     targetSessionId: v.nullable(NativeSessionIdSchema),
     messageIds: v.array(MessageIdSchema),
-    /** Missing coverage on an older relationship remains unknown. */
     history: v.optional(HistoryCoverageSchema),
   }),
 ]);
@@ -223,22 +331,78 @@ export type Project = v.InferOutput<typeof ProjectSchema>;
 export type Worktree = v.InferOutput<typeof WorktreeSchema>;
 export type ThreadLineage = v.InferOutput<typeof ThreadLineageSchema>;
 export type Thread = v.InferOutput<typeof ThreadSchema>;
+export function descendantRequestForProtocol(
+  request: DescendantRequest,
+  minor: number,
+): DescendantRequest {
+  if (minor >= LINK_FACTS_MINOR || request.answerTarget === undefined) return request;
+  const { answerTarget: _answerTarget, ...known } = request;
+  return known;
+}
+export function threadForProtocol(thread: Thread, minor: number): Thread {
+  const { lineage } = thread;
+  if (minor >= CHILD_CONTROL_MINOR || lineage.kind !== "child") return thread;
+  const { taskId, parentRoundId, effectiveMode, ...known } = lineage;
+  if (taskId === undefined && parentRoundId === undefined && effectiveMode === undefined)
+    return thread;
+  return { ...thread, lineage: known };
+}
 export type ThreadReference = v.InferOutput<typeof ThreadReferenceSchema>;
 export type AttachmentReference = v.InferOutput<typeof AttachmentReferenceSchema>;
 export type MessageReference = v.InferOutput<typeof MessageReferenceSchema>;
 export type Subject = v.InferOutput<typeof SubjectSchema>;
 export type Message = v.InferOutput<typeof MessageSchema>;
 export type Round = v.InferOutput<typeof RoundSchema>;
-/** Minor 1 adds attempt history and steering to thread and history reads. */
 export function roundForProtocol(round: Round, minor: number): Round {
   if (minor >= 1) return round;
   const { attempts, steering, ...legacy } = round;
   return legacy;
 }
 
+export function messageForProtocol(message: Message, minor: number): Message {
+  if (
+    minor >= TIMELINE_DETAIL_MINOR ||
+    (message.createdAt === undefined && message.nativeItemId === undefined)
+  )
+    return message;
+  const { createdAt, nativeItemId, ...legacy } = message;
+  return legacy;
+}
+
 export type CheckpointCapture = v.InferOutput<typeof CheckpointCaptureSchema>;
+export function captureForProtocol(capture: CheckpointCapture, minor: number): CheckpointCapture {
+  const { result } = capture;
+  if (minor >= CHANGE_LINES_MINOR || result.kind !== "ready") return capture;
+  const { comparison } = result;
+  if (comparison?.summary.kind !== "changed") return capture;
+  const { insertions, deletions, ...summary } = comparison.summary;
+  if (insertions === undefined && deletions === undefined) return capture;
+  return { ...capture, result: { ...result, comparison: { ...comparison, summary } } };
+}
 export type TodoRequestBody = v.InferOutput<typeof TodoRequestBodySchema>;
 export type TodoRequest = v.InferOutput<typeof TodoRequestSchema>;
+export type DescendantRequest = v.InferOutput<typeof DescendantRequestSchema>;
+export type ApprovalDetail = v.InferOutput<typeof ApprovalDetailSchema>;
+export function todoBodyForProtocol(body: TodoRequestBody, minor: number): TodoRequestBody {
+  if (minor >= TIMELINE_DETAIL_MINOR) return body;
+  if (body.kind === "approval") {
+    if (body.detail === undefined) return body;
+    const { detail, ...legacy } = body;
+    return legacy;
+  }
+  if (body.kind !== "question") return body;
+  const plain = ({ header, multiple, options, ...legacy }: (typeof body.questions)[number]) =>
+    legacy;
+  const [first, ...rest] = body.questions;
+  return { kind: "question", questions: [plain(first), ...rest.map(plain)] };
+}
+export function todoRequestForProtocol<T extends Pick<TodoRequest, "body">>(
+  todo: T,
+  minor: number,
+): T {
+  const body = todoBodyForProtocol(todo.body, minor);
+  return body === todo.body ? todo : { ...todo, body };
+}
 export type WorkRelationship = v.InferOutput<typeof WorkRelationshipSchema>;
 export type ExecutorHandoff = Extract<WorkRelationship, { kind: "providerHandoff" }>;
 
@@ -271,7 +435,9 @@ export const objectSchemas = {
   Message: MessageSchema,
   Round: RoundSchema,
   CheckpointCapture: CheckpointCaptureSchema,
+  ApprovalDetail: ApprovalDetailSchema,
   TodoRequest: TodoRequestSchema,
+  DescendantRequest: DescendantRequestSchema,
   WorkRelationship: WorkRelationshipSchema,
   ObjectKey: ObjectKeySchema,
 } as const;

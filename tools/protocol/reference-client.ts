@@ -8,7 +8,6 @@ import { validateReplayUpdate } from "@kraka/protocol";
 export function referenceCompiler(document: SchemaObject) {
   const ajv = new Ajv2020({
     strict: true,
-    // HistoryCoverage has one required prefix item followed by any number of missing sources.
     strictTuples: false,
     inlineRefs: false,
     coerceTypes: false,

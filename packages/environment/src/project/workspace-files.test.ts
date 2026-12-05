@@ -158,7 +158,6 @@ test(
         name: "project",
         kind: "directory",
       });
-      // The environment's own state never appears, and a host listing carries names and kinds only.
       expect(JSON.stringify(host)).not.toContain("state");
       expect(JSON.stringify(host)).not.toContain("secret body");
       expect(
@@ -273,7 +272,6 @@ test("traversal and links that leave the root are refused", { timeout: 30000 }, 
     writeFileSync(join(outside, "sentinel.txt"), "outside sentinel");
     mkdirSync(join(root, "inner"));
     writeFileSync(join(root, "inner", "ok.txt"), "inside");
-    // A directory junction needs no privilege on Windows and is an ordinary link elsewhere.
     symlinkSync(outside, join(root, "escape"), "junction");
     symlinkSync(join(dir, "gone"), join(root, "dangling"), "junction");
     symlinkSync(join(root, "inner"), join(root, "alias"), "junction");
@@ -299,7 +297,6 @@ test("traversal and links that leave the root are refused", { timeout: 30000 }, 
     expect(refusal(await save("missing/new.txt", "created", { kind: "absent" }))).toBe("missing");
     expect(readFileSync(join(outside, "sentinel.txt"), "utf8")).toBe("outside sentinel");
     expect(events).toEqual([]);
-    // A link that stays inside the root reads the file it names.
     expect(
       accepted(
         files.read({ actor, commandId: command(), target, path: "alias/ok.txt" }),
@@ -348,7 +345,6 @@ test("a stale digest preserves the current file", { timeout: 30000 }, () =>
       accepted(await save("draft.txt", "fourth", { kind: "absent" }), "fileWritten").write,
     ).toMatchObject({ kind: "conflict", reason: "exists" });
     expect(readFileSync(join(root, "draft.txt")).equals(Buffer.from(second))).toBe(true);
-    // Only the two saves that reached the filesystem crossed the write boundary.
     expect(events.map((event) => (event.kind === "write" ? event.bytes : null))).toEqual([
       Buffer.byteLength(first),
       Buffer.byteLength(second),
@@ -368,7 +364,6 @@ test("a stale digest preserves the current file", { timeout: 30000 }, () =>
         }),
       ),
     ).toBe("contentMismatch");
-    // The same command ID returns the first outcome and does not write twice.
     const id = command();
     const request = {
       actor,
@@ -437,7 +432,6 @@ test("the editor receives the verified path and one-based location", { timeout: 
         cwd: root,
       },
     ]);
-    // A retry of the same command reads the first result back and opens nothing.
     expect(accepted(await open("src/notes.txt", id), "editorLaunch").launch).toEqual(launch);
     expect(refusal(await open("src/missing.txt"))).toBe("missing");
     expect(refusal(await open("src"))).toBe("notFile");
@@ -513,7 +507,6 @@ test("search reports one-based positions and says when it stopped early", { time
       },
       { kind: "content", path: "zeta.txt", line: 1, column: 1, preview: "needle" },
     ]);
-    // An exhausted budget returns what was scanned with a cursor for the rest.
     const first = searchWorkspace(
       root,
       { mode: "content", query: "needle", after: null },

@@ -116,7 +116,7 @@ test("One tool request accepts one decision", async () => {
     expect(opened.body).toMatchObject({
       requestedTool: { id: opened.nativeNode, target: "sleep 31 && printf cedar" },
     });
-    expect(f.handle.sdkVersion).toBe("0.3.332");
+    expect(f.handle.sdkVersion).toBe("0.3.335");
     expect(f.handle.init).toMatchObject({
       claude_code_version: "2.1.332",
       permissionMode: "default",
@@ -247,7 +247,14 @@ test("An approved Edit changes the requested file", async () => {
       expect.objectContaining({
         kind: "toolActivity",
         phase: "ended",
-        changes: [{ path: "note.txt", change: "modified", destination: null, patch: null }],
+        changes: [
+          {
+            path: "note.txt",
+            change: "modified",
+            destination: null,
+            patch: "--- a/note.txt\n+++ b/note.txt\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+          },
+        ],
       }),
     );
   } finally {

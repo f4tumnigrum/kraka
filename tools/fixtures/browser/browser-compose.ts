@@ -22,7 +22,6 @@ export async function provisionBrowserNetwork({ stateDir, profileDir }: Options)
   const run = await mkdtemp(join(resolve(stateDir), "network-")),
     name = `kraka-${crypto.randomUUID()}`;
   const override = join(run, "compose.json");
-  // Only the caller's disposable state and browser profile are shared with the test containers.
   await writeFile(
     override,
     JSON.stringify({

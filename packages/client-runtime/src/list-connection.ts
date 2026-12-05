@@ -16,6 +16,7 @@ import {
   type ThreadPageQuery,
   type ThreadPage,
 } from "@kraka/protocol";
+import { clientVersion } from "./route-attempt";
 import { ThreadReplica } from "./thread-replica";
 import { installedList } from "./thread-list";
 import type { ThreadCache, ThreadCacheStore } from "./thread-pass";
@@ -70,7 +71,10 @@ export function listConnection(opts: {
           keyId: registration.keyId,
         };
         const envelope = {
-          protocolVersion: { major: 1, minor: 1 },
+          protocolVersion: {
+            major: 1,
+            minor: Math.min(clientVersion.minor, hello.protocolVersion.minor),
+          },
           environmentId: registration.identity.id,
           connectionId: hello.connectionId,
           challengeId: hello.challengeId,
@@ -176,7 +180,6 @@ export function listConnection(opts: {
         throw Error(receipt.kind === "rejected" ? receipt.failure.kind : "Thread page unavailable");
       return receipt.result.page;
     },
-    /** The receipt is returned whole so a caller can tell an expired continuation from a page. */
     async search(query: SearchQuery, continuation: string | null) {
       if (!replica) throw Error("List connection is unavailable");
       return replica.rpc("thread.search", { query, continuation });

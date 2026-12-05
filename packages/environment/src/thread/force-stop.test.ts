@@ -116,7 +116,6 @@ async function open() {
   );
   if (lock.kind !== "writer") throw Error("Expected writer");
   let store = openStore(lock.lease);
-  // Each time below is injected, so no two observations share a value by accident.
   const time = { wall: 100000, tick: 0 };
   let fire = () => {};
   const clock = {
@@ -151,7 +150,6 @@ async function open() {
     get store() {
       return store;
     },
-    /** Send an ordinary stop that the executor never acknowledges, then let its deadline pass. */
     timeOut(target: Seeded, id: string) {
       stops.endpoints.set(target.round.attempt.attemptId, {
         root: target.root.id,
@@ -207,7 +205,6 @@ async function open() {
       return view;
     },
     phase: (target: Seeded) => readRound(store.db, target.round.id)?.attempt.phase,
-    /** The writer exits without settling anything and a new one opens the same directory. */
     crash() {
       stops.close();
       store.db.close(true);
@@ -256,7 +253,6 @@ test(
       peerOwned.bind(peer.binding);
       forces.live.set(peer.round.attempt.attemptId, owner(peerOwned, peer, acts));
 
-      // No stop exists yet, so there is nothing to force.
       expect(s.force(forces, target, "early", "stop")).toMatchObject({
         kind: "rejected",
         failure: { kind: "invalidState" },
@@ -318,14 +314,12 @@ test(
         outcome: { kind: "releasing" },
       });
 
-      // The same key returns the first receipt. A changed payload under it is a conflict.
       s.time.tick = 21000;
       expect(s.force(forces, target, "force", "stop")).toEqual(first);
       expect(s.force(forces, target, "force", "stop", { roundId: peer.round.id })).toMatchObject({
         kind: "rejected",
         failure: { kind: "idConflict" },
       });
-      // Another command for the same target observes the reservation already in flight.
       expect(s.force(forces, target, "force-again", "stop")).toMatchObject({
         kind: "accepted",
         result: { forceCommandId: "force-again", requestedAt: 121000, dispatchedAt: 120000 },
@@ -342,7 +336,6 @@ test(
           dispatchedAt: 120000,
           outcome: { kind: "killed", exitedAt: 130000 },
         });
-      // The exit is stop evidence for the reserved attempt only.
       expect(s.phase(target)).toEqual({
         kind: "interrupted",
         root: target.root,
@@ -357,7 +350,6 @@ test(
       });
       expect(s.phase(peer)).toEqual(peer.round.attempt.phase);
       expect(peerChild.signals).toEqual([]);
-      // The finished target cannot be forced again.
       expect(s.force(forces, target, "late", "stop")).toMatchObject({
         kind: "rejected",
         failure: { kind: "invalidState" },
@@ -405,7 +397,6 @@ test(
         expect(end.kind).toBe("ok");
         s.ended(target);
       }
-      // An older record has an end time but no source for it.
       s.store.db.run(
         "UPDATE rounds SET data=json_remove(data,'$.attempt.phase.endTimeEvidence') WHERE id=?",
         [legacy.target.round.id],
@@ -476,11 +467,9 @@ test(
       s.hidden.clear();
       expect(child.signals).toEqual([]);
       expect(acts).toHaveLength(1);
-      // Neither attempt gains interruption or process-loss evidence from a shared answer.
       expect(s.phase(target)).toEqual(target.round.attempt.phase);
       expect(s.phase(peer)).toEqual(peer.round.attempt.phase);
 
-      // Once the neighbor has left, a new command takes its own claim on the now exclusive child.
       leave();
       expect(s.force(forces, target, "force-alone", "stop").kind).toBe("accepted");
       expect(child.signals).toEqual(["SIGKILL"]);
@@ -506,7 +495,6 @@ test(
         swapped = seed(s.store, "swapped", 5);
       let forces = new ForceStops(s.store, s.now, () => true);
 
-      // The child is replaced between the reservation and the conditional action.
       const reservedChild = fakeChild(4401),
         replacementChild = fakeChild(4402);
       const reserved = new OwnedChild(reservedChild, 5, s.now),
@@ -526,8 +514,6 @@ test(
       expect(reservedChild.signals).toEqual([]);
       expect(replacementChild.signals).toEqual([]);
 
-      // The writer stops after the signal left and before any exit was observed.
-      // The store opens its own service with the real liveness probe, so this PID must exist.
       const child = fakeChild(process.pid),
         owned = new OwnedChild(child, 3, s.now),
         acts: ForceReservation[] = [];
@@ -545,7 +531,6 @@ test(
       let alive = true;
       s.time.tick = 50000;
       forces = new ForceStops(s.store, s.now, () => alive);
-      // The new writer reopened the session, so the saved binding moved to the next epoch.
       const prior = savedBinding(s.store, target.round.threadId);
       expect(prior && replaceBinding(s.store, prior, { ...prior, epoch: prior.epoch + 1 })).toBe(
         true,
@@ -565,7 +550,6 @@ test(
       await settled();
       expect(later).toEqual([]);
       expect(next.signals).toEqual([]);
-      // Reopening marks both live roots as no longer observed. Neither one gains an interruption.
       const unobserved = (seen: Seeded) => ({
         kind: "unobserved" as const,
         next: "inspectRoot" as const,
@@ -578,7 +562,6 @@ test(
         timedOutAt: 130000,
       });
 
-      // The original PID is gone. That proves release, and it cannot prove this command killed it.
       alive = false;
       s.time.tick = 60000;
       expect(s.status(forces, target, "force").outcome).toEqual({

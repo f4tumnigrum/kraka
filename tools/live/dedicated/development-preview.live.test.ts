@@ -37,7 +37,6 @@ if (process.env.KRAKA_BROWSER === "chromium")
 const skipped = selected === "native" ? await nativeBrowserSkipReason() : undefined;
 if (skipped && process.env.CI === "true") throw Error(skipped);
 if (skipped) console.info(skipped);
-// The wrapper hands over its directory and cleans it. A direct run owns a fresh one.
 const wrapped = process.env.KRAKA_PREVIEW_CASE_DIR;
 const root = wrapped ?? (await mkdtemp(join(tmpdir(), "kraka-preview-live-")));
 if (!wrapped)
@@ -49,7 +48,6 @@ afterAll(async () => {
   if (!wrapped) await cleanPreviewCases(root);
 }, 60_000);
 
-/** Starting a daemon, a shell and a browser outlasts the default test deadline on every runner. */
 const caseDeadlineMs = 150_000;
 const waitMs = 30_000;
 
@@ -74,12 +72,10 @@ function pageSignal(
 ) {
   return fixture.site.until(label, (event) => event.kind === "page" && match(event), since);
 }
-/** The page's text sits at the top left, so its background is read near the opposite corner. */
 function background(png: Uint8Array) {
   const { width, height } = pngPixel(png, 0, 0);
   return pngPixel(png, width - 8, height - 8).rgb;
 }
-/** The next complete frame this subscription delivers after `after`, optionally showing a colour. */
 async function frame(
   device: PreviewDevice,
   subscriptionId: string,
@@ -116,12 +112,10 @@ async function frame(
   return update;
 }
 
-/** Goes with a navigation result that is not the expected one: what reached the listener. */
 function listenerSaw({ executor }: PreviewCase) {
   return `The raw listener had answered ${executor.rawAccepted()} requests and was holding ${executor.rawHeld()}`;
 }
 
-/** A failed page says nothing about the listener, which a new sample still finds. */
 async function expectStillListening(fixture: PreviewCase, before: PortObservation) {
   const after = observationOf(
     await fixture.executor.callTool("port.observe", { threadId: fixture.threadId }),
@@ -146,7 +140,6 @@ if (selected === "native") {
           const { executor, owner, threadId } = fixture;
           const service = fixture.service;
           if (!service) throw Error("Missing terminal service");
-          // The child has bound. Only now does the device subscribe to discovery.
           const observed = observationOf(
             await owner.request("port.observe", { threadId }),
             service.port,
@@ -198,7 +191,6 @@ if (selected === "native") {
             }),
             "actionAccepted",
           );
-          // The host reports this navigation under the ID the executor chose.
           const second = await owner.state(
             address,
             (snapshot) =>
@@ -227,7 +219,6 @@ if (selected === "native") {
             }),
             "actionAccepted",
           );
-          // The page itself reports the dimensions it now has.
           const resized = await pageSignal(
             fixture,
             "the page's 800 by 600 signal",
@@ -263,8 +254,6 @@ if (selected === "native") {
         { actors: ["executor", "owner"], page: { marker: "unused", open: false, service: false } },
         async (fixture) => {
           const { executor, owner, threadId } = fixture;
-          // The executor's own process holds a listener that reads each request, answers with
-          // bytes that are not HTTP and closes the connection.
           const before = observationOf(
             await owner.request("port.observe", { threadId }),
             executor.rawPort,
@@ -285,7 +274,6 @@ if (selected === "native") {
           const url = `http://127.0.0.1:${executor.rawPort}/`;
           const { opened, settled } = await fixture.openTab(url, executor.rawPort);
           expect(opened.navigation).toEqual({ kind: "idle" });
-          // The listener answered, and what it sent is not a web page: a network failure.
           expect(settled.navigation, listenerSaw(fixture)).toMatchObject({
             kind: "loadFailed",
             reason: "network",
@@ -323,8 +311,6 @@ if (selected === "native") {
             kind: "loadFailed",
             reason: "network",
           });
-          // Under /silent the same listener reads the request and then neither answers nor
-          // closes. Only the navigation's own deadline can end that, and the caller sets it.
           const timeoutMs = 2_000;
           expect(timeoutMs).not.toBe(PREVIEW_LIMITS.navigationTimeoutMs);
           const navigationId = v.parse(PreviewNavigationIdSchema, crypto.randomUUID());
@@ -354,13 +340,11 @@ if (selected === "native") {
             requestedUrl: silent,
           });
           expect(expired.availability).toBe("available");
-          // The request reached the listener, which is still holding it.
           await fixture.site.until(
             "the raw listener holding the page request",
             (event) => event.kind === "held" && event.attempt === executor.attemptId,
           );
           expect(executor.rawHeld()).toBe(1);
-          // The product waited out the whole deadline before it gave up.
           const loading = owner
             .states(opened.address)
             .find((snapshot) => ofThis(snapshot) && snapshot.navigation.kind === "loading");
@@ -370,7 +354,6 @@ if (selected === "native") {
             expired.navigation.sampledAt - loading.navigation.startedAt,
           ).toBeGreaterThanOrEqual(timeoutMs);
           await expectStillListening(fixture, before);
-          // The tab is usable after an expired navigation, and the next result is its own.
           const answered = executor.rawAccepted();
           const again = v.parse(PreviewNavigationIdSchema, crypto.randomUUID());
           accepted(
@@ -446,7 +429,6 @@ if (selected === "native") {
               },
             },
           });
-          // A refusal leaves the picture as it was. A new colour proves the next frame is fresh.
           const since = fixture.observations.items.length;
           service.color("rgb(0, 128, 0)");
           await pageSignal(
@@ -502,7 +484,6 @@ if (selected === "native") {
         throw error;
       });
       try {
-        // The phone reaches the environment only through the router from here on.
         await mobile("/routed");
         const route = JSON.parse(await mobile("/route"));
         expect(route[0].gateway).toBe("10.78.42.2");

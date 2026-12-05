@@ -14,13 +14,11 @@ const time = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const revision = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const observed = v.picklist(["active", "completed", "failed", "stopped"]);
 
-/** A member changes only on its own native evidence. A stop request never changes it. */
 export const WorkflowMemberSchema = v.strictObject({
   memberId: NativeRootTurnIdSchema,
   run: v.nullable(text),
   state: observed,
 });
-/** The request is recorded apart from what the executor later reports for the run. */
 export const WorkflowStopSchema = v.strictObject({
   commandId: CommandIdSchema,
   deliveryId: DeliveryIdSchema,
@@ -36,7 +34,6 @@ const activity = {
   attemptId: AttemptIdSchema,
   version: ObjectVersionSchema,
 };
-/** The native task and run identify one coordinator. Display names can repeat. */
 export const WorkflowActivitySchema = v.strictObject({
   ...activity,
   coordinatorId: NativeRootTurnIdSchema,
@@ -46,7 +43,6 @@ export const WorkflowActivitySchema = v.strictObject({
   stop: v.nullable(WorkflowStopSchema),
   members: v.array(WorkflowMemberSchema),
 });
-/** An ordinary native subtask. A workflow stop cannot address it. */
 export const NativeTaskActivitySchema = v.strictObject({
   ...activity,
   taskId: NativeRootTurnIdSchema,
@@ -59,7 +55,6 @@ export const WorkflowTargetSchema = v.strictObject({
   coordinatorId: NativeRootTurnIdSchema,
   expectedRun: text,
 });
-/** A positive wait returns at the first committed revision after the one the caller holds. */
 export const WorkflowReadSchema = v.strictObject({
   threadId: ThreadIdSchema,
   attemptId: AttemptIdSchema,

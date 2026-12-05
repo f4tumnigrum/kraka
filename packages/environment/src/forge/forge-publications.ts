@@ -19,7 +19,7 @@ import type { CheckoutLease } from "../git/branch-operations";
 import { readPublicationPreflight } from "./forge-publication-preflight";
 import { checkCommand, recordCommand, type LocalActor } from "../store/command-receipts";
 import { readThread, type EnvironmentStore } from "../store/store";
-import { readManaged, saveManaged } from "../worktree/worktree-storage";
+import { readManaged, saveManaged, touchWorktree } from "../worktree/worktree-storage";
 import {
   advancePublication,
   recoverPublication,
@@ -70,14 +70,12 @@ type Step = keyof ForgeProgress["steps"];
 type GitStep = Exclude<Step, "pullRequest">;
 type StepState = ForgeProgress["steps"][Step];
 const order = ["branch", "commit", "push", "pullRequest"] as const;
-/** Sent after the transaction that changed this step has committed. */
 export type PublicationSignal = {
   operation: CommandId;
   step: Step;
   kind: StepState["kind"];
   attemptId: AttemptId | null;
 };
-/** A worker reaches this after its Git or HTTPS call returned and before it saves the result. */
 export type PublicationHold = {
   operation: CommandId;
   attemptId: AttemptId;
@@ -110,7 +108,6 @@ function reject(
 ): CommandReceipt {
   return { kind: "rejected", commandId, failure: { kind } };
 }
-/** The preflight names its own fixed reasons. Anything else is reported without its text. */
 function preflightProblem(error: unknown) {
   return error instanceof Error && /^publication\.[A-Za-z]+$/.test(error.message)
     ? error.message
@@ -124,12 +121,10 @@ function unfinished(book: PublicationBook) {
   return !states.includes("failed") && states.some((kind) => kind !== "done" && kind !== "skipped");
 }
 
-/** Owns every publication book of this environment and the one worker that may advance each. */
 export class ForgePublications {
   clock: () => number = Date.now;
   observer: ((signal: PublicationSignal) => void) | undefined;
   hold: ((point: PublicationHold) => Promise<void>) | undefined;
-  /** Why a step stayed where it was. The reason is fixed text and never quotes Git or GitHub. */
   stalled: ((operation: CommandId, step: Step, reason: string) => void) | undefined;
   private readonly active = new Map<CommandId, Promise<void>>();
   private readonly reads = new Map<CommandId, Promise<void>>();
@@ -137,13 +132,11 @@ export class ForgePublications {
   private stopped = false;
   constructor(private readonly store: EnvironmentStore) {}
 
-  /** Keeps one timer on the earliest stored verification deadline. */
   private reschedule() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
     const due = this.stopped ? null : this.nextDue();
     if (due === null) return;
-    // setTimeout holds at most 2^31-1 ms. A longer wait is planned again when it fires.
     const wait = Math.min(Math.max(0, due - this.clock()), 2_147_483_647);
     this.timer = setTimeout(() => {
       this.timer = undefined;
@@ -154,7 +147,6 @@ export class ForgePublications {
     }, wait);
     this.timer.unref();
   }
-  /** Ends the timer and starts no new worker. The caller awaits the work still in flight. */
   stop() {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
@@ -162,7 +154,6 @@ export class ForgePublications {
     return [...this.active.values(), ...this.reads.values()];
   }
 
-  /** Freezes a new intent or returns the book already kept for this command. */
   async publish({
     actor,
     commandId,
@@ -237,7 +228,6 @@ export class ForgePublications {
         "SELECT id FROM rounds WHERE json_extract(data,'$.threadId')=? ORDER BY rowid DESC LIMIT 1",
       )
       .get(thread.id);
-    // The receipt, the frozen book and its sync position commit together.
     const receipt = recordCommand(context, method, request, target, () => {
       insertPublication(
         db,
@@ -276,7 +266,6 @@ export class ForgePublications {
         commandId,
         same.reason === "crossRepository" ? "crossRepository" : "idConflict",
       );
-    // Resending the original command is the manual check. It joins any work already in flight.
     void this.kick(commandId, true);
     return accepted(commandId, record.book.progress);
   }
@@ -286,14 +275,12 @@ export class ForgePublications {
       readsRepository(this.store.db, principal, record.projectId, record.repository)
     );
   }
-  /** The committed book. This never calls Git or GitHub. */
   read(actor: Pick<LocalActor, "id">, threadId: ThreadId, operationId: CommandId) {
     const record = readPublication(this.store.db, operationId);
     return record && record.threadId === threadId && this.visible(actor.id, record)
       ? record.book.progress
       : null;
   }
-  /** Books of one thread whose committed position lies in (after, through]. */
   changedFor(threadId: ThreadId, after: string, through: string, principal: PrincipalId) {
     return this.store.db
       .query<{ operation: string }, [string, string, string]>(
@@ -317,7 +304,6 @@ export class ForgePublications {
     );
   }
 
-  /** Authority was checked when the intent was admitted. The worker outlives the device session. */
   private actor(record: PublicationRecord): LocalActor {
     return {
       id: record.book.owner,
@@ -357,7 +343,6 @@ export class ForgePublications {
       if (!advanced) return;
     }
   }
-  /** Saves the next book over the revision it came from, with the evidence that belongs to it. */
   private save(
     record: PublicationRecord,
     book: PublicationBook,
@@ -434,11 +419,9 @@ export class ForgePublications {
       );
       if (!held) this.stalled?.(operation, step, "checkoutUnavailable");
     } catch {
-      // The step stays where its last committed transition left it.
       this.stalled?.(operation, step, "leaseFailed");
     }
   }
-  /** Fresh readings for one step, taken while the checkout lease is held. */
   private async observe(
     checkout: CheckoutLease,
     step: GitStep,
@@ -480,7 +463,6 @@ export class ForgePublications {
     });
     return done;
   }
-  /** A managed checkout stays usable only while its claim names the branch Git has checked out. */
   private async adoptBranch(checkout: CheckoutLease, request: ForgePublish) {
     const { binding } = checkout.binding;
     try {
@@ -492,9 +474,8 @@ export class ForgePublications {
       if (managed.claim.branch === branch) return;
       managed.claim = { ...managed.claim, branch };
       saveManaged(this.store.db, managed);
-    } catch {
-      // The step result below still records what Git reported.
-    }
+      touchWorktree(this.store, binding.worktreeId);
+    } catch {}
   }
   private async perform(
     checkout: CheckoutLease,
@@ -531,7 +512,6 @@ export class ForgePublications {
         ? { ...ticket, kind: "proof", proof: outcome.proof }
         : { ...ticket, kind: outcome.kind, step, reason: outcome.reason },
     );
-    // Evidence that does not match the frozen intent proves nothing either way.
     if (next.kind !== "ok" && outcome.kind === "proof")
       next = advancePublication(record.book, {
         ...ticket,
@@ -545,7 +525,6 @@ export class ForgePublications {
       next.book.progress.steps[step].kind === "done"
     );
   }
-  /** Runs only after the old writer is fenced: this process holds the writer lock and the checkout lease. */
   private async reconcileGit(record: PublicationRecord, step: GitStep) {
     const { book } = record;
     const { request, commandId } = book.progress;
@@ -667,7 +646,6 @@ export class ForgePublications {
         if (!Bun.deepEquals(prepared.book, book)) this.save(record, prepared.book, null);
         return false;
       }
-      // Only the transaction that stored this attempt as issued may send the one POST.
       const issued = this.save(record, prepared.book, attemptId, () =>
         this.store.db.run("UPDATE publication_state SET account=? WHERE operation=?", [
           driver.accountId,
@@ -731,7 +709,6 @@ export class ForgePublications {
       return false;
     });
     if (read.kind !== "completed") {
-      // Nothing could be listed, so nothing may be created.
       const blocked = prepare(
         { ...request, tip: null, scope: "open", complete: false, matches: [] },
         attempt(),
@@ -743,7 +720,6 @@ export class ForgePublications {
     if (!read.value) await this.verifyPull(commandId);
     return read.value;
   }
-  /** One read at most is in flight for a command. A manual check joins it. */
   verifyPull(operation: CommandId, manual = false) {
     const flying = this.reads.get(operation);
     if (flying || this.stopped) return flying ?? Promise.resolve();
@@ -774,7 +750,6 @@ export class ForgePublications {
     if (!schedule) return;
     const now = this.clock();
     if (manual && (schedule.paused !== null || schedule.nextCheckAt > now)) {
-      // A person asked again: clear the pause and read as soon as the account's limit allows.
       schedule = { ...schedule, paused: null, nextCheckAt: Math.min(schedule.nextCheckAt, now) };
       savePullSchedule(db, schedule);
     }
@@ -793,7 +768,6 @@ export class ForgePublications {
       return;
     }
     const before = schedule;
-    // The next deadline is durable before the one GET it pays for.
     const reserved = db.transaction(() => {
       if (!Bun.deepEquals(readPullSchedule(db, operation), before)) return false;
       savePullSchedule(db, plan.reservation);
@@ -833,12 +807,10 @@ export class ForgePublications {
     else if (read.kind !== "completed")
       this.pause(operation, { reason: read.kind }, host, accountId);
   }
-  /** Stops a verification from reading until a person checks again. */
   pauseVerification(operation: CommandId, paused: Pause) {
     const schedule = readPullSchedule(this.store.db, operation);
     if (schedule) savePullSchedule(this.store.db, { ...schedule, paused });
   }
-  /** The earliest moment any unpaused verification may read, or null when none is waiting. */
   nextDue() {
     const { db } = this.store;
     let due: number | null = null;
@@ -851,11 +823,9 @@ export class ForgePublications {
     }
     return due;
   }
-  /** Lets every stored verification plan against the clock. Each reads at most once. */
   async runDue() {
     await Promise.all(scheduledPulls(this.store.db).map((operation) => this.verifyPull(operation)));
   }
-  /** Called once this process holds the writer lock. An effect issued by the old writer is unknown until read back. */
   async recover() {
     const { db } = this.store;
     const rows = db

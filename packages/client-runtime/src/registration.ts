@@ -8,7 +8,7 @@ import type {
   RouteCatalog,
   OriginParser,
 } from "@kraka/protocol";
-import { canonicalHttpOrigin } from "@kraka/protocol";
+import { canonicalHttpOrigin, canonicalJson } from "@kraka/protocol";
 import { sameEnvironmentIdentity } from "./session";
 export type CredentialDiscovery =
   | { kind: "available"; registration: DeviceRegistration }
@@ -16,7 +16,6 @@ export type CredentialDiscovery =
   | { kind: "keyMissing" | "keyUnusable"; registration: DeviceRegistration };
 
 type Completed = Extract<DevicePairingResult, { kind: "pairing.completed" }>;
-/** Under the registrations/keys transaction, compare the row read now with the verified exchange on this connection. Keep the existing key handle. */
 export function completeLocalPairing(
   current: DeviceRegistration | null,
   sent: PendingRegistration,
@@ -40,7 +39,7 @@ export function completeLocalPairing(
     principal.deviceId !== sent.deviceId ||
     current.publicKey !== sent.publicKey ||
     deviceKey.publicKey !== sent.publicKey ||
-    current.target.projectId !== sent.target.projectId ||
+    canonicalJson(current.target) !== canonicalJson(sent.target) ||
     deviceKey.state.kind !== "usable" ||
     deviceKey.state.expiresAt <= now ||
     new Set(permissions).size !== permissions.length ||
@@ -90,7 +89,6 @@ export type OriginPinInput = {
   verifiedIdentity: EnvironmentIdentity;
   confirmed: true;
 };
-/** Evaluate against the current origin-scoped row inside the commit transaction. */
 export function planIdentityPin(
   currentOrigin: string,
   catalog: RouteCatalog,
@@ -130,6 +128,5 @@ export function planIdentityPin(
   };
 }
 export interface IdentityPinStore {
-  /** Compare and set in the selected origin's catalog transaction. Success is visible only after commit. */
   pin(input: OriginPinInput): Promise<"pinned" | "alreadyPinned" | "conflict" | "commitFailed">;
 }

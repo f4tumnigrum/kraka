@@ -1,0 +1,2894 @@
+{
+  "release": "0.173.0",
+  "sourceRevision": "fcff6f6317b59220fa4a928b10c8f75cc706960d",
+  "source": "codex-rs/app-server-protocol/schema/json",
+  "clientRequests": [
+    "account/gatewayOAuth/cancel",
+    "account/gatewayOAuth/login",
+    "account/gatewayOAuth/read",
+    "account/login/cancel",
+    "account/login/start",
+    "account/logout",
+    "account/rateLimitResetCredit/consume",
+    "account/rateLimits/read",
+    "account/read",
+    "account/securitySetup/read",
+    "account/sendAddCreditsNudgeEmail",
+    "account/usage/read",
+    "account/workspaceMessages/read",
+    "app/installed",
+    "app/list",
+    "app/read",
+    "command/exec",
+    "command/exec/resize",
+    "command/exec/terminate",
+    "command/exec/write",
+    "config/batchWrite",
+    "config/mcpServer/reload",
+    "config/read",
+    "config/value/write",
+    "configRequirements/read",
+    "experimentalFeature/enablement/set",
+    "experimentalFeature/list",
+    "externalAgentConfig/detect",
+    "externalAgentConfig/import",
+    "externalAgentConfig/import/readHistories",
+    "externalAgentConfig/import/recordHistory",
+    "feedback/save",
+    "feedback/upload",
+    "fs/copy",
+    "fs/createDirectory",
+    "fs/getMetadata",
+    "fs/readDirectory",
+    "fs/readFile",
+    "fs/remove",
+    "fs/unwatch",
+    "fs/watch",
+    "fs/writeFile",
+    "fuzzyFileSearch",
+    "hooks/list",
+    "initialize",
+    "marketplace/add",
+    "marketplace/remove",
+    "marketplace/upgrade",
+    "mcpServer/oauth/login",
+    "mcpServer/resource/read",
+    "mcpServer/tool/call",
+    "mcpServerStatus/list",
+    "model/list",
+    "modelProvider/capabilities/read",
+    "modelProvider/config/write",
+    "modelProvider/default/set",
+    "modelProvider/list",
+    "permissionProfile/list",
+    "plugin/install",
+    "plugin/installed",
+    "plugin/list",
+    "plugin/read",
+    "plugin/reconcile",
+    "plugin/share/checkout",
+    "plugin/share/delete",
+    "plugin/share/list",
+    "plugin/share/save",
+    "plugin/share/updateTargets",
+    "plugin/skill/read",
+    "plugin/uninstall",
+    "review/start",
+    "skills/config/write",
+    "skills/extraRoots/set",
+    "skills/list",
+    "thread/approveGuardianDeniedAction",
+    "thread/archive",
+    "thread/attachment/add",
+    "thread/attachment/list",
+    "thread/attachment/remove",
+    "thread/attachmentOwner/list",
+    "thread/compact/start",
+    "thread/delete",
+    "thread/fork",
+    "thread/goal/clear",
+    "thread/goal/get",
+    "thread/goal/set",
+    "thread/inject_items",
+    "thread/items/list",
+    "thread/list",
+    "thread/loaded/list",
+    "thread/metadata/update",
+    "thread/name/set",
+    "thread/read",
+    "thread/resume",
+    "thread/revert",
+    "thread/section/move",
+    "thread/shellCommand",
+    "thread/start",
+    "thread/turns/list",
+    "thread/unarchive",
+    "thread/unsubscribe",
+    "threadSection/create",
+    "threadSection/delete",
+    "threadSection/list",
+    "threadSection/update",
+    "turn/interrupt",
+    "turn/start",
+    "turn/steer",
+    "windowsSandbox/readiness",
+    "windowsSandbox/setupStart"
+  ],
+  "serverRequests": [
+    "account/chatgptAuthTokens/refresh",
+    "applyPatchApproval",
+    "attestation/generate",
+    "execCommandApproval",
+    "item/commandExecution/requestApproval",
+    "item/fileChange/requestApproval",
+    "item/permissions/requestApproval",
+    "item/tool/call",
+    "item/tool/requestUserInput",
+    "mcpServer/elicitation/request"
+  ],
+  "serverNotifications": [
+    "account/gatewayOAuth/changed",
+    "account/login/completed",
+    "account/rateLimits/updated",
+    "account/updated",
+    "app/list/updated",
+    "autoApprovalReview/strictReviewRequired",
+    "command/exec/outputDelta",
+    "configWarning",
+    "deprecationNotice",
+    "error",
+    "externalAgentConfig/import/completed",
+    "externalAgentConfig/import/progress",
+    "fs/changed",
+    "fuzzyFileSearch/sessionCompleted",
+    "fuzzyFileSearch/sessionUpdated",
+    "guardianWarning",
+    "hook/completed",
+    "hook/started",
+    "item/agentMessage/delta",
+    "item/autoApprovalReview/completed",
+    "item/autoApprovalReview/started",
+    "item/commandExecution/outputDelta",
+    "item/commandExecution/terminalInteraction",
+    "item/completed",
+    "item/fileChange/outputDelta",
+    "item/fileChange/patchUpdated",
+    "item/mcpToolCall/progress",
+    "item/plan/delta",
+    "item/reasoning/summaryPartAdded",
+    "item/reasoning/summaryTextDelta",
+    "item/reasoning/textDelta",
+    "item/started",
+    "mcpServer/event/stream/notification",
+    "mcpServer/oauthLogin/completed",
+    "mcpServer/startupStatus/updated",
+    "model/rerouted",
+    "model/safetyBuffering/updated",
+    "model/verification",
+    "modelProvider/authRecoveryCompleted",
+    "modelProvider/authRecoveryStarted",
+    "process/exited",
+    "process/outputDelta",
+    "project/changed",
+    "remoteControl/status/changed",
+    "serverRequest/resolved",
+    "skills/changed",
+    "thread/archived",
+    "thread/attachment/updated",
+    "thread/closed",
+    "thread/compacted",
+    "thread/deleted",
+    "thread/environment/connected",
+    "thread/environment/disconnected",
+    "thread/goal/cleared",
+    "thread/goal/updated",
+    "thread/name/updated",
+    "thread/prediction/updated",
+    "thread/project/updated",
+    "thread/queue/changed",
+    "thread/readState/changed",
+    "thread/realtime/closed",
+    "thread/realtime/error",
+    "thread/realtime/item/completed",
+    "thread/realtime/item/started",
+    "thread/realtime/item/transcript/delta",
+    "thread/realtime/itemAdded",
+    "thread/realtime/outputAudio/delta",
+    "thread/realtime/sdp",
+    "thread/realtime/started",
+    "thread/realtime/transcript/delta",
+    "thread/realtime/transcript/done",
+    "thread/reverted",
+    "thread/search/partial",
+    "thread/section/changed",
+    "thread/settings/updated",
+    "thread/started",
+    "thread/status/changed",
+    "thread/tokenUsage/updated",
+    "thread/unarchived",
+    "turn/completed",
+    "turn/diff/updated",
+    "turn/moderationMetadata",
+    "turn/plan/updated",
+    "turn/started",
+    "warning",
+    "windows/worldWritableWarning",
+    "windowsSandbox/setupCompleted"
+  ],
+  "definitions": {
+    "AccountLoginCompletedNotification": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": ["string", "null"]
+        },
+        "loginId": {
+          "type": ["string", "null"]
+        },
+        "onboardingEntrypoint": {
+          "oneOf": [
+            {
+              "ref": "DesktopOnboardingEntrypoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "success": {
+          "type": "boolean"
+        }
+      },
+      "required": ["success"]
+    },
+    "AccountRateLimitsUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "rateLimits": {
+          "ref": "RateLimitSnapshot"
+        }
+      },
+      "required": ["rateLimits"]
+    },
+    "AccountUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "authMode": {
+          "oneOf": [
+            {
+              "ref": "AuthMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "planType": {
+          "oneOf": [
+            {
+              "ref": "PlanType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "oneOf": [
+            {
+              "ref": "AccountUpdateReason"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "AgentMessageDeltaNotification": {
+      "type": "object",
+      "properties": {
+        "delta": {
+          "type": "string"
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["delta", "itemId", "threadId", "turnId"]
+    },
+    "AppListUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "array",
+          "items": {
+            "ref": "AppInfo"
+          }
+        }
+      },
+      "required": ["data"]
+    },
+    "ApplyPatchApprovalParams": {
+      "type": "object",
+      "properties": {
+        "callId": {
+          "type": "string"
+        },
+        "conversationId": {
+          "ref": "ThreadId"
+        },
+        "fileChanges": {
+          "type": "object"
+        },
+        "grantRoot": {
+          "type": ["string", "null"]
+        },
+        "reason": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["callId", "conversationId", "fileChanges"]
+    },
+    "AttestationGenerateParams": {
+      "type": "object"
+    },
+    "AuthRecoveryNotification": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["message", "provider", "threadId", "turnId"]
+    },
+    "ChatgptAuthTokensRefreshParams": {
+      "type": "object",
+      "properties": {
+        "previousAccountId": {
+          "type": ["string", "null"]
+        },
+        "reason": {
+          "ref": "ChatgptAuthTokensRefreshReason"
+        }
+      },
+      "required": ["reason"]
+    },
+    "CommandExecOutputDeltaNotification": {
+      "type": "object",
+      "properties": {
+        "capReached": {
+          "type": "boolean"
+        },
+        "deltaBase64": {
+          "type": "string"
+        },
+        "processId": {
+          "type": "string"
+        },
+        "stream": {
+          "ref": "CommandExecOutputStream"
+        }
+      },
+      "required": ["capReached", "deltaBase64", "processId", "stream"]
+    },
+    "CommandExecutionOutputDeltaNotification": {
+      "type": "object",
+      "properties": {
+        "delta": {
+          "type": "string"
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["delta", "itemId", "threadId", "turnId"]
+    },
+    "CommandExecutionRequestApprovalParams": {
+      "type": "object",
+      "properties": {
+        "approvalId": {
+          "type": ["string", "null"]
+        },
+        "command": {
+          "type": ["string", "null"]
+        },
+        "commandActions": {
+          "type": ["array", "null"],
+          "items": {
+            "ref": "CommandAction"
+          }
+        },
+        "cwd": {
+          "oneOf": [
+            {
+              "ref": "LegacyAppPathString"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "environmentId": {
+          "type": ["string", "null"]
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "kind": {
+          "ref": "CommandExecutionApprovalKind"
+        },
+        "networkApprovalContext": {
+          "oneOf": [
+            {
+              "ref": "NetworkApprovalContext"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proposedExecpolicyAmendment": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "string"
+          }
+        },
+        "proposedNetworkPolicyAmendments": {
+          "type": ["array", "null"],
+          "items": {
+            "ref": "NetworkPolicyAmendment"
+          }
+        },
+        "reason": {
+          "type": ["string", "null"]
+        },
+        "startedAtMs": {
+          "type": "integer"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["itemId", "startedAtMs", "threadId", "turnId"]
+    },
+    "ConfigWarningNotification": {
+      "type": "object",
+      "properties": {
+        "details": {
+          "type": ["string", "null"]
+        },
+        "path": {
+          "type": ["string", "null"]
+        },
+        "range": {
+          "oneOf": [
+            {
+              "ref": "TextRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": ["summary"]
+    },
+    "ContextCompactedNotification": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["threadId", "turnId"]
+    },
+    "DeprecationNoticeNotification": {
+      "type": "object",
+      "properties": {
+        "details": {
+          "type": ["string", "null"]
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": ["summary"]
+    },
+    "DynamicToolCallParams": {
+      "type": "object",
+      "properties": {
+        "arguments": true,
+        "callId": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": ["string", "null"]
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["arguments", "callId", "threadId", "tool", "turnId"]
+    },
+    "EnvironmentConnectionNotification": {
+      "type": "object",
+      "properties": {
+        "environmentId": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["environmentId", "threadId"]
+    },
+    "ErrorNotification": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "ref": "TurnError"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        },
+        "willRetry": {
+          "type": "boolean"
+        }
+      },
+      "required": ["error", "threadId", "turnId", "willRetry"]
+    },
+    "ExecCommandApprovalParams": {
+      "type": "object",
+      "properties": {
+        "approvalId": {
+          "type": ["string", "null"]
+        },
+        "callId": {
+          "type": "string"
+        },
+        "command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "conversationId": {
+          "ref": "ThreadId"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "parsedCmd": {
+          "type": "array",
+          "items": {
+            "ref": "ParsedCommand"
+          }
+        },
+        "reason": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["callId", "command", "conversationId", "cwd", "parsedCmd"]
+    },
+    "ExternalAgentConfigImportCompletedNotification": {
+      "type": "object",
+      "properties": {
+        "importId": {
+          "type": "string"
+        },
+        "itemTypeResults": {
+          "type": "array",
+          "items": {
+            "ref": "ExternalAgentConfigImportTypeResult"
+          }
+        }
+      },
+      "required": ["importId", "itemTypeResults"]
+    },
+    "ExternalAgentConfigImportProgressNotification": {
+      "type": "object",
+      "properties": {
+        "importId": {
+          "type": "string"
+        },
+        "itemTypeResults": {
+          "type": "array",
+          "items": {
+            "ref": "ExternalAgentConfigImportTypeResult"
+          }
+        }
+      },
+      "required": ["importId", "itemTypeResults"]
+    },
+    "FileChangeOutputDeltaNotification": {
+      "type": "object",
+      "properties": {
+        "delta": {
+          "type": "string"
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["delta", "itemId", "threadId", "turnId"]
+    },
+    "FileChangePatchUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "changes": {
+          "type": "array",
+          "items": {
+            "ref": "FileUpdateChange"
+          }
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["changes", "itemId", "threadId", "turnId"]
+    },
+    "FileChangeRequestApprovalParams": {
+      "type": "object",
+      "properties": {
+        "grantRoot": {
+          "type": ["string", "null"]
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "reason": {
+          "type": ["string", "null"]
+        },
+        "startedAtMs": {
+          "type": "integer"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["itemId", "startedAtMs", "threadId", "turnId"]
+    },
+    "FileUpdateChange": {
+      "type": "object",
+      "properties": {
+        "diff": {
+          "type": "string"
+        },
+        "kind": {
+          "ref": "PatchChangeKind"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": ["diff", "kind", "path"]
+    },
+    "FsChangedNotification": {
+      "type": "object",
+      "properties": {
+        "changedPaths": {
+          "type": "array",
+          "items": {
+            "ref": "AbsolutePathBuf"
+          }
+        },
+        "watchId": {
+          "type": "string"
+        }
+      },
+      "required": ["changedPaths", "watchId"]
+    },
+    "FuzzyFileSearchSessionCompletedNotification": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "FuzzyFileSearchSessionUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "ref": "FuzzyFileSearchResult"
+          }
+        },
+        "query": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        }
+      },
+      "required": ["files", "query", "sessionId"]
+    },
+    "GatewayOAuthChangedNotification": {
+      "type": "object",
+      "properties": {
+        "authUrl": {
+          "type": ["string", "null"]
+        },
+        "error": {
+          "type": ["string", "null"]
+        },
+        "loginId": {
+          "type": ["string", "null"]
+        },
+        "providerId": {
+          "type": "string"
+        },
+        "status": {
+          "ref": "GatewayOAuthStatus"
+        }
+      },
+      "required": ["providerId", "status"]
+    },
+    "GuardianWarningNotification": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["message", "threadId"]
+    },
+    "HookCompletedNotification": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "ref": "HookRunSummary"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["run", "threadId"]
+    },
+    "HookStartedNotification": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "ref": "HookRunSummary"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["run", "threadId"]
+    },
+    "ItemCompletedNotification": {
+      "type": "object",
+      "properties": {
+        "completedAtMs": {
+          "type": "integer"
+        },
+        "contentTokenCount": {
+          "type": ["integer", "null"]
+        },
+        "item": {
+          "ref": "ThreadItem"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["completedAtMs", "item", "threadId", "turnId"]
+    },
+    "ItemGuardianApprovalReviewCompletedNotification": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "ref": "GuardianApprovalReviewAction"
+        },
+        "completedAtMs": {
+          "type": "integer"
+        },
+        "decisionSource": {
+          "ref": "AutoReviewDecisionSource"
+        },
+        "review": {
+          "ref": "GuardianApprovalReview"
+        },
+        "reviewId": {
+          "type": "string"
+        },
+        "startedAtMs": {
+          "type": "integer"
+        },
+        "targetItemId": {
+          "type": ["string", "null"]
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "completedAtMs",
+        "decisionSource",
+        "review",
+        "reviewId",
+        "startedAtMs",
+        "threadId",
+        "turnId"
+      ]
+    },
+    "ItemGuardianApprovalReviewStartedNotification": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "ref": "GuardianApprovalReviewAction"
+        },
+        "review": {
+          "ref": "GuardianApprovalReview"
+        },
+        "reviewId": {
+          "type": "string"
+        },
+        "startedAtMs": {
+          "type": "integer"
+        },
+        "targetItemId": {
+          "type": ["string", "null"]
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["action", "review", "reviewId", "startedAtMs", "threadId", "turnId"]
+    },
+    "ItemStartedNotification": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "ref": "ThreadItem"
+        },
+        "startedAtMs": {
+          "type": "integer"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["item", "startedAtMs", "threadId", "turnId"]
+    },
+    "McpServerElicitationRequestParams": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "_meta": true,
+            "message": {
+              "type": "string"
+            },
+            "mode": {
+              "type": "string",
+              "enum": ["form"]
+            },
+            "requestedSchema": {
+              "ref": "McpElicitationSchema"
+            }
+          },
+          "required": ["message", "mode", "requestedSchema"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_meta": true,
+            "message": {
+              "type": "string"
+            },
+            "mode": {
+              "type": "string",
+              "enum": ["openai/form"]
+            },
+            "requestedSchema": true
+          },
+          "required": ["message", "mode", "requestedSchema"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_meta": true,
+            "message": {
+              "type": "string"
+            },
+            "mode": {
+              "type": "string",
+              "enum": ["openaiForm"]
+            },
+            "requestedSchema": true
+          },
+          "required": ["message", "mode", "requestedSchema"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_meta": true,
+            "elicitationId": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "mode": {
+              "type": "string",
+              "enum": ["url"]
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": ["elicitationId", "message", "mode", "url"]
+        }
+      ]
+    },
+    "McpServerEventStreamNotification": {
+      "type": "object",
+      "properties": {
+        "notification": {
+          "ref": "McpServerEventNotification"
+        },
+        "subscriptionId": {
+          "type": "string"
+        }
+      },
+      "required": ["notification", "subscriptionId"]
+    },
+    "McpServerOauthLoginCompletedNotification": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": ["string", "null"]
+        },
+        "loginId": {
+          "type": ["string", "null"]
+        },
+        "name": {
+          "type": "string"
+        },
+        "success": {
+          "type": "boolean"
+        },
+        "threadId": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["name", "success"]
+    },
+    "McpServerStatusUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "environmentId": {
+          "type": ["string", "null"]
+        },
+        "error": {
+          "type": ["string", "null"]
+        },
+        "failureReason": {
+          "oneOf": [
+            {
+              "ref": "McpServerStartupFailureReason"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "ref": "McpServerStartupState"
+        },
+        "threadId": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["name", "status"]
+    },
+    "McpToolCallProgressNotification": {
+      "type": "object",
+      "properties": {
+        "itemId": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["itemId", "message", "threadId", "turnId"]
+    },
+    "ModelReroutedNotification": {
+      "type": "object",
+      "properties": {
+        "fromModel": {
+          "type": "string"
+        },
+        "reason": {
+          "ref": "ModelRerouteReason"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "toModel": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["fromModel", "reason", "threadId", "toModel", "turnId"]
+    },
+    "ModelSafetyBufferingUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "fasterModel": {
+          "type": ["string", "null"]
+        },
+        "model": {
+          "type": "string"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "showBufferingUi": {
+          "type": "boolean"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        },
+        "useCases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["model", "reasons", "showBufferingUi", "threadId", "turnId", "useCases"]
+    },
+    "ModelVerificationNotification": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        },
+        "verifications": {
+          "type": "array",
+          "items": {
+            "ref": "ModelVerification"
+          }
+        }
+      },
+      "required": ["threadId", "turnId", "verifications"]
+    },
+    "PatchChangeKind": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["add"]
+            }
+          },
+          "required": ["type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["delete"]
+            }
+          },
+          "required": ["type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "move_path": {
+              "type": ["string", "null"]
+            },
+            "type": {
+              "type": "string",
+              "enum": ["update"]
+            }
+          },
+          "required": ["type"]
+        }
+      ]
+    },
+    "PermissionsRequestApprovalParams": {
+      "type": "object",
+      "properties": {
+        "cwd": {
+          "ref": "LegacyAppPathString"
+        },
+        "environmentId": {
+          "type": ["string", "null"]
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "permissions": {
+          "ref": "RequestPermissionProfile"
+        },
+        "reason": {
+          "type": ["string", "null"]
+        },
+        "startedAtMs": {
+          "type": "integer"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["cwd", "itemId", "permissions", "startedAtMs", "threadId", "turnId"]
+    },
+    "PlanDeltaNotification": {
+      "type": "object",
+      "properties": {
+        "delta": {
+          "type": "string"
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["delta", "itemId", "threadId", "turnId"]
+    },
+    "ProcessExitedNotification": {
+      "type": "object",
+      "properties": {
+        "exitCode": {
+          "type": "integer"
+        },
+        "outputDrainTimedOut": {
+          "type": ["boolean", "null"]
+        },
+        "processHandle": {
+          "type": "string"
+        },
+        "stderr": {
+          "type": "string"
+        },
+        "stderrCapReached": {
+          "type": "boolean"
+        },
+        "stdout": {
+          "type": "string"
+        },
+        "stdoutCapReached": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "exitCode",
+        "processHandle",
+        "stderr",
+        "stderrCapReached",
+        "stdout",
+        "stdoutCapReached"
+      ]
+    },
+    "ProcessOutputDeltaNotification": {
+      "type": "object",
+      "properties": {
+        "capReached": {
+          "type": "boolean"
+        },
+        "deltaBase64": {
+          "type": "string"
+        },
+        "processHandle": {
+          "type": "string"
+        },
+        "stream": {
+          "ref": "ProcessOutputStream"
+        }
+      },
+      "required": ["capReached", "deltaBase64", "processHandle", "stream"]
+    },
+    "ProjectChangedNotification": {
+      "type": "object",
+      "properties": {
+        "changeType": {
+          "ref": "ProjectChangeType"
+        },
+        "projectId": {
+          "type": "string"
+        }
+      },
+      "required": ["changeType", "projectId"]
+    },
+    "ReasoningSummaryPartAddedNotification": {
+      "type": "object",
+      "properties": {
+        "itemId": {
+          "type": "string"
+        },
+        "summaryIndex": {
+          "type": "integer"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["itemId", "summaryIndex", "threadId", "turnId"]
+    },
+    "ReasoningSummaryTextDeltaNotification": {
+      "type": "object",
+      "properties": {
+        "delta": {
+          "type": "string"
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "summaryIndex": {
+          "type": "integer"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["delta", "itemId", "summaryIndex", "threadId", "turnId"]
+    },
+    "ReasoningTextDeltaNotification": {
+      "type": "object",
+      "properties": {
+        "contentIndex": {
+          "type": "integer"
+        },
+        "delta": {
+          "type": "string"
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["contentIndex", "delta", "itemId", "threadId", "turnId"]
+    },
+    "RemoteControlStatusChangedNotification": {
+      "type": "object",
+      "properties": {
+        "environmentId": {
+          "type": ["string", "null"]
+        },
+        "installationId": {
+          "type": "string"
+        },
+        "serverName": {
+          "type": "string"
+        },
+        "status": {
+          "ref": "RemoteControlConnectionStatus"
+        }
+      },
+      "required": ["installationId", "serverName", "status"]
+    },
+    "ServerRequestResolvedNotification": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "ref": "RequestId"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["requestId", "threadId"]
+    },
+    "SkillsChangedNotification": {
+      "type": "object"
+    },
+    "StrictReviewRequiredNotification": {
+      "type": "object",
+      "properties": {
+        "startedAtMs": {
+          "type": "integer"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["startedAtMs", "threadId", "turnId"]
+    },
+    "TerminalInteractionNotification": {
+      "type": "object",
+      "properties": {
+        "itemId": {
+          "type": "string"
+        },
+        "processId": {
+          "type": "string"
+        },
+        "stdin": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["itemId", "processId", "stdin", "threadId", "turnId"]
+    },
+    "ThreadArchivedNotification": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["threadId"]
+    },
+    "ThreadAttachmentUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "attachmentId": {
+          "type": "string"
+        },
+        "attachmentType": {
+          "type": "string"
+        },
+        "identityKey": {
+          "type": "string"
+        },
+        "operation": {
+          "ref": "ThreadAttachmentOperation"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["attachmentId", "attachmentType", "identityKey", "operation", "threadId"]
+    },
+    "ThreadClosedNotification": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["threadId"]
+    },
+    "ThreadDeletedNotification": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["threadId"]
+    },
+    "ThreadGoalClearedNotification": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["threadId"]
+    },
+    "ThreadGoalUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "goal": {
+          "ref": "ThreadGoal"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["goal", "threadId"]
+    },
+    "ThreadItem": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "clientId": {
+              "type": ["string", "null"]
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "ref": "UserInput"
+              }
+            },
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["userMessage"]
+            }
+          },
+          "required": ["content", "id", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fragments": {
+              "type": "array",
+              "items": {
+                "ref": "HookPromptFragment"
+              }
+            },
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["hookPrompt"]
+            }
+          },
+          "required": ["fragments", "id", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "delivery": {
+              "oneOf": [
+                {
+                  "ref": "AgentMessageDelivery"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "memoryCitation": {
+              "oneOf": [
+                {
+                  "ref": "MemoryCitation"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "moderation": {
+              "oneOf": [
+                {
+                  "ref": "AgentMessageModeration"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "phase": {
+              "oneOf": [
+                {
+                  "ref": "MessagePhase"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "questions": {
+              "type": ["array", "null"],
+              "items": {
+                "ref": "AsyncUserInputQuestion"
+              }
+            },
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["agentMessage"]
+            }
+          },
+          "required": ["id", "text", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "namespace": {
+              "type": ["string", "null"]
+            },
+            "output": {
+              "ref": "FunctionCallOutputBody"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["functionCallOutput"]
+            }
+          },
+          "required": ["id", "name", "output", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["plan"]
+            }
+          },
+          "required": ["id", "text", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "content": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "id": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "enum": ["reasoning"]
+            }
+          },
+          "required": ["id", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "aggregatedOutput": {
+              "type": ["string", "null"]
+            },
+            "command": {
+              "type": "string"
+            },
+            "commandActions": {
+              "type": "array",
+              "items": {
+                "ref": "CommandAction"
+              }
+            },
+            "cwd": {
+              "ref": "LegacyAppPathString"
+            },
+            "durationMs": {
+              "type": ["integer", "null"]
+            },
+            "exitCode": {
+              "type": ["integer", "null"]
+            },
+            "id": {
+              "type": "string"
+            },
+            "pluginId": {
+              "type": ["string", "null"]
+            },
+            "processId": {
+              "type": ["string", "null"]
+            },
+            "scriptPath": {
+              "type": ["string", "null"]
+            },
+            "source": {
+              "ref": "CommandExecutionSource"
+            },
+            "status": {
+              "ref": "CommandExecutionStatus"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["commandExecution"]
+            }
+          },
+          "required": ["command", "commandActions", "cwd", "id", "status", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "changes": {
+              "type": "array",
+              "items": {
+                "ref": "FileUpdateChange"
+              }
+            },
+            "id": {
+              "type": "string"
+            },
+            "status": {
+              "ref": "PatchApplyStatus"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["fileChange"]
+            }
+          },
+          "required": ["changes", "id", "status", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "appContext": {
+              "oneOf": [
+                {
+                  "ref": "McpToolCallAppContext"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "arguments": true,
+            "durationMs": {
+              "type": ["integer", "null"]
+            },
+            "environmentId": {
+              "type": ["string", "null"]
+            },
+            "error": {
+              "oneOf": [
+                {
+                  "ref": "McpToolCallError"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "mcpAppResourceUri": {
+              "type": ["string", "null"]
+            },
+            "mcpAppUi": {
+              "oneOf": [
+                {
+                  "ref": "McpAppUi"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "pluginId": {
+              "type": ["string", "null"]
+            },
+            "readOnlyHint": {
+              "type": ["boolean", "null"]
+            },
+            "result": {
+              "oneOf": [
+                {
+                  "ref": "McpToolCallResult"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "server": {
+              "type": "string"
+            },
+            "status": {
+              "ref": "McpToolCallStatus"
+            },
+            "tool": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["mcpToolCall"]
+            }
+          },
+          "required": ["arguments", "id", "server", "status", "tool", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "arguments": true,
+            "contentItems": {
+              "type": ["array", "null"],
+              "items": {
+                "ref": "DynamicToolCallOutputContentItem"
+              }
+            },
+            "durationMs": {
+              "type": ["integer", "null"]
+            },
+            "id": {
+              "type": "string"
+            },
+            "namespace": {
+              "type": ["string", "null"]
+            },
+            "status": {
+              "ref": "DynamicToolCallStatus"
+            },
+            "success": {
+              "type": ["boolean", "null"]
+            },
+            "tool": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["dynamicToolCall"]
+            }
+          },
+          "required": ["arguments", "id", "status", "tool", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "agentsStates": {
+              "type": "object"
+            },
+            "id": {
+              "type": "string"
+            },
+            "model": {
+              "type": ["string", "null"]
+            },
+            "prompt": {
+              "type": ["string", "null"]
+            },
+            "reasoningEffort": {
+              "oneOf": [
+                {
+                  "ref": "ReasoningEffort"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "receiverThreadIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "senderThreadId": {
+              "type": "string"
+            },
+            "status": {
+              "ref": "CollabAgentToolCallStatus"
+            },
+            "tool": {
+              "ref": "CollabAgentTool"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["collabAgentToolCall"]
+            }
+          },
+          "required": [
+            "agentsStates",
+            "id",
+            "receiverThreadIds",
+            "senderThreadId",
+            "status",
+            "tool",
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "agentPath": {
+              "type": "string"
+            },
+            "agentThreadId": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "ref": "SubAgentActivityKind"
+            },
+            "model": {
+              "type": ["string", "null"]
+            },
+            "reasoningEffort": {
+              "oneOf": [
+                {
+                  "ref": "ReasoningEffort"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "type": "string",
+              "enum": ["subAgentActivity"]
+            }
+          },
+          "required": ["agentPath", "agentThreadId", "id", "kind", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "oneOf": [
+                {
+                  "ref": "WebSearchAction"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "query": {
+              "type": "string"
+            },
+            "results": {
+              "type": ["array", "null"],
+              "items": true
+            },
+            "type": {
+              "type": "string",
+              "enum": ["webSearch"]
+            }
+          },
+          "required": ["id", "query", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "path": {
+              "ref": "LegacyAppPathString"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["imageView"]
+            }
+          },
+          "required": ["id", "path", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "durationMs": {
+              "type": "integer"
+            },
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["sleep"]
+            }
+          },
+          "required": ["durationMs", "id", "type"]
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "fileId": {
+                  "type": "string"
+                }
+              },
+              "required": ["fileId"]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "type": "string"
+                }
+              },
+              "required": ["result"]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "review": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["enteredReviewMode"]
+            }
+          },
+          "required": ["id", "review", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "review": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["exitedReviewMode"]
+            }
+          },
+          "required": ["id", "review", "type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["contextCompaction"]
+            }
+          },
+          "required": ["id", "type"]
+        }
+      ]
+    },
+    "ThreadNameUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        },
+        "threadName": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["threadId"]
+    },
+    "ThreadPredictionUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "result": {
+          "ref": "ThreadPredictionResult"
+        },
+        "sourceTurnId": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["result", "sourceTurnId", "threadId"]
+    },
+    "ThreadProjectUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": ["string", "null"]
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["projectId", "threadId"]
+    },
+    "ThreadQueueChangedNotification": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["threadId"]
+    },
+    "ThreadReadStateChangedNotification": {
+      "type": "object",
+      "properties": {
+        "readState": {
+          "ref": "ThreadReadState"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["readState", "threadId"]
+    },
+    "ThreadRealtimeClosedNotification": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": ["string", "null"]
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["threadId"]
+    },
+    "ThreadRealtimeErrorNotification": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["message", "threadId"]
+    },
+    "ThreadRealtimeItemAddedNotification": {
+      "type": "object",
+      "properties": {
+        "item": true,
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["item", "threadId"]
+    },
+    "ThreadRealtimeItemCompletedNotification": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "ref": "ThreadRealtimeItem"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["item", "threadId"]
+    },
+    "ThreadRealtimeItemStartedNotification": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "ref": "ThreadRealtimeItem"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["item", "threadId"]
+    },
+    "ThreadRealtimeItemTranscriptDeltaNotification": {
+      "type": "object",
+      "properties": {
+        "delta": {
+          "type": "string"
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["delta", "itemId", "threadId"]
+    },
+    "ThreadRealtimeOutputAudioDeltaNotification": {
+      "type": "object",
+      "properties": {
+        "audio": {
+          "ref": "ThreadRealtimeAudioChunk"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["audio", "threadId"]
+    },
+    "ThreadRealtimeSdpNotification": {
+      "type": "object",
+      "properties": {
+        "sdp": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["sdp", "threadId"]
+    },
+    "ThreadRealtimeStartedNotification": {
+      "type": "object",
+      "properties": {
+        "realtimeSessionId": {
+          "type": ["string", "null"]
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "version": {
+          "ref": "RealtimeConversationVersion"
+        }
+      },
+      "required": ["threadId", "version"]
+    },
+    "ThreadRealtimeTranscriptDeltaNotification": {
+      "type": "object",
+      "properties": {
+        "delta": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["delta", "role", "threadId"]
+    },
+    "ThreadRealtimeTranscriptDoneNotification": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["role", "text", "threadId"]
+    },
+    "ThreadRevertedNotification": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["threadId"]
+    },
+    "ThreadSearchPartialNotification": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "array",
+          "items": {
+            "ref": "ThreadSearchResult"
+          }
+        },
+        "requestId": {
+          "ref": "RequestId"
+        }
+      },
+      "required": ["data", "requestId"]
+    },
+    "ThreadSectionChangedNotification": {
+      "type": "object",
+      "properties": {
+        "sectionId": {
+          "type": ["string", "null"]
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["sectionId", "threadId"]
+    },
+    "ThreadSettingsUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        },
+        "threadSettings": {
+          "ref": "ThreadSettings"
+        }
+      },
+      "required": ["threadId", "threadSettings"]
+    },
+    "ThreadStartedNotification": {
+      "type": "object",
+      "properties": {
+        "thread": {
+          "ref": "Thread"
+        }
+      },
+      "required": ["thread"]
+    },
+    "ThreadStatusChangedNotification": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "ref": "ThreadStatus"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["status", "threadId"]
+    },
+    "ThreadTokenUsage": {
+      "type": "object",
+      "properties": {
+        "last": {
+          "ref": "TokenUsageBreakdown"
+        },
+        "modelContextWindow": {
+          "type": ["integer", "null"]
+        },
+        "total": {
+          "ref": "TokenUsageBreakdown"
+        }
+      },
+      "required": ["last", "total"]
+    },
+    "ThreadTokenUsageUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        },
+        "tokenUsage": {
+          "ref": "ThreadTokenUsage"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["threadId", "tokenUsage", "turnId"]
+    },
+    "ThreadUnarchivedNotification": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": ["threadId"]
+    },
+    "TokenUsageBreakdown": {
+      "type": "object",
+      "properties": {
+        "cachedInputTokens": {
+          "type": "integer"
+        },
+        "cacheWriteInputTokens": {
+          "type": "integer"
+        },
+        "inputTokens": {
+          "type": "integer"
+        },
+        "outputTokens": {
+          "type": "integer"
+        },
+        "reasoningOutputTokens": {
+          "type": "integer"
+        },
+        "totalTokens": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cachedInputTokens",
+        "inputTokens",
+        "outputTokens",
+        "reasoningOutputTokens",
+        "totalTokens"
+      ]
+    },
+    "ToolRequestUserInputOption": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": ["description", "label"]
+    },
+    "ToolRequestUserInputParams": {
+      "type": "object",
+      "properties": {
+        "autoResolutionMs": {
+          "type": ["integer", "null"]
+        },
+        "isBlocking": {
+          "type": "boolean"
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "ref": "ToolRequestUserInputQuestion"
+          }
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["isBlocking", "itemId", "questions", "threadId", "turnId"]
+    },
+    "ToolRequestUserInputQuestion": {
+      "type": "object",
+      "properties": {
+        "header": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "isOther": {
+          "type": "boolean"
+        },
+        "isSecret": {
+          "type": "boolean"
+        },
+        "options": {
+          "type": ["array", "null"],
+          "items": {
+            "ref": "ToolRequestUserInputOption"
+          }
+        },
+        "question": {
+          "type": "string"
+        }
+      },
+      "required": ["header", "id", "question"]
+    },
+    "Turn": {
+      "type": "object",
+      "properties": {
+        "completedAt": {
+          "type": ["integer", "null"]
+        },
+        "durationMs": {
+          "type": ["integer", "null"]
+        },
+        "error": {
+          "oneOf": [
+            {
+              "ref": "TurnError"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "ref": "ThreadItem"
+          }
+        },
+        "itemsView": {
+          "ref": "TurnItemsView"
+        },
+        "rootTurnId": {
+          "type": ["string", "null"]
+        },
+        "startedAt": {
+          "type": ["integer", "null"]
+        },
+        "status": {
+          "ref": "TurnStatus"
+        }
+      },
+      "required": ["id", "items", "status"]
+    },
+    "TurnCompletedNotification": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        },
+        "turn": {
+          "ref": "Turn"
+        }
+      },
+      "required": ["threadId", "turn"]
+    },
+    "TurnDiffUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "diff": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["diff", "threadId", "turnId"]
+    },
+    "TurnError": {
+      "type": "object",
+      "properties": {
+        "additionalDetails": {
+          "type": ["string", "null"]
+        },
+        "codexErrorInfo": {
+          "oneOf": [
+            {
+              "ref": "CodexErrorInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "misalignment": {
+          "oneOf": [
+            {
+              "ref": "MisalignmentErrorDetails"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["message"]
+    },
+    "TurnModerationMetadataNotification": {
+      "type": "object",
+      "properties": {
+        "metadata": true,
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["metadata", "threadId", "turnId"]
+    },
+    "TurnPlanStep": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "ref": "TurnPlanStepStatus"
+        },
+        "step": {
+          "type": "string"
+        }
+      },
+      "required": ["status", "step"]
+    },
+    "TurnPlanStepStatus": {
+      "type": "string",
+      "enum": ["pending", "inProgress", "completed"]
+    },
+    "TurnPlanUpdatedNotification": {
+      "type": "object",
+      "properties": {
+        "explanation": {
+          "type": ["string", "null"]
+        },
+        "plan": {
+          "type": "array",
+          "items": {
+            "ref": "TurnPlanStep"
+          }
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "required": ["plan", "threadId", "turnId"]
+    },
+    "TurnStartedNotification": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        },
+        "turn": {
+          "ref": "Turn"
+        }
+      },
+      "required": ["threadId", "turn"]
+    },
+    "TurnStatus": {
+      "type": "string",
+      "enum": ["completed", "interrupted", "failed", "inProgress"]
+    },
+    "WarningNotification": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["message"]
+    },
+    "WebSearchAction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "queries": {
+              "type": ["array", "null"],
+              "items": {
+                "type": "string"
+              }
+            },
+            "query": {
+              "type": ["string", "null"]
+            },
+            "type": {
+              "type": "string",
+              "enum": ["search"]
+            }
+          },
+          "required": ["type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["openPage"]
+            },
+            "url": {
+              "type": ["string", "null"]
+            }
+          },
+          "required": ["type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "pattern": {
+              "type": ["string", "null"]
+            },
+            "type": {
+              "type": "string",
+              "enum": ["findInPage"]
+            },
+            "url": {
+              "type": ["string", "null"]
+            }
+          },
+          "required": ["type"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["other"]
+            }
+          },
+          "required": ["type"]
+        }
+      ]
+    },
+    "WindowsSandboxSetupCompletedNotification": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": ["string", "null"]
+        },
+        "mode": {
+          "ref": "WindowsSandboxSetupMode"
+        },
+        "success": {
+          "type": "boolean"
+        }
+      },
+      "required": ["mode", "success"]
+    },
+    "WindowsWorldWritableWarningNotification": {
+      "type": "object",
+      "properties": {
+        "extraCount": {
+          "type": "integer"
+        },
+        "failedScan": {
+          "type": "boolean"
+        },
+        "samplePaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["extraCount", "failedScan", "samplePaths"]
+    }
+  },
+  "model": {
+    "type": "object",
+    "properties": {
+      "additionalSpeedTiers": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "availabilityNux": {
+        "oneOf": [
+          {
+            "ref": "ModelAvailabilityNux"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "availableAccessPrograms": {
+        "oneOf": [
+          {
+            "ref": "ModelAccessPrograms"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "defaultReasoningEffort": {
+        "ref": "ReasoningEffort"
+      },
+      "defaultServiceTier": {
+        "type": ["string", "null"]
+      },
+      "description": {
+        "type": "string"
+      },
+      "displayName": {
+        "type": "string"
+      },
+      "hidden": {
+        "type": "boolean"
+      },
+      "id": {
+        "type": "string"
+      },
+      "inputModalities": {
+        "type": "array",
+        "items": {
+          "ref": "InputModality"
+        }
+      },
+      "isDefault": {
+        "type": "boolean"
+      },
+      "model": {
+        "type": "string"
+      },
+      "modelSpecialty": {
+        "type": ["string", "null"]
+      },
+      "multiAgentVersion": {
+        "oneOf": [
+          {
+            "ref": "MultiAgentVersion"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "serviceTiers": {
+        "type": "array",
+        "items": {
+          "ref": "ModelServiceTier"
+        }
+      },
+      "supportedReasoningEfforts": {
+        "type": "array",
+        "items": {
+          "ref": "ReasoningEffortOption"
+        }
+      },
+      "supportsPersonality": {
+        "type": "boolean"
+      },
+      "upgrade": {
+        "type": ["string", "null"]
+      },
+      "upgradeInfo": {
+        "oneOf": [
+          {
+            "ref": "ModelUpgradeInfo"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "defaultReasoningEffort",
+      "description",
+      "displayName",
+      "hidden",
+      "id",
+      "isDefault",
+      "model",
+      "supportedReasoningEfforts"
+    ]
+  },
+  "config": {
+    "model_auto_compact_token_limit": {
+      "type": ["integer", "null"]
+    },
+    "model_auto_compact_token_limit_scope": {
+      "oneOf": [
+        {
+          "ref": "AutoCompactTokenLimitScope"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "model_context_window": {
+      "type": ["integer", "null"]
+    }
+  }
+}

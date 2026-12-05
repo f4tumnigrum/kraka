@@ -50,7 +50,6 @@ test(
     withSessionDaemon(async (f) => {
       const projectId = readThread(f.store.db, tid)?.projectId;
       if (!projectId) throw Error("Missing fixture project");
-      // Nothing on this connection has asked about the project yet.
       const receipt = await f.client.rpc("project.repositorySource", { projectId });
       expect(accepted(receipt, "repositorySource").source).toMatchObject({ projectId });
       expect(

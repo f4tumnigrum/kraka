@@ -11,14 +11,21 @@ import {
   keyString,
   WorkRelationshipSchema,
   HistoryCoverageSchema,
+  ControlMessageSchema,
+  SubscriptionPageSchema,
+  type SyncCursor,
 } from "@kraka/protocol";
 import { fixtureSession } from "../../../tools/fixtures/shared/flow-session";
 import { ThreadInstallation } from "../src/thread-installation";
 import {
+  childOverviewsOf,
+  descendantRequestsOf,
   emptyThreadCache,
   installHistoryPage,
+  installThreadPass,
   relationshipCoverage,
   scopeKey,
+  threadContextOf,
   type ThreadCacheStore,
 } from "../src/thread-pass";
 
@@ -311,4 +318,215 @@ test("a late history page cannot replace a newer timeline version or merge a reu
     f.read().rows[keyString({ objectType: "timelineItem", threadId: otherThreadId, id: itemId })]
       ?.row,
   ).toEqual(otherSource);
+});
+
+test("child overviews and descendant requests follow their versions and start over on a replacing pass", async () => {
+  const f = fixture();
+  const overview = (taskId: string, version: string, createdPosition: string, title = taskId) => ({
+    kind: "child.overview",
+    overview: {
+      taskId,
+      parentThreadId: "t",
+      parentRoundId: "round",
+      childThreadId: `thread-${taskId}`,
+      title,
+      instruction: "Do the work",
+      state: { kind: "working" },
+      activity: { kind: "working", roundId: "child-round" },
+      instanceId: "codex",
+      model: { id: "model", options: {} },
+      effectiveMode: "edits",
+      checkout: "shared",
+      startedAt: 1,
+      endedAt: null,
+      deletedAt: null,
+      createdPosition,
+      version,
+    },
+  });
+  const held = (id: string, version: string, open: boolean, title = "Child", owner = "t") => ({
+    kind: "descendant.request",
+    request: {
+      ancestorThreadId: owner,
+      childTaskId: "a",
+      threadId: "thread-a",
+      title,
+      answerable: true,
+      request: {
+        id,
+        threadId: "thread-a",
+        roundId: "child-round",
+        body: { kind: "secret", slot: "token" },
+        state: open
+          ? {
+              kind: "open",
+              route: {
+                kind: "live",
+                subject: "secret",
+                sessionId: "native",
+                requestId: `native-${id}`,
+                fallback: { kind: "expire" },
+              },
+            }
+          : { kind: "expired", reason: "settled" },
+        version,
+      },
+    },
+  });
+  const install = (
+    base: SyncCursor | null,
+    through: string,
+    merge: boolean,
+    changes: unknown[],
+  ) => {
+    const cursor = head(through);
+    const begin = v.parse(ControlMessageSchema, {
+      kind: "subscription.begin",
+      subscriptionId: "s",
+      passId: `pass-${through}-${merge}`,
+      base: merge ? base : null,
+      through: cursor,
+      mode: merge ? "merge" : "replace",
+    });
+    if (begin.kind !== "subscription.begin") throw Error("Expected begin");
+    const page = v.parse(SubscriptionPageSchema, {
+      kind: "subscription.page",
+      subscriptionId: "s",
+      passId: begin.passId,
+      through: cursor,
+      pageNumber: 0,
+      pageCount: 1,
+      changes,
+    });
+    return installThreadPass(f.store, base, { begin, recheck: new Set(), pages: [page] });
+  };
+  const titles = () => childOverviewsOf(f.read(), "studio", "t").map((item) => item.title);
+  const requests = () =>
+    descendantRequestsOf(f.read(), "studio", "t").map((item) => [
+      item.request.id,
+      item.request.version,
+      item.title,
+    ]);
+
+  expect(
+    await install(null, "5", false, [
+      thread("zero"),
+      { kind: "window.enter", key },
+      overview("b", "5", "4"),
+      overview("a", "3", "2"),
+      held("one", "1", true),
+      held("two", "1", true),
+    ]),
+  ).toBe("installed");
+  expect(titles()).toEqual(["a", "b"]);
+  expect(requests()).toEqual([
+    ["one", "1", "Child"],
+    ["two", "1", "Child"],
+  ]);
+  expect(childOverviewsOf(f.read(), "studio", "other")).toEqual([]);
+  expect(childOverviewsOf(f.read(), "elsewhere", "t")).toEqual([]);
+  expect(descendantRequestsOf(f.read(), "studio", "t-child")).toEqual([]);
+
+  expect(
+    await install(head("5"), "8", true, [
+      overview("a", "7", "2", "renamed"),
+      overview("b", "4", "4", "stale"),
+      overview("c", "8", "6"),
+      held("one", "2", false),
+      held("two", "1", true, "Renamed child"),
+      held("three", "1", false),
+    ]),
+  ).toBe("installed");
+  expect(titles()).toEqual(["renamed", "b", "c"]);
+  expect(requests()).toEqual([["two", "1", "Renamed child"]]);
+
+  let refused: unknown = null;
+  await install(head("8"), "9", true, [held("four", "1", true, "Child", "another")]).catch(
+    (error) => {
+      refused = error;
+    },
+  );
+  expect(String(refused)).toContain("Descendant request outside ancestor");
+  expect(requests()).toEqual([["two", "1", "Renamed child"]]);
+
+  expect(
+    await install(head("8"), "9", false, [
+      thread("zero"),
+      { kind: "window.enter", key },
+      overview("c", "8", "6"),
+    ]),
+  ).toBe("installed");
+  expect(titles()).toEqual(["c"]);
+  expect(requests()).toEqual([]);
+});
+
+test("a thread's context state follows its version and starts over on a replacing pass", async () => {
+  const f = fixture();
+  const context = (version: string, usedTokens: number | null, owner = "t") => ({
+    kind: "thread.context",
+    context: {
+      threadId: owner,
+      instanceId: "claude",
+      model: "claude-sonnet-4-6",
+      usedTokens,
+      windowTokens: 200000,
+      windowSource: "reported",
+      autoCompactAt: null,
+      observedAt: 10,
+      version,
+    },
+  });
+  const install = (
+    base: SyncCursor | null,
+    through: string,
+    merge: boolean,
+    changes: unknown[],
+  ) => {
+    const cursor = head(through);
+    const begin = v.parse(ControlMessageSchema, {
+      kind: "subscription.begin",
+      subscriptionId: "s",
+      passId: `pass-${through}-${merge}`,
+      base: merge ? base : null,
+      through: cursor,
+      mode: merge ? "merge" : "replace",
+    });
+    if (begin.kind !== "subscription.begin") throw Error("Expected begin");
+    const page = v.parse(SubscriptionPageSchema, {
+      kind: "subscription.page",
+      subscriptionId: "s",
+      passId: begin.passId,
+      through: cursor,
+      pageNumber: 0,
+      pageCount: 1,
+      changes,
+    });
+    return installThreadPass(f.store, base, { begin, recheck: new Set(), pages: [page] });
+  };
+  const used = () => threadContextOf(f.read(), "studio", "t")?.usedTokens;
+  const opening = [thread("zero"), { kind: "window.enter", key }];
+
+  expect(threadContextOf(f.read(), "studio", "t")).toBeNull();
+  expect(await install(null, "5", false, [...opening, context("2", 1200)])).toBe("installed");
+  expect(used()).toBe(1200);
+  expect(threadContextOf(f.read(), "studio", "other")).toBeNull();
+  expect(threadContextOf(f.read(), "elsewhere", "t")).toBeNull();
+
+  expect(await install(head("5"), "6", true, [context("3", 4800), context("1", 7)])).toBe(
+    "installed",
+  );
+  expect(used()).toBe(4800);
+  expect(await install(head("6"), "7", true, [context("4", null)])).toBe("installed");
+  expect(used()).toBeNull();
+  expect(threadContextOf(f.read(), "studio", "t")?.version).toBe(v.parse(ObjectVersionSchema, "4"));
+
+  let refused: unknown = null;
+  await install(head("7"), "8", true, [context("5", 1, "another")]).catch((error) => {
+    refused = error;
+  });
+  expect(String(refused)).toContain("Context state outside thread");
+  expect(threadContextOf(f.read(), "studio", "t")?.version).toBe(v.parse(ObjectVersionSchema, "4"));
+
+  expect(await install(head("7"), "8", false, opening)).toBe("installed");
+  expect(threadContextOf(f.read(), "studio", "t")).toBeNull();
 });

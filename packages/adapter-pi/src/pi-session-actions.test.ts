@@ -50,7 +50,6 @@ function ok<T>(result: AdapterCallResult<T>) {
   if (result.kind !== "ok") throw Error(JSON.stringify(result));
   return result.value;
 }
-/** Reads this handle's events up to the first one of a kind. */
 async function until<K extends AdapterEventPayload["kind"]>(opened: Opened, kind: K) {
   for (;;) {
     const event = await opened.events.next();
@@ -156,7 +155,6 @@ test("A side branch cannot become the rewind target.", async () => {
     expect(select("u2", "through", "u3")).toMatchObject({ kind: "fork", entryId: "u3" });
     expect(select("u2", "through")).toMatchObject({ kind: "fork", entryId: "u3", parentId: "a2" });
     expect(select("u3", "through", null)).toMatchObject({ kind: "clone", leafId: "a3" });
-    // x1 was appended after u2, but it is not an ancestor of the selected leaf.
     expect(select("x1", "before")).toMatchObject({ kind: "unsupported" });
     expect(select("u2", "through", "x1")).toMatchObject({ kind: "unsupported" });
     expect(select("a2", "before")).toMatchObject({ kind: "unsupported" });
@@ -168,7 +166,6 @@ test("A side branch cannot become the rewind target.", async () => {
       ["u1", "a1", "u2", "a2", "u3", "a3"].map((id) => ({ id })),
     );
     const rewinding = rewind(f, h, ["u1", "u2", "u3"]);
-    // The fork names the first removed user entry on the selected leaf.
     expect(await f.wait("forkRead", 1)).toMatchObject({
       entry: "u2",
       leaf: "a3",
@@ -184,16 +181,13 @@ test("A side branch cannot become the rewind target.", async () => {
       action: "rollback",
       result: "completed",
     });
-    // The handle that branched no longer speaks for the source session.
     expect(await h.prompt("turn late")).toMatchObject({ kind: "rejected", reason: "invalidState" });
     await f.adapter.close(h.session, "finished");
-    // The substitute kept the original file and both of its branches.
     expect(readFileSync(source.file, "utf8")).toBe(before);
     const forked = await f.open(done.nativeSessionId);
     expect((await history(f, forked)).rows).toMatchObject([{ id: "u1" }, { id: "a1" }]);
     await f.adapter.close(forked.session, "finished");
 
-    // An entry of the side branch is refused before any native write.
     const again = await f.open(v.parse(NativeSessionIdSchema, source.file));
     expect(await rewind(f, again, ["u1", "x1", "u3"])).toEqual({
       kind: "rewind",
@@ -218,8 +212,8 @@ test("A compact event and response describe one summary.", async () => {
     summary: "The ribbon color is jade.",
     firstKeptEntryId: "face0001",
   };
+  const sized = { ...jade, beforeTokens: 9600, afterTokens: 3850 };
   try {
-    // The manual end event first, then the reply.
     const first = await f.open();
     await turn(first, "turn The ribbon is jade.");
     const one = delivery();
@@ -239,21 +233,18 @@ test("A compact event and response describe one summary.", async () => {
     ]);
     expect(await drain(f, first)).not.toContain("contextOperation");
 
-    // The reply first, then the event. The event adds no second summary.
     const second = await f.open();
     const two = delivery();
     const replyFirst = compact(f, second, two);
     await Promise.all([f.wait("compactEvent", 2), f.wait("compactReply", 2)]);
     f.release("compactReply");
-    expect((await replyFirst).result).toMatchObject({ deliveryId: two, state: jade });
+    expect((await replyFirst).result).toMatchObject({ deliveryId: two, state: sized });
     f.release("compactEvent");
     await f.wait("compactEventWritten", 2);
-    // A later reply on the same pipe proves the event frames were read.
     expect((await history(f, second)).rows).toMatchObject([{ type: "compaction" }]);
     expect(await drain(f, second)).not.toContain("contextOperation");
     expect((await frames(f, "compact")).at(-1)).not.toHaveProperty("customInstructions");
 
-    // An automatic compaction ends while the manual reply is lost. It cannot claim the delivery.
     const third = await f.open();
     const three = delivery();
     const contested = compact(f, third, three);
@@ -268,8 +259,17 @@ test("A compact event and response describe one summary.", async () => {
     expect(await drain(f, third)).not.toContain("contextOperation");
     expect(await frames(f, "compact")).toHaveLength(3);
 
-    // The pure join: either order gives the same summary, and a stored entry alone proves nothing.
     const result = { summary: "The ribbon color is jade.", firstKeptEntryId: "face0001" };
+    const measured = { ...result, tokensBefore: 9600, estimatedTokensAfter: 3850 };
+    expect(joinPiCompaction({ reply: measured, event: null, stored: null }, 5)).toMatchObject(
+      sized,
+    );
+    expect(joinPiCompaction({ reply: result, event: measured, stored: [result] }, 5)).toMatchObject(
+      sized,
+    );
+    const unsized = joinPiCompaction({ reply: result, event: null, stored: null }, 5);
+    expect(unsized).not.toHaveProperty("beforeTokens");
+    expect(unsized).not.toHaveProperty("afterTokens");
     const automatic = { summary: "An automatic summary.", firstKeptEntryId: "auto0001" };
     expect(joinPiCompaction({ reply: result, event: null, stored: null }, 5)).toMatchObject(jade);
     expect(joinPiCompaction({ reply: null, event: result, stored: null }, 5)).toBeNull();
@@ -306,11 +306,9 @@ test("A cancelled reset keeps the current native session.", async () => {
       threadId: thread,
       state: { kind: "failed", reason: "cancelled" },
     });
-    // The same handle still reads the same conversation.
     expect((await history(f, h)).rows).toMatchObject([{ role: "user" }, { role: "assistant" }]);
     expect((await f.rows()).filter((row) => row.event === "sessionSwitched")).toEqual([]);
 
-    // An uncancelled reset is proved on the same child: another ID and no messages.
     const fresh = clear(f, h);
     await f.wait("newSession", 1, f.signals.items.length);
     f.release("newSession");
@@ -323,7 +321,6 @@ test("A cancelled reset keeps the current native session.", async () => {
     const emptied = await f.open(proved.state.nativeSessionId);
     expect((await history(f, emptied)).rows).toEqual([]);
 
-    // The conditional swap fails when the thread's binding moved. Nothing fresh is recorded.
     await withTransitionStore(async (store) => {
       const bindings = new SessionBindings(store, "alpha-context");
       const next = {
@@ -356,7 +353,6 @@ test("Late evidence settles only the original operation.", async () => {
     if (next.kind !== "ok") throw Error(JSON.stringify(next));
     return next.value;
   }
-  /** The rejected updates leave the terminal record as it was. */
   function settled(terminal: ContextOperation, conflicting: ContextOperationObservation[]) {
     expect(String(terminal.version)).toBe("3");
     for (const observation of conflicting)
@@ -381,7 +377,6 @@ test("Late evidence settles only the original operation.", async () => {
     commandTimeout: 1500,
   });
   try {
-    // Compact: the reply is late, so the first answer is unknown.
     const h = await f.open();
     await turn(h, "turn The ribbon is jade.");
     const one = delivery();
@@ -391,7 +386,6 @@ test("Late evidence settles only the original operation.", async () => {
     operation = merge(operation, first);
     expect(operation).toMatchObject({ version: "2", state: { kind: "unknown" } });
     expect(await frames(f, "compact")).toHaveLength(1);
-    // The reply arrives twice. The stored summary entry proves it and the handle reports it once.
     f.release("compactReply", { times: 2 });
     const late = await until(h, "contextOperation");
     const completed = merge(operation, late.result);
@@ -426,10 +420,8 @@ test("Late evidence settles only the original operation.", async () => {
     expect(
       (await history(f, h)).rows.filter((row) => JSON.stringify(row).includes("compaction")),
     ).toHaveLength(1);
-    // Nothing was sent a second time.
     expect(await frames(f, "compact")).toHaveLength(1);
 
-    // Clear: the reset is still pending at the deadline, then succeeds.
     const two = delivery();
     let reset = accepted("clear", two);
     const pending = (await clear(f, h, two)).result;
@@ -470,7 +462,6 @@ test("Late evidence settles only the original operation.", async () => {
     expect(await frames(f, "new_session")).toHaveLength(1);
     await f.adapter.close(h.session, "finished");
 
-    // Clear: the late reply is a confirmed cancellation.
     const other = await f.open();
     await turn(other, "turn Another answer.");
     const three = delivery();
@@ -518,7 +509,6 @@ test("All 46 rows are published, and a narrowed binary withdraws the ones it can
     expect(Object.keys(matrix).sort()).toEqual([...CAPABILITY_IDS].sort());
     for (const id of CAPABILITY_IDS) {
       const row = matrix[id];
-      // A substitute says what is lost and an unavailable row says why, in its own words.
       if (row.kind !== "native") expect(row.reason.length).toBeGreaterThan(40);
     }
     const kinds = (kind: string) => CAPABILITY_IDS.filter((id) => matrix[id].kind === kind);
@@ -550,7 +540,6 @@ test("All 46 rows are published, and a narrowed binary withdraws the ones it can
       restartCurrent: { support: { kind: "unsupported" } },
     });
 
-    // The account is checked again on each call, in this instance's own account directory.
     expect(
       ok(
         await f.adapter.invoke(f.instance, f.permit("checkAuthentication"), {
@@ -582,7 +571,6 @@ test("All 46 rows are published, and a narrowed binary withdraws the ones it can
       forkAtRound: { kind: "native" },
     });
     expect(() => narrowed.permit("provideTools")).toThrow();
-    // The basic turn and its recorded history are unaffected.
     const h = await narrowed.open();
     expect(await turn(h, "turn Still here.")).toMatchObject({ outcome: { reason: "completed" } });
     expect((await history(narrowed, h)).rows).toMatchObject([
@@ -607,15 +595,15 @@ test("The model and its thinking level are read back, also when only one of them
   try {
     const reasoner = "other-provider/sample-reasoner";
     expect(f.probe.models?.models).toMatchObject([
-      { id: "sample-provider/sample-chat", options: {} },
+      { id: "sample-provider/sample-chat", options: {}, contextWindowTokens: 64000 },
       { id: reasoner, options: { thinkingLevel: { kind: "enum" } } },
     ]);
+    expect(f.probe.models?.models[1]).not.toHaveProperty("contextWindowTokens");
     const h = await f.open();
     expect(ok(await change(h, reasoner, { thinkingLevel: "high" }))).toEqual({
       kind: "service",
       result: { model: { id: reasoner, options: { thinkingLevel: "high" } }, effectiveAt: "now" },
     });
-    // The levels of the selected model are read before one is set.
     const sent = (await f.rows()).flatMap((row) => {
       const read = v.safeParse(v.object({ frame: v.looseObject({ type: v.string() }) }), row);
       return read.success ? [read.output.frame] : [];
@@ -626,7 +614,6 @@ test("The model and its thinking level are read back, also when only one of them
       { type: "set_thinking_level", level: "high" },
       { type: "get_state" },
     ]);
-    // A level this model does not offer is not sent. Both actual values come back.
     const options = await f.adapter.invoke(h.session, f.permit("setModelOptions"), {
       kind: "service",
       capability: "setModelOptions",
@@ -648,7 +635,6 @@ test("The model and its thinking level are read back, also when only one of them
       ok(await change(h, "missing/model", {}).then((r) => ({ kind: "ok", value: r }) as const)),
     ).toMatchObject({ kind: "rejected", reason: "notFound" });
 
-    // A request in flight keeps its model. The change applies from the next turn.
     ok(await h.prompt("hold Sent before the change."));
     await f.wait("turnHeld", 1);
     expect(ok(await change(h, "sample-provider/sample-chat", {}))).toMatchObject({
@@ -657,7 +643,6 @@ test("The model and its thinking level are read back, also when only one of them
     f.release("turnHeld");
     expect(await until(h, "usageUpdated")).toMatchObject({ model: reasoner, scope: "step" });
     await until(h, "roundEnded");
-    // The model succeeds and the level fails: partial, with what Pi now holds.
     expect(ok(await change(h, reasoner, { thinkingLevel: "medium" }))).toMatchObject({
       result: {
         model: { id: reasoner, options: { thinkingLevel: "off" } },
@@ -670,8 +655,6 @@ test("The model and its thinking level are read back, also when only one of them
     });
     await f.adapter.close(h.session, "finished");
 
-    // A reopened file keeps the model it recorded. Opening it for another selection writes
-    // nothing: the selection is applied with the first prompt of that open.
     const before = (await frames(f, "set_model")).length;
     const switched = await f.open(h.session.nativeSessionId);
     expect(switched.session.handle.model).toBe(reasoner);
@@ -684,7 +667,6 @@ test("The model and its thinking level are read back, also when only one of them
     expect(await frames(f, "set_model")).toHaveLength(before + 1);
     await until(switched, "roundEnded");
     await f.adapter.close(switched.session, "finished");
-    // A level the model does not offer stops the round before anything is prompted.
     const prompts = (await frames(f, "prompt")).length;
     const refused = await f.open(h.session.nativeSessionId, {
       id: reasoner,
@@ -727,7 +709,6 @@ test("Images, files, steering and a follow-up reach Pi with their carriers.", as
       references: [],
     });
     const h = await f.open();
-    // Changed bytes are refused before anything is written to Pi.
     const tampered = { ...file, digest: "0".repeat(64) };
     expect(
       await f.adapter.invoke(h.session, f.permit("submitFileInput"), {
@@ -751,7 +732,6 @@ test("Images, files, steering and a follow-up reach Pi with their carriers.", as
         carriers: [image, file],
       }),
     );
-    // The image travels as bytes. The file is named by the path this machine can read.
     expect(await frames(f, "prompt")).toMatchObject([
       {
         message: `hold read these\n\nAttached file ${file.path} (text/plain, ${notes.length} bytes)`,
@@ -759,7 +739,6 @@ test("Images, files, steering and a follow-up reach Pi with their carriers.", as
       },
     ]);
     await f.wait("turnHeld", 1);
-    // A steer is read inside the round: queued, taken from the queue, then shown as a user message.
     const steer = input("Use the word moss.", []);
     expect(
       ok(
@@ -775,7 +754,6 @@ test("Images, files, steering and a follow-up reach Pi with their carriers.", as
     ).toMatchObject({ kind: "written" });
     f.release("steerQueued");
     expect(await until(h, "steerRead")).toMatchObject({ messageId: steer.id });
-    // A follow-up with an image waits behind the current work.
     const follow = input("Then show the result.", [image]);
     ok(
       await f.adapter.invoke(h.session, f.permit("steerCurrentWithAttachments"), {
@@ -804,7 +782,6 @@ test("Images, files, steering and a follow-up reach Pi with their carriers.", as
         input: steer,
       }),
     ).toMatchObject({ kind: "rejected", reason: "unsupported" });
-    // The tool policy belongs to the process. It cannot change under running work.
     const mode = (selected: string) =>
       f.adapter.invoke(h.session, f.permit("changePermissionDuringRun"), {
         kind: "setPermission",
@@ -832,30 +809,63 @@ test("File changes, usage, cost and the input receipt come from Pi's own records
     const h = await f.open();
     ok(await h.prompt("files"));
     const started = await f.wait("agentStarted", 1);
-    // The receipt is read from the tree while the round runs, so its place among the events varies.
     const seen: AdapterEventPayload[] = [];
     for (;;) {
       const event = await h.events.next();
       if (event.done) throw Error("Pi stream ended before the round");
       const payload = event.value.payload;
       seen.push(payload);
-      // The peer writes the file only after this side read the tool's start frame.
-      if (payload.kind === "sessionObservation" && payload.sourceId === "call-write")
+      if (payload.kind === "toolActivity" && payload.callId === "call-write")
         f.release("beforeWrite");
       if (payload.kind === "roundEnded") break;
     }
     const of = <K extends AdapterEventPayload["kind"]>(kind: K) =>
       seen.filter((p): p is Extract<AdapterEventPayload, { kind: K }> => p.kind === kind);
-    // The receipt is the entry Pi appended under the leaf read before the prompt.
     expect(of("deliveryReceived")).toMatchObject([
       {
         receipt: { kind: "input", sessionId: h.session.nativeSessionId, itemId: started.entry },
       },
     ]);
-    // The written file did not exist when the tool started. Shell output names no file.
-    expect(of("fileChanged")).toMatchObject([
-      { path: "kept.txt", change: "modified", patch: "-old\n+new", itemId: "call-edit" },
-      { path: "made.txt", change: "created", patch: null },
+    expect(of("fileChanged")).toEqual([]);
+    expect(
+      of("toolActivity")
+        .filter((p) => p.phase === "ended")
+        .map(({ callId, tool, output, changes, facts }) => ({
+          callId: String(callId),
+          tool,
+          output,
+          changes,
+          facts,
+        })),
+    ).toEqual([
+      {
+        callId: "call-edit",
+        tool: { name: "edit", hint: "edit" },
+        output: { text: "Successfully replaced 1 block(s) in kept.txt.", status: "completed" },
+        changes: [
+          {
+            path: "kept.txt",
+            change: "modified",
+            destination: null,
+            patch: "--- kept.txt\n+++ kept.txt\n@@ -1 +1 @@\n-old\n+new\n",
+          },
+        ],
+        facts: { durationMs: 5 },
+      },
+      {
+        callId: "call-write",
+        tool: { name: "write", hint: "edit" },
+        output: { text: "Successfully wrote to made.txt", status: "completed" },
+        changes: [{ path: "made.txt", change: "created", destination: null, patch: null }],
+        facts: { durationMs: 5 },
+      },
+      {
+        callId: "call-bash",
+        tool: { name: "bash", hint: "command" },
+        output: { text: "done\n\n\nCommand exited with code 2", status: "failed", exitCode: 2 },
+        changes: undefined,
+        facts: { durationMs: 5 },
+      },
     ]);
     expect(existsSync(join(f.cwd, "made.txt"))).toBe(true);
     expect(of("usageUpdated")).toMatchObject([
@@ -867,6 +877,9 @@ test("File changes, usage, cost and the input receipt come from Pi's own records
         currency: "USD",
         priceSource: "estimated",
       },
+    ]);
+    expect(of("contextUpdated").map(({ attemptId: _, ...rest }) => rest)).toEqual([
+      { kind: "contextUpdated", usedTokens: 23, windowTokens: 64000 },
     ]);
     expect(seen.map((p) => p.kind).indexOf("deliveryReceived")).toBeLessThan(seen.length - 1);
     const service = (capability: "reportTokenUsage" | "reportCost", scope: "round" | "session") =>
@@ -911,7 +924,6 @@ test("File changes, usage, cost and the input receipt come from Pi's own records
       kind: "inspection",
       result: { kind: "found", nativeId: item(String(started.entry)) },
     });
-    // Pages are cut from one leaf. A cursor from an earlier leaf is refused.
     const first = await h.session.handle.readHistory(null, 1);
     if (first.kind !== "history" || !first.next) throw Error(JSON.stringify(first));
     expect(first.rows).toMatchObject([{ role: "user", text: "files" }]);
@@ -920,14 +932,11 @@ test("File changes, usage, cost and the input receipt come from Pi's own records
       next: null,
     });
     await turn(h, "turn More.", attempt());
-    // An ordinary await. `expect(promise).rejects` waits inside a nested event loop, where on
-    // Windows the reply on the child's pipe never arrives and the request runs into its deadline.
     const stale = await h.session.handle.readHistory(first.next, 1).then(
       () => "a page",
       (error: unknown) => (error instanceof Error ? error.message : String(error)),
     );
     if (!stale.includes("another leaf")) {
-      // Name what the peer last read and last finished writing, so a log alone locates the gap.
       const tail = (await f.rows())
         .filter((row) => row.event === "frameRead" || row.event === "replyWritten")
         .slice(-6);
@@ -955,7 +964,6 @@ test("A fork keeps the selected round, and the last round is cloned.", async () 
     const source = seed(f);
     const before = readFileSync(source.file, "utf8");
     const h = await f.open(v.parse(NativeSessionIdSchema, source.file));
-    // Without a verified entry there is no boundary to fork at.
     expect(
       await f.adapter.invoke(h.session, f.permit("forkAtRound"), {
         kind: "nativeAction",
@@ -966,7 +974,6 @@ test("A fork keeps the selected round, and the last round is cloned.", async () 
       }),
     ).toMatchObject({ kind: "rejected", reason: "unsupported" });
     expect(await fork(h, "x1", null)).toMatchObject({ kind: "rejected", reason: "unsupported" });
-    // Keeping the second round means forking before the third round's user entry.
     const kept = ok(await fork(h, "u2", "u3"));
     if (kept.kind !== "nativeBinding") throw Error(JSON.stringify(kept));
     expect(await frames(f, "fork")).toMatchObject([{ entryId: "u3" }]);
@@ -976,7 +983,6 @@ test("A fork keeps the selected round, and the last round is cloned.", async () 
       ["u1", "a1", "u2", "a2"].map((id) => ({ id })),
     );
     await f.adapter.close(child.session, "finished");
-    // The last round has no following user entry, so the current leaf is cloned.
     const again = await f.open(v.parse(NativeSessionIdSchema, source.file));
     const whole = ok(await fork(again, "u3", null));
     if (whole.kind !== "nativeBinding") throw Error(JSON.stringify(whole));
@@ -1060,7 +1066,6 @@ test("A provided tool is signed by the adapter and answered with the listener's 
           tools: [{ name: "listBranches", configuration: { ...configuration, attemptId } }],
         },
       });
-    // A grant for another attempt is not installed.
     expect(await provide(attempt())).toMatchObject({ kind: "rejected", reason: "unsupported" });
     expect(ok(await provide(h.attemptId))).toEqual({
       kind: "service",
@@ -1079,7 +1084,6 @@ test("A provided tool is signed by the adapter and answered with the listener's 
     });
     await until(h, "roundEnded");
     expect(seen).toEqual([{ method: "git.listBranches", payload: {}, sequence: 1, valid: true }]);
-    // A tool this attempt was not given is refused without reaching the listener.
     const since = f.signals.items.length;
     ok(await h.prompt(call("launchChildren", "command-2"), attempt()));
     expect(await f.wait("toolResult", 1, since)).toMatchObject({
@@ -1087,7 +1091,6 @@ test("A provided tool is signed by the adapter and answered with the listener's 
     });
     await until(h, "roundEnded");
     expect(seen).toHaveLength(1);
-    // The bridge request never opened a host todo.
     expect(await drain(f, h)).not.toContain("requestOpened");
   } finally {
     await f.close();

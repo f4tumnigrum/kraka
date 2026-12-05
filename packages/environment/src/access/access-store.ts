@@ -15,7 +15,9 @@ import {
   PermissionGrantSchema,
   PrincipalIdSchema,
   PAIRING_LIMITS,
+  DEVICE_LIMITS,
   canonicalJson,
+  keyRenewalProofText,
   type AccessGrantId,
   type AuthorizationTarget,
   type CommandId,
@@ -23,7 +25,10 @@ import {
   type DeviceKey,
   type DeviceId,
   type DeviceKeyId,
+  type DeviceSummary,
   type EnvironmentIdentity,
+  type PendingApplication,
+  type ReachOrigin,
   type PairingInviteId,
   type PairingRequest,
   type PairingRequestId,
@@ -46,6 +51,24 @@ import {
   type TrustedHostPairing,
   type UpgradeInput,
 } from "./pairing";
+import {
+  applicationFacts,
+  applicationPageOrigin,
+  defaultDeviceLabel,
+  devicePageOrigin,
+  deviceRegistryTables,
+  hostFamily,
+  markSeen,
+  readFacts,
+  readHostSettings,
+  recordApplication,
+  verifyKeyProof,
+  writeFacts,
+  writeHostSettings,
+  type ApplicantSeen,
+  type DeviceFamily,
+  type HostSettings,
+} from "./device-registry";
 
 type Principal = v.InferOutput<typeof DevicePrincipalSchema>;
 export type DeviceActor = { principal: Principal; deviceKey: DeviceKey };
@@ -54,7 +77,7 @@ type Change = v.InferOutput<typeof AccessChangeSchema>;
 type GrantActor = Extract<PermissionGrant["grantedBy"], { kind: "device" }>;
 type HostInput = Parameters<TrustedHostPairing["confirm"]>[0];
 type Decision = (detail: {
-  operation: "bootstrap" | "recover" | "environment.upgrade";
+  operation: "bootstrap" | "recover" | "localUser" | "environment.upgrade";
   environment: EnvironmentIdentity;
   deviceId: DeviceId;
   keyId: DeviceKeyId;
@@ -67,6 +90,15 @@ export interface HostDecision {
 type StoredInvite = { body: string };
 const uuid = <T extends v.GenericSchema>(schema: T) => v.parse(schema, crypto.randomUUID());
 const rank = { ask: 0, edits: 1, open: 2 };
+const environmentWide: ReadonlySet<PermissionItem> = new Set([
+  "thread.view",
+  "thread.send",
+  "thread.reply",
+  "term.view",
+  "term.input",
+  "workspace.change",
+  "owner.decide",
+]);
 const sameTarget = (a: Target, b: Target) => canonicalJson(a) === canonicalJson(b);
 const issuer = (p: Principal): GrantActor => ({
   kind: "device",
@@ -87,12 +119,27 @@ function refuse(
 export type AccessNotification =
   | { kind: "selected"; inviteId: PairingInviteId }
   | { kind: "revoked"; deviceId: DeviceId; keyId: DeviceKeyId }
-  | { kind: "grantsChanged" };
+  | { kind: "grantsChanged" }
+  | { kind: "inviteEnded"; inviteId: PairingInviteId }
+  | { kind: "applicationRejected"; requestId: PairingRequestId; deviceId: DeviceId };
+export type PairingChange = {
+  serial: number;
+  inviteId: PairingInviteId;
+  requestId: PairingRequestId | null;
+  change: "applied" | "approved" | "rejected" | "completed" | "cancelled" | "invited";
+};
 type LiveAccess = {
   sessions: () => SessionAuthorized[];
   notify: (event: AccessNotification) => void;
 };
 const offline: LiveAccess = { sessions: () => [], notify() {} };
+const ownerOnly: ReadonlySet<string> = new Set([
+  "device.list",
+  "device.rename",
+  "device.pairing.reject",
+  "device.pairing.listPending",
+  "device.invite",
+]);
 
 export const accessTables = `CREATE TABLE IF NOT EXISTS devices(device TEXT PRIMARY KEY,key TEXT NOT NULL UNIQUE,principal TEXT NOT NULL UNIQUE,person TEXT NOT NULL,key_data TEXT NOT NULL,first_owner INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS invites(id TEXT PRIMARY KEY,body TEXT NOT NULL,permissions TEXT NOT NULL);
@@ -102,12 +149,19 @@ export const accessTables = `CREATE TABLE IF NOT EXISTS devices(device TEXT PRIM
       CREATE TABLE IF NOT EXISTS changes(body TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS changes_recipient ON changes(json_extract(body,'$.change.grant.principalId'));
       CREATE INDEX IF NOT EXISTS changes_revoked_grant ON changes(json_extract(body,'$.change.grantId'));
-      CREATE TABLE IF NOT EXISTS receipts(id TEXT PRIMARY KEY,principal TEXT NOT NULL,intent TEXT NOT NULL,body TEXT NOT NULL);`;
+      CREATE TABLE IF NOT EXISTS receipts(id TEXT PRIMARY KEY,principal TEXT NOT NULL,intent TEXT NOT NULL,body TEXT NOT NULL);
+      ${deviceRegistryTables}`;
 
 export class AccessStore implements PairingStore {
   readonly target: Extract<Target, { kind: "environment" }>;
   private readonly pages = new Map<string, { scope: string; offset: number }>();
   live: LiveAccess = offline;
+  pairedDevicesFullAccess: () => boolean = () => false;
+  origins: () => readonly ReachOrigin[] = () => [];
+  private readonly connected = new Map<DeviceId, number>();
+  private devicesRevision = 0;
+  private pairingSerial = 0;
+  private readonly pairingLog: PairingChange[] = [];
   constructor(
     readonly db: Database,
     readonly identity: EnvironmentIdentity,
@@ -116,7 +170,6 @@ export class AccessStore implements PairingStore {
     this.target = { kind: "environment", environmentId: identity.id };
   }
   visibilityGeneration(principal: PrincipalId) {
-    // Revocations carry the grant ID. The original grant keeps its recipient in the audit log.
     const change = this.db
       .query<{ revision: string }, [string, string]>(`
       SELECT CAST(COALESCE(MAX(rowid),0) AS TEXT) AS revision FROM changes
@@ -213,10 +266,29 @@ export class AccessStore implements PairingStore {
       ? device
       : null;
   }
-  private grants(principal?: PrincipalId) {
+  private lifted(principal: PrincipalId, grants: PermissionGrant[]): PermissionGrant[] {
+    if (
+      !this.pairedDevicesFullAccess() ||
+      !this.db.query("SELECT 1 FROM devices WHERE principal=? AND first_owner=0").get(principal)
+    )
+      return grants;
+    return [
+      ...grants,
+      ...grants.flatMap((g) =>
+        g.target.kind === "project" && environmentWide.has(g.permission)
+          ? [{ ...g, target: this.target, inheritance: "children" as const }]
+          : [],
+      ),
+    ];
+  }
+  private grants(principal?: PrincipalId, everyGrant = false) {
     const rows = principal
       ? this.db
-          .query<StoredInvite, [string]>("SELECT body FROM grants WHERE principal=? ORDER BY rowid")
+          .query<StoredInvite, [string]>(
+            everyGrant || this.pairedDevicesFullAccess()
+              ? "SELECT body FROM grants WHERE principal=? ORDER BY rowid"
+              : "SELECT body FROM grants WHERE principal=? AND id NOT IN (SELECT grant_id FROM pairing_grants) ORDER BY rowid",
+          )
           .all(principal)
       : this.db.query<StoredInvite, []>("SELECT body FROM grants ORDER BY rowid").all();
     return rows.map((r) => v.parse(PermissionGrantSchema, JSON.parse(r.body)));
@@ -229,7 +301,7 @@ export class AccessStore implements PairingStore {
   ): PermissionMode | null {
     const chain = this.lineage(target);
     let best: PermissionMode | null = null;
-    for (const g of this.grants(principal)) {
+    for (const g of this.lifted(principal, this.grants(principal))) {
       if (
         g.permission !== permission ||
         !chain.some((t) => sameTarget(t, g.target)) ||
@@ -277,6 +349,7 @@ export class AccessStore implements PairingStore {
   async confirm(
     request: HostInput,
     decision: HostDecision,
+    family: DeviceFamily = hostFamily(),
   ): Promise<"registered" | "alreadyRegistered" | "denied"> {
     const input = {
       ...request,
@@ -314,8 +387,9 @@ export class AccessStore implements PairingStore {
           )
           .all();
         if (
-          (input.kind === "bootstrap") !== !owners.length ||
-          owners.some((o) => this.usable(this.device(o.device)))
+          input.kind !== "localUser" &&
+          ((input.kind === "bootstrap") !== !owners.length ||
+            owners.some((o) => this.usable(this.device(o.device))))
         )
           return "denied" as const;
         if (this.db.query("SELECT 1 FROM devices WHERE key=?").get(input.keyId))
@@ -340,6 +414,13 @@ export class AccessStore implements PairingStore {
           },
           true,
         );
+        writeFacts(this.db, input.deviceId, {
+          ...family,
+          label: defaultDeviceLabel(family),
+          createdAt: this.now(),
+          pairedThrough: null,
+        });
+        this.devicesRevision++;
         const command = uuid(CommandIdSchema);
         for (const permission of DEFAULT_DEVICE_PERMISSIONS)
           this.grant(
@@ -359,7 +440,7 @@ export class AccessStore implements PairingStore {
       })
       .immediate();
   }
-  private isOwner(device: DeviceId) {
+  isOwner(device: DeviceId) {
     return !!this.db.query("SELECT 1 FROM devices WHERE first_owner=1 AND device=?").get(device);
   }
   async grantOwnerUpgrade(
@@ -473,8 +554,28 @@ export class AccessStore implements PairingStore {
     if (result.state !== before && result.state.kind === "consumed") {
       const { completed, grants, selection } = result.state;
       this.insertDevice(completed.principal, completed.deviceKey, false);
+      const facts = applicationFacts(this.db, completed.requestId);
+      const family = facts ?? { platform: "unknown" as const, browser: "unknown" as const };
+      writeFacts(this.db, completed.principal.deviceId, {
+        ...family,
+        label: facts?.label ?? defaultDeviceLabel(family),
+        createdAt: now,
+        pairedThrough: facts?.origin ?? null,
+      });
+      const pageOrigin = applicationPageOrigin(this.db, completed.requestId);
+      if (pageOrigin)
+        this.db.run("INSERT OR REPLACE INTO device_page_origins VALUES(?,?)", [
+          completed.principal.deviceId,
+          pageOrigin,
+        ]);
       const cmd = uuid(CommandIdSchema);
-      for (const grant of grants) this.grant(grant, cmd, selection.approvedBy.principalId);
+      for (const grant of grants) {
+        this.grant(grant, cmd, selection.approvedBy.principalId);
+        if (grant.target.kind === "environment")
+          this.db.run("INSERT OR IGNORE INTO pairing_grants VALUES(?)", [grant.id]);
+      }
+      this.devicesRevision++;
+      this.logPairing(before.inviteId, completed.requestId, "completed");
     }
     return result;
   }
@@ -523,7 +624,7 @@ export class AccessStore implements PairingStore {
       })
       .immediate();
   }
-  application(request: PairingRequest) {
+  application(request: PairingRequest, seen: ApplicantSeen = { origin: null }) {
     return this.db
       .transaction(() => {
         const state = this.invitation(request.inviteId);
@@ -540,23 +641,25 @@ export class AccessStore implements PairingStore {
           .get(state.inviteId);
         if (!offer) return "invalidProof" as const;
         const allowed: PermissionItem[] = JSON.parse(offer.permissions);
+        const wanted =
+          state.target.kind === "environment"
+            ? request.requestedPermissions.filter((p) => allowed.includes(p))
+            : request.requestedPermissions;
+        if (!wanted.length) return "invalidProof" as const;
         const matching = this.byRequest(request.requestId);
         if (matching && matching.inviteId !== state.inviteId) return "invalidProof" as const;
         const prior = state.applications.find((a) => a.requestId === request.requestId);
         if (
           prior &&
-          (prior.deviceId !== request.deviceId ||
+          (applicationPageOrigin(this.db, request.requestId) !== (seen.pageOrigin ?? null) ||
+            prior.deviceId !== request.deviceId ||
             prior.publicKey !== request.publicKey ||
-            prior.permissions.length !== request.requestedPermissions.length ||
-            !prior.permissions.every((p) => request.requestedPermissions.includes(p)))
+            prior.permissions.length !== wanted.length ||
+            !prior.permissions.every((p) => wanted.includes(p)))
         )
           return "invalidProof" as const;
         if (prior && state.kind === "consumed") return prior;
-        if (
-          !prior &&
-          state.kind === "open" &&
-          request.requestedPermissions.some((p) => !allowed.includes(p))
-        )
+        if (!prior && state.kind === "open" && wanted.some((p) => !allowed.includes(p)))
           return "invalidProof" as const;
         let code = prior?.confirmationCode;
         while (!code) {
@@ -571,11 +674,16 @@ export class AccessStore implements PairingStore {
           deviceId: request.deviceId,
           publicKey: request.publicKey,
           target: state.target,
-          permissions: [...request.requestedPermissions],
+          permissions: [...wanted],
           confirmationCode: code,
         };
         const r = this.write(state, { kind: "apply", pending }, this.now());
-        return r.kind === "ok" ? pending : r.reason;
+        if (r.kind !== "ok") return r.reason;
+        if (!prior) {
+          recordApplication(this.db, request.requestId, request.label, seen, this.now());
+          this.logPairing(state.inviteId, request.requestId, "applied");
+        }
+        return pending;
       })
       .immediate();
   }
@@ -603,13 +711,16 @@ export class AccessStore implements PairingStore {
   revokeDevice(input: {
     actor: DeviceActor;
     deviceId: DeviceId;
-    deviceKeyId: DeviceKeyId;
+    deviceKeyId?: DeviceKeyId | undefined;
     commandId: CommandId;
   }) {
     return this.command(input.actor, {
       method: "device.revoke",
       commandId: input.commandId,
-      payload: { deviceId: input.deviceId, deviceKeyId: input.deviceKeyId },
+      payload: {
+        deviceId: input.deviceId,
+        ...(input.deviceKeyId === undefined ? {} : { deviceKeyId: input.deviceKeyId }),
+      },
     });
   }
   command(actor: DeviceActor, request: AccessCommand): CommandReceipt {
@@ -624,16 +735,23 @@ export class AccessStore implements PairingStore {
           )
             refuse("invalidState");
           const principal = current.principal;
+          if (ownerOnly.has(request.method) && !this.isOwner(principal.deviceId))
+            throw new Rejected({
+              kind: "missingPermission",
+              permission: "access.give",
+              target: this.target,
+            });
           const target = this.commandTarget(request);
           const read =
             request.method === "thread.readHistory" || request.method === "subscription.openThread";
+          const listing = request.method.includes(".list");
           this.require(principal.id, target, read ? "thread.view" : "access.give");
+          if (!read && !listing) this.require(principal.id, this.target, "access.give");
           const intent = canonicalJson({
             method: request.method,
             payload: request.payload,
             target,
           });
-          // Lists always re-read live authority and contents, even when an old command is retried.
           const query = request.method.includes(".list") || read;
           const old = this.receipt(request.commandId, principal.id, intent);
           if (old && !query) return old;
@@ -672,7 +790,6 @@ export class AccessStore implements PairingStore {
         const row = this.db
           .query<StoredInvite, [string]>("SELECT body FROM grants WHERE id=?")
           .get(r.payload.grantId);
-        // The original target survives revocation in the grant history.
         const first = row
           ? null
           : this.db
@@ -688,6 +805,11 @@ export class AccessStore implements PairingStore {
       }
       case "device.revoke":
       case "access.listSessions":
+      case "device.list":
+      case "device.rename":
+      case "device.pairing.reject":
+      case "device.pairing.listPending":
+      case "device.invite":
         return this.target;
       default:
         return refuse("unsupported");
@@ -784,12 +906,114 @@ export class AccessStore implements PairingStore {
         );
         if (result.kind !== "ok") refuse("invalidState");
         effects.push({ kind: "selected", inviteId: state.inviteId });
+        this.logPairing(state.inviteId, r.payload.requestId, "approved");
         return { kind: "actionAccepted" };
       }
       case "device.pairing.cancel": {
         const state = this.invitation(r.payload.inviteId) ?? refuse("notFound");
         if (this.write(state, { kind: "cancel" }, this.now()).kind !== "ok") refuse("invalidState");
+        effects.push({ kind: "inviteEnded", inviteId: state.inviteId });
+        this.logPairing(state.inviteId, null, "cancelled");
         return { kind: "inviteCancelled", inviteId: state.inviteId };
+      }
+      case "device.pairing.reject": {
+        const state = this.byRequest(r.payload.requestId) ?? refuse("notFound");
+        const pending = state.applications.find((a) => a.requestId === r.payload.requestId);
+        if (
+          !pending ||
+          this.write(state, { kind: "reject", requestId: r.payload.requestId }, this.now()).kind !==
+            "ok"
+        )
+          refuse("invalidState");
+        effects.push({
+          kind: "applicationRejected",
+          requestId: r.payload.requestId,
+          deviceId: pending.deviceId,
+        });
+        this.logPairing(state.inviteId, r.payload.requestId, "rejected");
+        return { kind: "applicationRejected", requestId: r.payload.requestId };
+      }
+      case "device.pairing.listPending": {
+        const applications: PendingApplication[] = [];
+        const invites = [];
+        for (const row of this.db
+          .query<{ id: PairingInviteId }, []>("SELECT id FROM invites ORDER BY rowid")
+          .all()) {
+          const s = this.invitation(row.id);
+          if (!s || (s.kind !== "open" && s.kind !== "selected") || this.now() >= s.expiresAt)
+            continue;
+          invites.push({
+            inviteId: s.inviteId,
+            target: s.target,
+            expiresAt: s.expiresAt,
+            kind: s.kind,
+          });
+          for (const a of s.applications) {
+            const facts = applicationFacts(this.db, a.requestId);
+            const family = facts ?? { platform: "unknown" as const, browser: "unknown" as const };
+            const pageOrigin = applicationPageOrigin(this.db, a.requestId);
+            applications.push({
+              inviteId: a.inviteId,
+              requestId: a.requestId,
+              deviceId: a.deviceId,
+              target: a.target,
+              permissions: a.permissions,
+              confirmationCode: a.confirmationCode,
+              label: facts?.label ?? defaultDeviceLabel(family),
+              platform: family.platform,
+              browser: family.browser,
+              appliedAt: facts?.appliedAt ?? 0,
+              expiresAt: s.expiresAt,
+              state:
+                s.kind === "selected" && s.selection.requestId === a.requestId
+                  ? "approved"
+                  : "waiting",
+              ...(pageOrigin ? { pageOrigin } : {}),
+            });
+          }
+        }
+        return {
+          kind: "pendingListed",
+          applications: applications.slice(0, 64),
+          invites: invites.slice(0, 64),
+        };
+      }
+      case "device.invite": {
+        const invite = createPairingInvite(
+          this.identity.id,
+          uuid(PairingInviteIdSchema),
+          this.target,
+          this.now(),
+        );
+        const available = DEFAULT_DEVICE_PERMISSIONS.filter(
+          (p) => environmentWide.has(p) && this.ceiling(principal.id, this.target, p, true),
+        );
+        if (!available.length || !this.insertInvite(invite, available)) refuse("idConflict");
+        this.logPairing(invite.inviteId, null, "invited");
+        return {
+          kind: "deviceInvited",
+          invitation: {
+            inviteId: invite.inviteId,
+            target: invite.target,
+            expiresAt: invite.expiresAt,
+            identity: this.identity,
+            origins: [...this.origins()],
+          },
+        };
+      }
+      case "device.list":
+        return { kind: "devicesListed", devices: this.listDevices(principal.deviceId) };
+      case "device.rename": {
+        const summary = this.listDevices(principal.deviceId).find(
+          (d) => d.deviceId === r.payload.deviceId,
+        );
+        if (!summary) refuse("notFound");
+        this.db.run("UPDATE device_facts SET label=? WHERE device=?", [
+          r.payload.label,
+          r.payload.deviceId,
+        ]);
+        this.devicesRevision++;
+        return { kind: "deviceRenamed", device: { ...summary, label: r.payload.label } };
       }
       case "access.listSessions":
         return {
@@ -808,7 +1032,18 @@ export class AccessStore implements PairingStore {
         };
       case "device.revoke": {
         const device = this.device(r.payload.deviceId);
-        if (!device || device.deviceKey.id !== r.payload.deviceKeyId) refuse("notFound");
+        const keyId = r.payload.deviceKeyId ?? device?.deviceKey.id;
+        if (!device || device.deviceKey.id !== keyId) refuse("notFound");
+        for (const successor of this.db
+          .query<{ key: DeviceKeyId }, [string]>(
+            "SELECT key FROM device_keys WHERE device=? AND state='successor'",
+          )
+          .all(device.principal.deviceId)) {
+          this.db.run("UPDATE device_keys SET state='revoked' WHERE key=?", [successor.key]);
+          effects.push({ kind: "revoked", deviceId: r.payload.deviceId, keyId: successor.key });
+        }
+        this.devicesRevision++;
+        this.db.run("DELETE FROM device_page_origins WHERE device=?", [device.principal.deviceId]);
         if (device.deviceKey.state.kind === "usable") {
           this.db.run("UPDATE devices SET key_data=? WHERE device=?", [
             JSON.stringify({
@@ -817,14 +1052,10 @@ export class AccessStore implements PairingStore {
             }),
             device.principal.deviceId,
           ]);
-          for (const g of this.grants(device.principal.id))
+          for (const g of this.grants(device.principal.id, true))
             this.removeGrant(g, r.commandId, principal.id);
         }
-        effects.push({
-          kind: "revoked",
-          deviceId: r.payload.deviceId,
-          keyId: r.payload.deviceKeyId,
-        });
+        effects.push({ kind: "revoked", deviceId: r.payload.deviceId, keyId });
         return { kind: "actionAccepted" };
       }
       case "access.revoke": {
@@ -861,6 +1092,295 @@ export class AccessStore implements PairingStore {
         };
       default:
         return refuse("unsupported");
+    }
+  }
+  private logPairing(
+    inviteId: PairingInviteId,
+    requestId: PairingRequestId | null,
+    change: PairingChange["change"],
+  ) {
+    this.pairingLog.push({ serial: ++this.pairingSerial, inviteId, requestId, change });
+    if (this.pairingLog.length > 64) this.pairingLog.shift();
+  }
+  hostSettings() {
+    return readHostSettings(this.db);
+  }
+  saveHostSettings(change: Partial<HostSettings>) {
+    return writeHostSettings(this.db, change);
+  }
+  noticeMarks() {
+    return { devices: this.devicesRevision, pairing: this.pairingSerial };
+  }
+  pairingSince(serial: number) {
+    return this.pairingLog.filter((entry) => entry.serial > serial);
+  }
+  online(device: DeviceId) {
+    const first = !this.connected.has(device);
+    this.connected.set(device, (this.connected.get(device) ?? 0) + 1);
+    if (first) this.devicesRevision++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const left = (this.connected.get(device) ?? 1) - 1;
+      if (left > 0) this.connected.set(device, left);
+      else {
+        this.connected.delete(device);
+        this.devicesRevision++;
+      }
+    };
+  }
+  onlineDevices() {
+    return this.connected.size;
+  }
+  seen(device: DeviceId) {
+    if (this.db.query("SELECT 1 FROM device_facts WHERE device=?").get(device)) {
+      if (markSeen(this.db, device, this.now())) this.devicesRevision++;
+      return;
+    }
+    const family = this.isOwner(device)
+      ? hostFamily()
+      : { platform: "unknown" as const, browser: "unknown" as const };
+    writeFacts(this.db, device, {
+      ...family,
+      label: defaultDeviceLabel(family),
+      createdAt: this.now(),
+      pairedThrough: null,
+    });
+    markSeen(this.db, device, this.now());
+    this.devicesRevision++;
+  }
+  private listDevices(current: DeviceId): DeviceSummary[] {
+    const retired = new Set(readHostSettings(this.db).retiredOrigins);
+    return this.db
+      .query<{ device: DeviceId; key_data: string; first_owner: number }, []>(
+        "SELECT device,key_data,first_owner FROM devices ORDER BY rowid",
+      )
+      .all()
+      .map((row) => {
+        const key = v.parse(DeviceKeySchema, JSON.parse(row.key_data));
+        const role = row.first_owner ? ("owner" as const) : ("paired" as const);
+        const family =
+          role === "owner"
+            ? hostFamily()
+            : { platform: "unknown" as const, browser: "unknown" as const };
+        const pageOrigin = devicePageOrigin(this.db, row.device);
+        const facts = readFacts(this.db, row.device) ?? {
+          ...family,
+          label: defaultDeviceLabel(family),
+          createdAt: 0,
+          seenAt: null,
+          pairedThrough: null,
+        };
+        return {
+          deviceId: row.device,
+          label: facts.label,
+          role,
+          platform: facts.platform,
+          browser: facts.browser,
+          createdAt: facts.createdAt,
+          lastSeenAt: facts.seenAt,
+          keyId: key.id,
+          keyState: key.state,
+          renewalPending: !!this.db
+            .query("SELECT 1 FROM device_keys WHERE device=? AND state='successor'")
+            .get(row.device),
+          online: this.connected.has(row.device),
+          current: row.device === current,
+          pairedThrough: facts.pairedThrough,
+          addressRetired: facts.pairedThrough !== null && retired.has(facts.pairedThrough),
+          ...(pageOrigin ? { pageOrigin } : {}),
+        };
+      })
+      .filter((summary) => summary.keyState.kind !== "revoked");
+  }
+  liveInvite(id: PairingInviteId) {
+    const state = this.invitation(id);
+    return (
+      !!state &&
+      (state.kind === "open" || state.kind === "selected") &&
+      this.now() < state.expiresAt
+    );
+  }
+  inviteExpiry(id: PairingInviteId) {
+    return this.invitation(id)?.expiresAt ?? 0;
+  }
+  pageOrigin(deviceId: DeviceId) {
+    return this.usable(this.device(deviceId)) ? devicePageOrigin(this.db, deviceId) : null;
+  }
+  admitsPageOrigin(origin: string) {
+    return this.db
+      .query<{ device: DeviceId }, [string]>(
+        "SELECT device FROM device_page_origins WHERE origin=? ORDER BY rowid",
+      )
+      .all(origin)
+      .some(({ device }) => this.usable(this.device(device)));
+  }
+  keyFor(deviceId: DeviceId, keyId: DeviceKeyId): DeviceActor | null {
+    const current = this.device(deviceId);
+    if (!current) return null;
+    if (current.deviceKey.id === keyId) return current;
+    if (current.deviceKey.state.kind !== "usable") return null;
+    const row = this.db
+      .query<{ key_data: string }, [string, string]>(
+        "SELECT key_data FROM device_keys WHERE key=? AND device=? AND state='successor'",
+      )
+      .get(keyId, deviceId);
+    return row
+      ? {
+          principal: current.principal,
+          deviceKey: v.parse(DeviceKeySchema, JSON.parse(row.key_data)),
+        }
+      : null;
+  }
+  keyUsed(deviceId: DeviceId, keyId: DeviceKeyId) {
+    const retired = this.db
+      .transaction(() => {
+        const current = this.device(deviceId);
+        if (!current || current.deviceKey.id === keyId || current.deviceKey.state.kind !== "usable")
+          return null;
+        const row = this.db
+          .query<{ key_data: string }, [string, string]>(
+            "SELECT key_data FROM device_keys WHERE key=? AND device=? AND state='successor'",
+          )
+          .get(keyId, deviceId);
+        if (!row) return null;
+        const successor = v.parse(DeviceKeySchema, JSON.parse(row.key_data));
+        this.db.run("DELETE FROM device_keys WHERE key=?", [keyId]);
+        this.db.run("INSERT OR REPLACE INTO device_keys VALUES(?,?,?,'retired')", [
+          current.deviceKey.id,
+          deviceId,
+          JSON.stringify(current.deviceKey),
+        ]);
+        this.db.run("UPDATE devices SET key=?,key_data=? WHERE device=?", [
+          successor.id,
+          JSON.stringify(successor),
+          deviceId,
+        ]);
+        this.devicesRevision++;
+        return current.deviceKey.id;
+      })
+      .immediate();
+    if (retired) this.live.notify({ kind: "revoked", deviceId, keyId: retired });
+    this.seen(deviceId);
+  }
+  renewKey(
+    actor: DeviceActor,
+    commandId: CommandId,
+    input: { keyId: DeviceKeyId; publicKey: string; proof: string },
+  ): CommandReceipt {
+    try {
+      return this.db
+        .transaction(() => {
+          const current = this.device(actor.principal.deviceId);
+          if (
+            !this.usable(current, actor.deviceKey.id) ||
+            current.principal.id !== actor.principal.id ||
+            current.deviceKey.state.kind !== "usable"
+          )
+            refuse("invalidState");
+          const intent = canonicalJson({ method: "device.renewKey", ...input });
+          const old = this.receipt(commandId, current.principal.id, intent);
+          if (old) return old;
+          if (current.deviceKey.state.expiresAt - this.now() > DEVICE_LIMITS.renewWithinMs)
+            refuse("invalidState");
+          const text = keyRenewalProofText({
+            kind: "device.renewKey",
+            environmentId: this.identity.id,
+            deviceId: current.principal.deviceId,
+            oldKeyId: current.deviceKey.id,
+            keyId: input.keyId,
+            publicKey: input.publicKey,
+          });
+          if (
+            input.publicKey === current.deviceKey.publicKey ||
+            !verifyKeyProof(input.publicKey, text, input.proof)
+          )
+            throw new Rejected({ kind: "invalidProof" });
+          if (
+            this.db.query("SELECT 1 FROM devices WHERE key=?").get(input.keyId) ||
+            this.db.query("SELECT 1 FROM device_keys WHERE key=?").get(input.keyId)
+          )
+            refuse("idConflict");
+          this.db.run("DELETE FROM device_keys WHERE device=? AND state='successor'", [
+            current.principal.deviceId,
+          ]);
+          const deviceKey: DeviceKey = {
+            id: input.keyId,
+            deviceId: current.principal.deviceId,
+            publicKey: v.parse(DeviceKeySchema.entries.publicKey, input.publicKey),
+            state: { kind: "usable", expiresAt: this.now() + PAIRING_LIMITS.deviceKeyMs },
+          };
+          this.db.run("INSERT INTO device_keys VALUES(?,?,?,'successor')", [
+            deviceKey.id,
+            deviceKey.deviceId,
+            JSON.stringify(deviceKey),
+          ]);
+          this.devicesRevision++;
+          const receipt: CommandReceipt = {
+            kind: "accepted",
+            commandId,
+            result: { kind: "keyRenewed", deviceKey },
+          };
+          this.save(current.principal.id, intent, receipt);
+          return receipt;
+        })
+        .immediate();
+    } catch (e) {
+      if (e instanceof Rejected) return { kind: "rejected", commandId, failure: e.failure };
+      throw e;
+    }
+  }
+  forgetSelf(
+    actor: DeviceActor,
+    commandId: CommandId,
+    input: { deviceId: DeviceId },
+  ): CommandReceipt {
+    const effects: AccessNotification[] = [];
+    try {
+      const receipt = this.db
+        .transaction(() => {
+          const current = this.device(actor.principal.deviceId);
+          if (
+            !this.usable(current, actor.deviceKey.id) ||
+            current.principal.id !== actor.principal.id
+          )
+            refuse("invalidState");
+          if (input.deviceId !== current.principal.deviceId)
+            throw new Rejected({
+              kind: "missingPermission",
+              permission: "access.give",
+              target: this.target,
+            });
+          const intent = canonicalJson({ method: "device.forget", ...input });
+          const old = this.receipt(commandId, current.principal.id, intent);
+          if (old) return old;
+          if (
+            this.isOwner(current.principal.deviceId) &&
+            !this.db
+              .query<{ device: DeviceId }, [string]>(
+                "SELECT device FROM devices WHERE first_owner=1 AND device<>?",
+              )
+              .all(current.principal.deviceId)
+              .some(({ device }) => this.usable(this.device(device)))
+          )
+            refuse("invalidState");
+          const result = this.execute(
+            current.principal,
+            this.target,
+            { method: "device.revoke", commandId, payload: { deviceId: input.deviceId } },
+            effects,
+          );
+          const accepted: CommandReceipt = { kind: "accepted", commandId, result };
+          this.save(current.principal.id, intent, accepted);
+          return accepted;
+        })
+        .immediate();
+      for (const e of effects) this.live.notify(e);
+      return receipt;
+    } catch (e) {
+      if (e instanceof Rejected) return { kind: "rejected", commandId, failure: e.failure };
+      throw e;
     }
   }
   private removeGrant(g: PermissionGrant, c: CommandId, actor: PrincipalId) {

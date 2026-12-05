@@ -4,42 +4,17 @@ import { importSpecifiers } from "./check-boundaries";
 import { codeOnly } from "./check-test-timeouts";
 import { repositoryRoot } from "../fixtures/shared/repository";
 
-// How a package lays out its src/ directory. A package that is not listed here is not checked.
-// Each reorganization step adds the entry of the package it has arranged.
-
 export type PackageLayout = {
-  /** The directory name under packages/. */
   package: string;
-  /** Every file that may sit directly in src/. */
   rootFiles: readonly string[];
-  /** Every domain directory under src/. */
   domains: readonly string[];
-  /** "perDomain": each domain directory has an index.ts that lists its public names. */
   barrels: "perDomain" | "none";
-  /**
-   * How the root entry src/index.ts is written, when it is not what `barrels` implies.
-   * By default a "perDomain" package has only `export * from "./<domain>"` there, and a "none"
-   * package only named exports (`export { a } from "./x"`, `export type { T } from "./x"`).
-   * - "modules": the top level of src/ is one file per domain, and each such file is already
-   *   that domain's public list. The entry may `export *` from a root file or a listed domain,
-   *   and may name exports where a file holds more than it wants public.
-   * - "program": the entry is a main program, not a list of exports, and is not judged.
-   */
   entry?: "modules" | "program";
 };
 
-// A package with no domain directories is flat: rootFiles lists every file it has in src/. That
-// is on purpose. Adding a file to such a package means adding it to its list here, and a list
-// that has grown to twenty or so files is the moment to ask whether the package should be split
-// into domain directories. A flat package has no domain index files either, so its src/index.ts
-// names every public symbol itself instead of using `export *`.
-//
-// Only src/ is laid out by these lists. Directories beside it (hosts/, test/, testing/) may hold
-// any files, and their files are still held to the import rule below: no file of a package
-// imports one of the package's own index files.
 export const packageLayouts: readonly PackageLayout[] = [
   {
-    package: "adapter-acp",
+    package: "packages/adapter-acp",
     rootFiles: [
       "acp-session-actions.test.ts",
       "acp-stdio-turn.test.ts",
@@ -52,6 +27,7 @@ export const packageLayouts: readonly PackageLayout[] = [
       "index.ts",
       "native.ts",
       "negotiation.ts",
+      "profiles.ts",
       "rpc.ts",
       "session.ts",
       "tools-bridge.ts",
@@ -64,20 +40,23 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "adapter-antigravity",
-    // Antigravity runs on the shared ACP transport, so this package is four small files.
-    rootFiles: ["adapter.ts", "index.ts", "native.ts", "translate.ts"],
+    package: "packages/adapter-antigravity",
+    rootFiles: ["family.ts", "index.ts", "native.ts", "translate.ts"],
     domains: [],
     barrels: "none",
   },
   {
-    package: "adapter-claude-code",
+    package: "packages/adapter-claude-code",
     rootFiles: [
       "adapter.ts",
       "approvals.ts",
       "child-timing.ts",
       "claude-full-rows.test.ts",
-      "claude-sdk-turn.test.ts",
+      "claude-recorded.test.ts",
+      "claude-sdk-drift.test.ts",
+      "claude-sign-in.test.ts",
+      "claude-spares.ts",
+      "claude-version.test.ts",
       "claude-workflow-stop.test.ts",
       "family.ts",
       "history-actions.ts",
@@ -88,6 +67,10 @@ export const packageLayouts: readonly PackageLayout[] = [
       "instance-services.ts",
       "native.ts",
       "session.ts",
+      "spare-adoption.test.ts",
+      "spare-memory.ts",
+      "spare-pool.test.ts",
+      "spare-pool.ts",
       "tools-bridge.ts",
       "translate.ts",
     ],
@@ -95,13 +78,16 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "adapter-codex",
+    package: "packages/adapter-codex",
     rootFiles: [
       "account-usage.ts",
       "adapter.ts",
       "call-results.ts",
-      "codex-full-rows.test.ts",
+      "codex-discovery.test.ts",
       "codex-login-adapter.test.ts",
+      "codex-recorded.test.ts",
+      "codex-resilience.test.ts",
+      "codex-schema-drift.test.ts",
       "codex-session-actions.test.ts",
       "discovery.ts",
       "family.ts",
@@ -126,7 +112,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "adapter-opencode",
+    package: "packages/adapter-opencode",
     rootFiles: [
       "adapter.ts",
       "capabilities.ts",
@@ -148,7 +134,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "adapter-pi",
+    package: "packages/adapter-pi",
     rootFiles: [
       "adapter.ts",
       "discovery.ts",
@@ -170,7 +156,7 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "adapter-replay",
+    package: "packages/adapter-replay",
     rootFiles: [
       "adapter.ts",
       "fixture-credentials.ts",
@@ -180,18 +166,19 @@ export const packageLayouts: readonly PackageLayout[] = [
       "recording.test.ts",
       "recording.ts",
       "replay.test.ts",
+      "script.ts",
       "translate.ts",
     ],
     domains: [],
     barrels: "none",
   },
   {
-    package: "browser-host",
-    // The tests are in test/, beside src/: this package is type-checked without Bun's types, and a
-    // test file in src/ would need them.
+    package: "packages/browser-host",
     rootFiles: [
       "control-socket.ts",
       "index.ts",
+      "linked-pairing.ts",
+      "machines.ts",
       "page.ts",
       "platform.ts",
       "saved-route.ts",
@@ -200,18 +187,24 @@ export const packageLayouts: readonly PackageLayout[] = [
       "terminal.ts",
       "thread-list.ts",
       "thread.ts",
+      "work-link.ts",
     ],
     domains: [],
     barrels: "none",
   },
   {
-    package: "cli-client",
+    package: "packages/cli-client",
     rootFiles: [
       "command-client.ts",
       "desktop-open.ts",
+      "device-client.ts",
+      "executor-client.test.ts",
+      "executor-client.ts",
       "git-client.ts",
       "identity.ts",
       "index.ts",
+      "owner-bootstrap.ts",
+      "owner-session.ts",
       "pairing.ts",
       "routes.ts",
       "settings.ts",
@@ -227,14 +220,14 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "client-runtime",
-    // The largest flat package. hosts/ beside src/ holds one module per subpath entry, each for
-    // one kind of host. The tests are in test/ for the reason given at browser-host.
+    package: "packages/client-runtime",
     rootFiles: [
       "attention.ts",
       "capture-range.ts",
+      "device-renewal.ts",
       "git-observations.ts",
       "index.ts",
+      "linked-machines.ts",
       "list-connection.ts",
       "new-work.ts",
       "outbox.ts",
@@ -269,24 +262,19 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "none",
   },
   {
-    package: "daemon",
-    // The entry of the kraka executable. What belongs to this machine and this process (the
-    // foreground process, the upgrade at boot, the writer start) is in host/.
+    package: "apps/daemon",
     rootFiles: ["index.ts"],
     domains: ["host", "connection", "executor", "work", "preview", "terminal"],
-    // The root entry exports nothing, so its domains have no index files.
     barrels: "none",
-    // src/index.ts is the command line of the kraka executable.
     entry: "program",
   },
   {
-    package: "desktop",
-    // preload.js, thread.html and thread.js are the window's side of the application. build.ts
-    // bundles the first and copies the other two. There is no src/index.ts: the package is the
-    // Electron main program (main.ts), and what tests need of it leaves through ./testing.
+    package: "apps/desktop",
     rootFiles: [
       "bridge.test.ts",
       "bridge.ts",
+      "device-key.test.ts",
+      "device-key.ts",
       "instance.ts",
       "main.ts",
       "open-receiver.test.ts",
@@ -295,8 +283,11 @@ export const packageLayouts: readonly PackageLayout[] = [
       "profile.ts",
       "route-switch.ts",
       "saved-routes.ts",
+      "ssh-command.ts",
       "ssh-forward.test.ts",
       "ssh-forward.ts",
+      "ssh-hosts.test.ts",
+      "ssh-hosts.ts",
       "ssh-process.ts",
       "ssh-profiles.ts",
       "thread.html",
@@ -305,11 +296,11 @@ export const packageLayouts: readonly PackageLayout[] = [
       "work-target.test.ts",
       "work-target.ts",
     ],
-    domains: [],
+    domains: ["interface"],
     barrels: "none",
   },
   {
-    package: "environment",
+    package: "packages/environment",
     rootFiles: ["index.ts"],
     domains: [
       "access",
@@ -331,8 +322,47 @@ export const packageLayouts: readonly PackageLayout[] = [
     barrels: "perDomain",
   },
   {
-    package: "protocol",
-    // One schema file per domain, the files the whole package shares, and their tests.
+    package: "packages/interface-core",
+    rootFiles: [
+      "index.ts",
+      "appearance.ts",
+      "behavior.ts",
+      "brand.ts",
+      "color.ts",
+      "commands.ts",
+      "composer.ts",
+      "desktop-bridge.ts",
+      "desktop-channels.ts",
+      "desktop-checks.ts",
+      "fonts.ts",
+      "host.ts",
+      "image.ts",
+      "keys.ts",
+      "language.ts",
+      "layout.test.ts",
+      "tabs.test.ts",
+      "layout.ts",
+      "styles.ts",
+      "tabs.ts",
+      "theme.ts",
+      "typography.ts",
+      "window.ts",
+    ],
+    domains: [
+      "devices",
+      "machines",
+      "projects",
+      "repo",
+      "text",
+      "threads",
+      "timeline",
+      "tweakcn",
+      "work",
+    ],
+    barrels: "none",
+  },
+  {
+    package: "packages/protocol",
     rootFiles: [
       "access-management.ts",
       "access.test.ts",
@@ -349,11 +379,17 @@ export const packageLayouts: readonly PackageLayout[] = [
       "context-operations.ts",
       "desktop-ipc.ts",
       "desktop-open.ts",
+      "desktop-work-ipc.test.ts",
+      "desktop-work-ipc.ts",
+      "device-admin.ts",
       "device-pairing.ts",
       "device-registration.ts",
       "executor-capabilities.ts",
       "executor-instance.ts",
+      "executor-setup.ts",
       "executor-tools.ts",
+      "executor-warm.test.ts",
+      "executor-warm.ts",
       "forge-issues.ts",
       "forge-pulls.ts",
       "forge-review.ts",
@@ -369,6 +405,7 @@ export const packageLayouts: readonly PackageLayout[] = [
       "index.ts",
       "input-content.ts",
       "instance-login.ts",
+      "link-facts.ts",
       "lifecycle.ts",
       "native-sessions.ts",
       "objects.ts",
@@ -391,6 +428,8 @@ export const packageLayouts: readonly PackageLayout[] = [
       "ssh-profiles.ts",
       "terminal.ts",
       "thread-list.ts",
+      "thread-mode.test.ts",
+      "thread-mode.ts",
       "thread-pages.ts",
       "thread-search.ts",
       "timeline.ts",
@@ -406,16 +445,29 @@ export const packageLayouts: readonly PackageLayout[] = [
     ],
     domains: ["requests", "wire"],
     barrels: "none",
-    // One schema file per domain at the top level: the entry re-exports each whole, and names
-    // the exports of instance-login, which holds three names that stay private.
     entry: "modules",
+  },
+  {
+    package: "apps/web",
+    rootFiles: ["assets.d.ts", "index.html", "main.tsx", "markdown-it.d.ts"],
+    domains: [
+      "app",
+      "components",
+      "design-system",
+      "dev",
+      "features",
+      "hooks",
+      "lib",
+      "navigation",
+      "platform",
+      "shared",
+      "styles",
+    ],
+    barrels: "none",
+    entry: "program",
   },
 ];
 
-/**
- * Directories that wire the domains together. They are allowed in any listed package. A file
- * here is named after what it registers, so the file-name rule below leaves these out.
- */
 export const registryDirectories: readonly string[] = [
   "signed-requests",
   "writer-features",
@@ -427,17 +479,9 @@ export const registryDirectories: readonly string[] = [
 
 const indexFile = /(?:^|\/)index\.tsx?$/;
 
-// An export of names from another file: `export * from`, `export * as n from`,
-// `export { a, b } from`, each optionally `export type`. Matched on code with string contents
-// blanked, so the specifier is read back from the source by position.
 const exportFrom =
   /\bexport\s+(?:type\s+)?(\*(?:\s+as\s+\w+)?|\{[^}]*\})\s*from\s*(["'])( *)\2\s*;?/g;
 
-/**
- * Reads an entry file as a list of exports. `other` is the line of the first thing in the
- * file that is not an export from another file (an import, a declaration, a statement), or
- * null when there is none.
- */
 export function entryExports(source: string): {
   exports: { star: boolean; specifier: string; line: number }[];
   other: number | null;
@@ -460,17 +504,13 @@ export function entryExports(source: string): {
   return { exports, other: leftover === -1 ? null : source.slice(0, leftover).split("\n").length };
 }
 
-/**
- * Checks one package. `files` maps each file of the package, as a path from the package
- * directory, to its text. `name` is the package name its own files could import it by.
- */
 export function findLayoutViolations(
   layout: PackageLayout,
   name: string,
   files: Readonly<Record<string, string>>,
 ): string[] {
   const violations: string[] = [];
-  const at = `packages/${layout.package}`;
+  const at = layout.package;
   const paths = Object.keys(files).sort();
   const directories = new Set<string>();
 
@@ -494,8 +534,6 @@ export function findLayoutViolations(
       if (!(`src/${domain}/index.ts` in files))
         violations.push(`${at}/src/${domain}/ has no index.ts.`);
 
-  // An entry file is a list of exports and nothing else, so that what a package makes public is
-  // read off one file per level. Where names are listed, `export *` would hide them again.
   const listsNames = (path: string, what: string) => {
     const source = files[path];
     if (source === undefined) return;
@@ -542,10 +580,6 @@ export function findLayoutViolations(
   if (layout.barrels === "perDomain")
     for (const domain of layout.domains) listsNames(`src/${domain}/index.ts`, "A domain index");
 
-  // Inside a package, code imports the module file. Index files are for other packages, and
-  // going through one from inside is how import cycles start. The package root index is the one
-  // file that imports the domain indexes. A file under testing/ may load the root index: a
-  // stand-in main program wraps the real one, and it is not a module the package imports back.
   for (const path of paths) {
     if (!/\.tsx?$/.test(path)) continue;
     for (const { specifier, line } of importSpecifiers(files[path] ?? "")) {
@@ -592,14 +626,13 @@ async function packageFiles(directory: string, prefix = ""): Promise<Record<stri
   return files;
 }
 
-/** Checks every listed package of the repository at `rootDirectory`. */
 export async function checkLayouts(
   rootDirectory: string,
   layouts: readonly PackageLayout[] = packageLayouts,
 ): Promise<string[]> {
   const violations: string[] = [];
   for (const layout of layouts) {
-    const directory = join(rootDirectory, "packages", layout.package);
+    const directory = join(rootDirectory, layout.package);
     let name: unknown;
     try {
       name = JSON.parse(await readFile(join(directory, "package.json"), "utf8")).name;
@@ -607,9 +640,7 @@ export async function checkLayouts(
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
     }
     if (typeof name !== "string") {
-      violations.push(
-        `packages/${layout.package} is listed in packageLayouts but is not a package.`,
-      );
+      violations.push(`${layout.package} is listed in packageLayouts but is not a package.`);
       continue;
     }
     violations.push(...findLayoutViolations(layout, name, await packageFiles(directory)));
@@ -617,16 +648,9 @@ export async function checkLayouts(
   return violations;
 }
 
-// tools/ is not a package and has no src/. Its rule is about what may sit where: nothing but
-// directories at its root, a fixed set of them, and under fixtures/ only the registered domains.
-// A new kind of tool or a new fixture domain is added here on purpose, not by dropping a file.
-
 export type DirectoryLayout = {
-  /** The directory, from the repository root. */
   directory: string;
-  /** Every file that may sit directly in it, or "any". */
   files: readonly string[] | "any";
-  /** Every directory that may sit directly in it. */
   directories: readonly string[];
 };
 
@@ -637,8 +661,6 @@ export const directoryLayouts: readonly DirectoryLayout[] = [
     directories: ["checks", "fixtures", "integration", "live", "perf", "protocol", "release"],
   },
   {
-    // shared/: what package tests may import. common/: harness with no domain of its own. The
-    // rest are named after what their fixtures stand in for.
     directory: "tools/fixtures",
     files: [],
     directories: [
@@ -662,15 +684,14 @@ export const directoryLayouts: readonly DirectoryLayout[] = [
       "ssh",
       "terminal",
       "thread",
+      "web",
       "worktree",
       "writer",
     ],
   },
-  // The suites run-live discovers, and dedicated/ for those with a CI step of their own.
   { directory: "tools/live", files: "any", directories: ["dedicated"] },
 ];
 
-/** `entries` are the names directly in the layout's directory, with whether each is a directory. */
 export function findDirectoryViolations(
   layout: DirectoryLayout,
   entries: readonly { name: string; directory: boolean }[],
@@ -703,7 +724,6 @@ export async function checkDirectories(
     let entries: { name: string; directory: boolean }[];
     try {
       entries = (await readdir(join(rootDirectory, layout.directory), { withFileTypes: true }))
-        // Files the operating system leaves behind are not part of the layout.
         .filter((entry) => !entry.name.startsWith("."))
         .map((entry) => ({ name: entry.name, directory: entry.isDirectory() }));
     } catch (error) {
@@ -716,42 +736,21 @@ export async function checkDirectories(
   return violations;
 }
 
-// File names. Inside one package a file name is used once, so that the name alone, in an editor
-// tab, a search result or a stack trace, says which file is meant, and a new file that would
-// shadow an old one gets a name with its domain in front instead.
-//
-// The rule, in full:
-//   - In one package, outside its registry directories, no two files have the same name.
-//   - A file of a registry directory is named after what it registers, so it may have the name
-//     of a domain file (store-features/forge.ts registers what forge/forge.ts does), and two
-//     registry directories may each have a file of one name (signed-requests/forge.ts and
-//     writer-features/forge.ts are the request side and the writer side of the same thing).
-//   - Different packages may use the same name: every adapter has its adapter.ts.
-//   - A name is the whole file name, so x.ts and x.test.ts are two names. index.ts is not
-//     counted: it is the same file in every directory on purpose.
-//   - Only code is held to it (.ts, .tsx, .js and the like), wherever in the package it is:
-//     src/, testing/, test/ and hosts/ are one package.
-
 export type NameScope = {
-  /** The directory the rule holds in, from the repository root: "packages/daemon", "tools". */
   directory: string;
-  /** The registry directories in it, as paths from it. */
   registries: readonly string[];
 };
 
 export const nameScopes: readonly NameScope[] = [
   ...packageLayouts.map((layout) => ({
-    directory: `packages/${layout.package}`,
+    directory: layout.package,
     registries: registryDirectories.map((name) => `src/${name}`),
   })),
-  // tools/ is held to the rule as one package. It registers nothing: the scenarios under
-  // fixtures/writer/writer-scenarios/ carry names of their own.
   { directory: "tools", registries: [] },
 ];
 
 const codeFile = /\.[cm]?[jt]sx?$/;
 
-/** `paths` are the files of the scope, each as a path from the scope's directory. */
 export function findNameViolations(scope: NameScope, paths: readonly string[]): string[] {
   const named = new Map<string, string[]>();
   for (const path of [...paths].sort()) {

@@ -21,7 +21,7 @@ const recordSchema = v.strictObject({
   ownerSessionId: EnvironmentSessionIdSchema,
   configVersion: ObjectVersionSchema,
   credential: v.nullable(CredentialBindingSchema),
-  expectedAccount: v.string(),
+  expectedAccount: v.nullable(v.string()),
   interaction: v.picklist(["browser", "deviceCode", "nativeCli"]),
   verifyingAt: v.nullable(v.number()),
   expiresAt: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
@@ -198,7 +198,7 @@ export class InstanceLogins {
             r.verifyingAt !== null &&
             event.authentication.status.verifiedAt >= r.verifyingAt &&
             event.authentication.status.verifiedAt <= input.now &&
-            event.authentication.account === r.expectedAccount
+            (r.expectedAccount === null || event.authentication.account === r.expectedAccount)
           )
             next.phase = "authenticated";
           else {

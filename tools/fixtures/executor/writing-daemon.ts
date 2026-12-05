@@ -20,7 +20,6 @@ import { startWriter } from "@kraka/daemon/testing";
 import { nativeEvent } from "@kraka/adapter-replay/testing";
 import { writingFamily } from "./writing-family";
 
-// A real writer with one change: its executor family is the fixture that serves text from the local peer.
 const [state, project, owner] = process.argv.slice(2);
 if (!state || !project || !owner || !process.send) throw Error("Expected private fixture IPC");
 const publish = process.send.bind(process);
@@ -56,7 +55,6 @@ const control = v.variant("action", [
   v.object({ action: v.literal("finish"), attempt: AttemptIdSchema, text: v.string() }),
   v.object({ action: v.literal("close") }),
 ]);
-/** Everything a writing request must leave alone: the thread's session, its attempts and frozen inputs. */
 function conversation(db: EnvironmentStore, threadId: v.InferOutput<typeof ThreadIdSchema>) {
   const rounds = db.db
     .query<{ id: string }, [string]>(

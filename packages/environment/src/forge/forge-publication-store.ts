@@ -22,14 +22,12 @@ import { PublicationBookSchema, type PublicationBook } from "./forge";
 import { ForgeRateLimitSchema, PullVerificationScheduleSchema } from "./forge-recovery";
 import type { PullVerificationSchedule } from "./forge-recovery";
 
-/** Created by the rollback feature, which reads the books and the step history for a round's effects. */
 export const publicationTables = `
 CREATE TABLE IF NOT EXISTS publication_books (operation TEXT PRIMARY KEY, book TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS publication_step_history (environment TEXT NOT NULL, thread TEXT NOT NULL, round TEXT NOT NULL, operation TEXT NOT NULL, attempt TEXT NOT NULL, step TEXT NOT NULL, proof TEXT NOT NULL, PRIMARY KEY(operation,attempt,step));
 CREATE INDEX IF NOT EXISTS publication_round ON publication_step_history(environment,thread,round);
 CREATE TABLE IF NOT EXISTS publication_repository_readers (principal TEXT NOT NULL,project TEXT NOT NULL,repository TEXT NOT NULL,PRIMARY KEY(principal,project,repository));
 `;
-/** The book and its step history live in the tables the rollback reader already uses. */
 export const forgePublicationTables = `
 CREATE TABLE IF NOT EXISTS publication_state (operation TEXT PRIMARY KEY, thread TEXT NOT NULL, project TEXT NOT NULL, round TEXT NOT NULL, repository TEXT NOT NULL, target TEXT NOT NULL, account TEXT, revision INTEGER NOT NULL, unfinished INTEGER NOT NULL, changed TEXT NOT NULL, known_creation TEXT);
 CREATE INDEX IF NOT EXISTS publication_thread ON publication_state(thread);
@@ -41,7 +39,6 @@ CREATE TABLE IF NOT EXISTS pull_edits (command TEXT PRIMARY KEY, owner TEXT NOT 
 `;
 
 const positive = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
-/** A number is trusted only when this attempt's own create reply named it. */
 export const KnownCreationSchema = v.strictObject({
   commandId: CommandIdSchema,
   attemptId: AttemptIdSchema,
@@ -97,7 +94,6 @@ export function readPublication(db: Database, operation: string): PublicationRec
       : null,
   };
 }
-/** A book another module wrote has no state row here and is never advanced by this service. */
 export function publicationExists(db: Database, operation: string) {
   return !!db.query("SELECT 1 FROM publication_books WHERE operation=?").get(operation);
 }
@@ -126,7 +122,6 @@ export function insertPublication(
     ],
   );
 }
-/** Saves the next book only over the revision it was derived from. */
 export function advanceStoredPublication(
   db: Database,
   operation: string,
@@ -168,14 +163,6 @@ export function saveStepProof(
     ],
   );
 }
-export function readStepAttempt(db: Database, operation: string, step: ForgeProof["step"]) {
-  const row = db
-    .query<{ attempt: string }, [string, string]>(
-      "SELECT attempt FROM publication_step_history WHERE operation=? AND step=?",
-    )
-    .get(operation, step);
-  return row ? v.parse(AttemptIdSchema, row.attempt) : null;
-}
 export function grantRepositoryReader(
   db: Database,
   principal: PrincipalId,
@@ -202,7 +189,6 @@ export function readsRepository(
 }
 
 type LinkInput = Omit<ThreadPullLink, "stackPosition">;
-/** The first link for a thread and pull stays. A later proof for the same key reuses it. */
 export function linkThreadPull(db: Database, input: LinkInput) {
   const { threadId, pull } = input;
   const key = [threadId, pull.repository.host, pull.repository.id, pull.number] as const;
@@ -238,7 +224,6 @@ export function readThreadPullLinks(db: Database, threadId: string) {
       .all(threadId),
   );
 }
-/** Reads the same rows by host, permanent repository ID and number. */
 export function readPullThreadLinks(db: Database, pull: ForgePull) {
   return links(
     db
@@ -272,7 +257,6 @@ export function scheduledPulls(db: Database) {
     .all()
     .map((row) => v.parse(CommandIdSchema, row.operation));
 }
-/** One record per host and account. Watchers read and extend the same deadline. */
 export function readForgeRateLimit(db: Database, host: string, accountId: string) {
   const row = db
     .query<{ until: number }, [string, string]>(
@@ -281,7 +265,6 @@ export function readForgeRateLimit(db: Database, host: string, accountId: string
     .get(host, accountId);
   return row ? v.parse(ForgeRateLimitSchema, { host, accountId, until: row.until }) : null;
 }
-/** A later answer may extend the wait. It never shortens a deadline already saved. */
 export function saveForgeRateLimit(
   db: Database,
   limit: v.InferOutput<typeof ForgeRateLimitSchema>,

@@ -34,7 +34,6 @@ test("a draft survives a reload and every answer short of a verified publication
   };
   const kept = new ReviewDrafts(storage).keep(environmentId, commandId, request);
   expect(kept).toMatchObject({ commandId, delivery: "unsent" });
-  // A second object over the same storage is the page after a reload.
   const drafts = new ReviewDrafts(storage);
   expect(drafts.keep(environmentId, commandId, request)).toEqual(kept);
   expect(drafts.pending(environmentId)).toEqual([kept]);
@@ -66,7 +65,6 @@ test("a draft survives a reload and every answer short of a verified publication
   });
   expect(drafts.settle(published).released).toBe(true);
   expect(drafts.pending()).toEqual([]);
-  // Unreadable storage holds no drafts. It is not an error.
   stored = "{";
   expect(drafts.pending()).toEqual([]);
 });
