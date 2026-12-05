@@ -19,6 +19,13 @@ export interface BrowserDaemonParts {
   locateTailscale?: () => string | null;
 }
 
+export function loopbackEndpoint(origin: string): string | null {
+  const endpoint = new URL("/ws", origin);
+  if (endpoint.protocol !== "http:" || endpoint.hostname !== "127.0.0.1") return null;
+  endpoint.protocol = "ws:";
+  return endpoint.href;
+}
+
 export async function listenBrowserDaemon(
   stateDir: string,
   options: BrowserListenerOptions,
@@ -110,11 +117,8 @@ export async function listenBrowserDaemon(
       };
       reach.start();
     }
-    if (publish) {
-      const endpoint = new URL("/ws", listener.ready.origin);
-      endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
-      publish(endpoint.href);
-    }
+    const local = loopbackEndpoint(listener.ready.origin);
+    if (publish && local !== null) publish(local);
     return {
       ready: listener.ready,
       instance,
