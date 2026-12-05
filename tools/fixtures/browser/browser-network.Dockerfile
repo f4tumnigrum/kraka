@@ -10,6 +10,9 @@ RUN case "$TARGETARCH" in amd64) p=x64; sum='IWX9BELoGHAUtMonkeSaNaZwXzRk+oDw6Mk
     tar xOzf /tmp/bun.tgz package/bin/bun > /usr/local/bin/bun && chmod 755 /usr/local/bin/bun && rm /tmp/bun.tgz && bun --version
 WORKDIR /app
 COPY package.json bun.lock ./
+COPY apps/daemon/package.json apps/daemon/package.json
+COPY apps/desktop/package.json apps/desktop/package.json
+COPY apps/web/package.json apps/web/package.json
 COPY packages/adapter-acp/package.json packages/adapter-acp/package.json
 COPY packages/adapter-antigravity/package.json packages/adapter-antigravity/package.json
 COPY packages/adapter-claude-code/package.json packages/adapter-claude-code/package.json
@@ -20,9 +23,8 @@ COPY packages/adapter-replay/package.json packages/adapter-replay/package.json
 COPY packages/browser-host/package.json packages/browser-host/package.json
 COPY packages/cli-client/package.json packages/cli-client/package.json
 COPY packages/client-runtime/package.json packages/client-runtime/package.json
-COPY packages/daemon/package.json packages/daemon/package.json
-COPY packages/desktop/package.json packages/desktop/package.json
 COPY packages/environment/package.json packages/environment/package.json
+COPY packages/interface-core/package.json packages/interface-core/package.json
 COPY packages/protocol/package.json packages/protocol/package.json
 RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile
 COPY . .
