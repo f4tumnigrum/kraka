@@ -374,10 +374,7 @@ export async function startPreviewSite({
       if (ready.environmentId !== pair.identity.id) throw Error("Wrong published identity");
       const invitation = await daemon.next(pairingRecord);
       if (invitation.environmentId !== ready.environmentId) throw Error("Wrong invitation");
-      const prompt = await daemon.next(ownerPrompt);
-      if (prompt.deviceId !== owner.device.deviceId) throw Error("Foreign owner prompt");
-      await daemon.input("register " + prompt.confirmationCode);
-      await daemon.next(v.object({ kind: v.literal("owner.registered") }));
+      await daemon.own(owner.device.deviceId);
       endpoint = ready.endpoint;
       const http = new URL(ready.endpoint);
       http.protocol = "http:";

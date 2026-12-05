@@ -178,8 +178,20 @@ export function startInstalled(site: Installation, mode?: string, stderrLimit?: 
     child.stdin.write(line + "\n");
     await child.stdin.flush();
   }
-  async function register(request?: v.InferOutput<typeof ownerPrompt>) {
-    const prompt = request ?? (await next(ownerPrompt));
+  async function register(request?: v.InferOutput<typeof ownerStep>) {
+    const step = request ?? (await next(ownerStep));
+    if (step.kind === "owner.registered") {
+      const local = await openDeviceCredentials(join(site.client, "device.sqlite"));
+      try {
+        const saved = local.load(step.environmentId);
+        if (saved?.kind !== "registered")
+          throw Error("The daemon registered an owner this disposable CLI does not hold");
+        return { identity: saved.identity, principal: step.principal };
+      } finally {
+        local.close();
+      }
+    }
+    const prompt = step;
     const local = await openDeviceCredentials(join(site.client, "device.sqlite"));
     try {
       if (
@@ -220,12 +232,20 @@ export function startInstalled(site: Installation, mode?: string, stderrLimit?: 
     );
     return { identity: prompt.identity, principal: owner.principal };
   }
+  async function own(deviceId: string) {
+    const step = await next(ownerStep);
+    if (step.kind === "owner.registered") return;
+    if (step.deviceId !== deviceId) throw Error("Foreign owner prompt");
+    await input("register " + step.confirmationCode);
+    await next(ownerRegistered);
+  }
   return {
     child,
     stderrTail,
     next,
     ready,
     register,
+    own,
     start,
     input,
     async close() {
@@ -246,6 +266,12 @@ export const ownerPrompt = v.object({
   publicKey: P256PublicKeySchema,
   confirmationCode: v.pipe(v.string(), v.regex(/^\d{6}$/)),
 });
+export const ownerRegistered = v.object({
+  kind: v.literal("owner.registered"),
+  environmentId: EnvironmentIdentitySchema.entries.id,
+  principal: DevicePrincipalSchema,
+});
+export const ownerStep = v.union([ownerPrompt, ownerRegistered]);
 export const pairingRecord = v.strictObject({
   kind: v.literal("pairing"),
   environmentId: EnvironmentIdentitySchema.entries.id,

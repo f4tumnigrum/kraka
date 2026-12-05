@@ -21,7 +21,7 @@ import {
   hostRelease,
   disposableRelease,
   pairingRecord,
-  ownerPrompt,
+  ownerStep,
   runIdentity,
   startInstalled,
 } from "../../fixtures/common/installed";
@@ -229,7 +229,7 @@ test(
             await daemon.register();
             expect(await readFile(log, "utf8")).toBe("");
           } else {
-            const prompt = await daemon.next(ownerPrompt);
+            const prompt = await daemon.next(ownerStep);
             await daemon.next(v.strictObject({ kind: v.literal("browser.opened") }));
             const calls = (await readFile(log, "utf8"))
               .trim()

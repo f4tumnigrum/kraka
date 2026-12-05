@@ -192,10 +192,7 @@ export async function terminalSite(dir: string, bin: string, origin: string) {
     invitation = await daemon.next(pairingRecord);
     if (invitation.environmentId !== ready.environmentId) throw Error("Wrong invitation");
     if (first) {
-      const prompt = await daemon.next(ownerPrompt);
-      if (prompt.deviceId !== pair.owner.device.deviceId) throw Error("Foreign owner prompt");
-      await daemon.input("register " + prompt.confirmationCode);
-      await daemon.next(v.object({ kind: v.literal("owner.registered") }));
+      await daemon.own(pair.owner.device.deviceId);
     }
     return ready;
   }
