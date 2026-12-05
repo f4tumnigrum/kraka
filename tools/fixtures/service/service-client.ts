@@ -1,3 +1,4 @@
+import { openHostPage } from "../browser/host-page";
 import { join } from "node:path";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { _electron, type Page } from "playwright";
@@ -160,7 +161,7 @@ export async function phoneRead(page: Page, seeded: Awaited<ReturnType<typeof se
   try {
     const owner = await connectDevice(origin, identity, key, principal);
     try {
-      await page.goto(origin);
+      await openHostPage(page, origin);
       await pin(page, identity);
       await page.getByLabel("Project ID").fill(projectId);
       await page.getByLabel("Invite ID").fill(await invite(owner, projectId));

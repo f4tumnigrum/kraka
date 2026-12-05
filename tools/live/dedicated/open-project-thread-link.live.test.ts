@@ -7,6 +7,7 @@
 //   "routed > 4. Follow-up (routed, J-3.5)",
 //   "routed > 5. Wrong identity (routed)"
 // ]
+import { openHostPage } from "../../fixtures/browser/host-page";
 import { describe, expect, test } from "bun:test";
 import { createHash, X509Certificate } from "node:crypto";
 import { realpathSync } from "node:fs";
@@ -259,6 +260,7 @@ describe.skipIf(selected !== "native")("native", () => {
         const outside = await kraka(host, relayDir, f.dir, ["."]);
         expect(outside.record).toMatchObject({ kind: "refused", reason: "unregistered" });
         expect(outside.exitCode).toBe(1);
+        await host.fullAccess(false);
         const hidden = await kraka(host, relayDir, dirname(A), ["A"]);
         expect({ ...hidden.record, requestId: null }).toEqual({
           ...outside.record,
@@ -564,7 +566,7 @@ async function phoneCase(run: (f: PhoneCase) => Promise<void>) {
     const browser = await net.browser();
     stops.push(browser.close);
     const phone = browser.context.pages()[0] ?? (await browser.context.newPage());
-    await phone.goto(net.origin);
+    await openHostPage(phone, net.origin);
     await pin(phone, host.identity);
     await phone.getByLabel("Project ID").fill(host.projectId);
     await phone.getByLabel("Invite ID").fill(host.inviteId);

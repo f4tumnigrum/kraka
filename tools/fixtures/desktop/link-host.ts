@@ -155,6 +155,31 @@ export async function linkHost(dir: string, publicOrigin?: string) {
       projectA,
       projectB,
       instance,
+      async fullAccess(on: boolean) {
+        const target = { kind: "environment" as const, environmentId: host.identity.id };
+        const read = accepted(
+          await owner.request({
+            method: "settings.read",
+            commandId: commandId(),
+            payload: { field: "pairedDevicesFullAccess", target, checkout: null },
+          }),
+          "settingRead",
+        );
+        accepted(
+          await owner.request({
+            method: "settings.write",
+            commandId: commandId(),
+            payload: {
+              field: "pairedDevicesFullAccess",
+              target,
+              checkout: null,
+              baseVersion: read.readback.fieldVersion,
+              change: { kind: "set", value: on },
+            },
+          }),
+          "settingSaved",
+        );
+      },
       async threadInB() {
         const since = host.events.items.length;
         const started = accepted(

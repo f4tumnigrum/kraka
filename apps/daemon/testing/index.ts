@@ -2,7 +2,7 @@ export { parseInstalledCommand } from "../src/commands/installed-arguments";
 export { hostEditorFile } from "../src/host/host-editor";
 export { startWriter } from "../src/host/writer-host";
 export { openAccessHost } from "../src/connection/access";
-export { browserAssets } from "../src/connection/browser-listener";
+export { browserAssets, browserPage } from "../src/connection/browser-listener";
 export { preflight } from "../src/connection/browser-listener";
 export { listenFlow } from "../src/connection/flow-socket";
 export { listenIdentity } from "../src/connection/identity";

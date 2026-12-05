@@ -6,6 +6,7 @@
 //   "Phone returns (J-3.2, S-CLIENT-018)",
 //   "Ordinary browser (S-CLIENT-039)"
 // ]
+import { openHostPage } from "../../fixtures/browser/host-page";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHash, X509Certificate } from "node:crypto";
 import { cp, mkdir } from "node:fs/promises";
@@ -122,7 +123,7 @@ describe.skipIf(!caseDir)("desktop SSH route", () => {
     phone = context;
     const page = context.pages()[0] ?? (await context.newPage());
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(phoneDoor.origin);
+    await openHostPage(page, phoneDoor.origin);
     return { context, page };
   }
   const cachedRows = (page: Page) =>
